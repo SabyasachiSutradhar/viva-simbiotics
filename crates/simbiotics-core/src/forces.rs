@@ -170,6 +170,29 @@ pub enum Force {
         rest_length: f64,
         skin: f64,
     },
+    /// Port extension (not in Java): site-to-site spring bonds between cells
+    /// (`site_adhesion`). A rod has `sites` binding sites evenly spaced along
+    /// its spine (ends included), a sphere one at its centre; each site holds
+    /// at most `slots` bonds. Two sites of different cells whose surface gap
+    /// is under `range` bond at rate `rate * e` (checked every
+    /// `form_interval` s; `e` = mean `eps_level`); a bond pulls with
+    /// `strength * e * max(d - (r_a + r_b), 0)` and breaks once its surface
+    /// gap exceeds `range`. See `crate::sitebonds`.
+    SiteAdhesion {
+        range: f64,
+        strength: f64,
+        rate: f64,
+        sites: usize,
+        slots: usize,
+        form_interval: f64,
+    },
+    /// Port extension (not in Java): direction-dependent drag on rods
+    /// (`rod_drag_anisotropy`). On each end node of a rod, adds
+    /// `-(perpendicular_factor - 1) * gamma * v_perp`, where `gamma` is the
+    /// sum of the model's `friction` constants and `v_perp` the node's
+    /// velocity across the rod axis: drag `gamma` along the rod,
+    /// `perpendicular_factor * gamma` across it. Spheres are unaffected.
+    RodDragAnisotropy { perpendicular_factor: f64 },
 }
 
 /// What a pair force may read.
@@ -236,6 +259,8 @@ impl Force {
             Force::ChemicalAdhesion { .. } => "chemical_adhesion",
             Force::EpsAdhesion { .. } => "eps_adhesion",
             Force::RodHarmonicAdhesion { .. } => "rod_harmonic_adhesion",
+            Force::SiteAdhesion { .. } => "site_adhesion",
+            Force::RodDragAnisotropy { .. } => "rod_drag_anisotropy",
         }
     }
 
@@ -595,6 +620,35 @@ pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, Strin
                 rest_length,
                 skin: j.f("skin", 1.0).max(0.0),
             })
+        }
+        "site_adhesion" => {
+            let sites = j.f("sites", 3.0);
+            if sites < 2.0 || sites.fract() != 0.0 {
+                return Err("site_adhesion: 'sites' must be a whole number >= 2 (sites along a rod's spine, ends included)".into());
+            }
+            let slots = j.f("slots", 4.0);
+            if slots < 1.0 || slots.fract() != 0.0 {
+                return Err("site_adhesion: 'slots' must be a whole number >= 1 (bonds per site)".into());
+            }
+            let range = j.f("range", 0.0);
+            if range <= 0.0 {
+                return Err("site_adhesion: needs 'range' > 0 (um, surface gap)".into());
+            }
+            Ok(Force::SiteAdhesion {
+                range,
+                strength: j.f("strength", j.f("k", 1.0)),
+                rate: j.f("rate", 1.0).max(0.0),
+                sites: sites as usize,
+                slots: slots as usize,
+                form_interval: j.f("form_interval", 0.0).max(0.0),
+            })
+        }
+        "rod_drag_anisotropy" => {
+            let f = j.f("perpendicular_factor", 2.0);
+            if f < 1.0 {
+                return Err("rod_drag_anisotropy: 'perpendicular_factor' must be >= 1".into());
+            }
+            Ok(Force::RodDragAnisotropy { perpendicular_factor: f })
         }
         "eps_adhesion" => Ok(Force::EpsAdhesion {
             range: j.f("range", 1.0).max(1e-9),

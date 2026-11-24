@@ -557,14 +557,23 @@ pub fn world_from_spec(j: &Json) -> SpecResult<World> {
     let check_stability = w.constants.try_get("PORT_SKIP_STABILITY_CHECKS").unwrap_or(0.0) == 0.0;
     let k = w.constants.get("INTERNAL_SPRING_CONSTANT");
     let dt = w.dt();
-    let gamma: f64 = w
+    // with `rod_drag_anisotropy` a rod node feels the larger, sideways drag
+    let anisotropy = w
         .forces
         .iter()
         .map(|f| match *f {
-            Force::Friction { constant } => constant,
-            _ => 0.0,
+            Force::RodDragAnisotropy { perpendicular_factor } => perpendicular_factor,
+            _ => 1.0,
         })
-        .sum();
+        .fold(1.0f64, f64::max);
+    let gamma: f64 = anisotropy
+        * w.forces
+            .iter()
+            .map(|f| match *f {
+                Force::Friction { constant } => constant,
+                _ => 0.0,
+            })
+            .sum::<f64>();
     for sp in &w.species {
         if let crate::morphology::Morphology::Bacillus { radius, ends } = &sp.morphology {
             let length = crate::vec3::norm(crate::vec3::sub(ends[1], ends[0]));

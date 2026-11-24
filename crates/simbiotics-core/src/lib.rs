@@ -40,6 +40,7 @@ pub mod morphology;
 pub mod motility;
 pub mod rng;
 pub mod rodfield;
+pub mod sitebonds;
 pub mod sampler;
 pub mod sbml;
 pub mod schedules;

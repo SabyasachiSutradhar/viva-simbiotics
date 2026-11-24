@@ -454,6 +454,23 @@ impl World {
             .filter(|b| b.kind == ::simbiotics_core::BondKind::CellSurface)
             .count()
     }
+    /// Live `site_adhesion` bonds.
+    fn site_bond_count(&self) -> usize {
+        self.inner.site_bonds.len()
+    }
+    /// (formed, broken) `site_adhesion` bonds since the start.
+    fn site_bond_events(&self) -> (u64, u64) {
+        (self.inner.site_bonds_formed, self.inner.site_bonds_broken)
+    }
+    /// World positions of both sites of every `site_adhesion` bond, as
+    /// (site on cell a, site on cell b) - for drawing the bonds.
+    fn site_bond_points(&self) -> Vec<(P3, P3)> {
+        self.inner
+            .site_bond_points()
+            .into_iter()
+            .map(|(x, y)| (p3(x), p3(y)))
+            .collect()
+    }
     /// How many times the `rod_harmonic_adhesion` pair list has been
     /// rebuilt (diagnostics).
     fn rod_field_builds(&self) -> u64 {

@@ -29,7 +29,11 @@ floor at y = y_floor; the top view is the x-z plane.
   Substrate   Up to MAX_SUB_BONDS_PER_CAP springs per end cap to the agar
   bonds       (SUB_SPRING, SUB_RATE, breaking stretch SUB_EXTENSION).
 
-DT = 0.05 s: the spine spring of this rod is refused by the engine at 0.1 s.
+  Drag        friction DRAG along a rod, ROD_DRAG_FACTOR * DRAG across it
+              (`rod_drag_anisotropy`); spheres DRAG.
+
+DT = 0.05 s: the spine spring of this rod is refused by the engine at 0.1 s;
+with the sideways drag the limit is DRAG * ROD_DRAG_FACTOR < ~14 at 0.05 s.
 
 OUTPUT (under forcefield/)
 ------
@@ -96,7 +100,7 @@ EPS_HILL = 1.0
 
 # --- cell-cell attraction (rod_harmonic_adhesion) ----------------------------
 ADH_RANGE = 2.0          # um, surface gap under which rods attract
-CELL_SPRING_K = 1.0     # spring constant at e = 1 (k = K * e), shared by the
+CELL_SPRING_K = 0.50     # spring constant at e = 1 (k = K * e), shared by the
                          # three point pairs; largest pull K * e * ADH_RANGE
 CELL_REST_LENGTH = 2 * R_ROD  # um, axis to axis = 0.8: rest with rods touching
 
@@ -108,7 +112,8 @@ MAX_SUB_BONDS_PER_CAP = 1
 
 # --- other mechanics ---------------------------------------------------------
 COLLISION_K = 100.0
-DRAG = 10.0
+DRAG = 5.0               # friction along a rod (and on spheres)
+ROD_DRAG_FACTOR = 2.0    # rods: drag across the axis = this * DRAG (10)
 BROWNIAN = 0.5
 GRAVITY = 0.45
 
@@ -118,7 +123,7 @@ BOX_Y = 50.0             # um, box height
 SEED_N = 5               # rods at t = 0 ...
 SEED_RADIUS = 10.0       # ... in a disc of this radius (um)
 SEED = 1
-T_END = 3 * 3600.0       # s
+T_END = 6 * 3600.0       # s
 MAX_RODS = 30000
 MAX_WALL_S = 28800       # s of wall-clock time
 CONTROL_DT = 20.0        # s between nutrient / growth / EPS updates
@@ -201,6 +206,7 @@ def model():
             {"type": "rod_harmonic_adhesion", "range": ADH_RANGE,
              "strength": CELL_SPRING_K, "rest_length": CELL_REST_LENGTH},
             {"type": "friction", "constant": DRAG},
+            {"type": "rod_drag_anisotropy", "perpendicular_factor": ROD_DRAG_FACTOR},
             {"type": "brownian", "constant": BROWNIAN},
             {"type": "gravity", "constant": GRAVITY},
             {"type": "interactions"},   # applies the spine and substrate bonds
