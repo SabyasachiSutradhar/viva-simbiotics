@@ -1,0 +1,47 @@
+name: coaggregation
+description: |
+  The Simbiotics 1.1 "coaggregation" workbench model, loaded unchanged from
+  its GUI JSON file: 500 + 500 cells carrying adhesins a/b in a 20x40x20 um
+  box, three specific interactions (spring bonds formed on contact at 30/s),
+  gravity, Brownian motion and friction. The Rust engine reads the Simbiotics
+  model format directly (model_file); Vivarium only sees the ports.
+tags: [simbiotics, adhesion, aggregation, simbiotics-json, rust]
+requires:
+  processes: [SimbioticsProcess]
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      model_file: crates/simbiotics-core/tests/data/models/coaggregation.json
+      emit_agents: false
+    inputs:
+      force_parameters: [stores, force_parameters]
+      constants: [stores, constants]
+    outputs:
+      time: [stores, time]
+      population: [stores, population]
+      total_mass: [stores, total_mass]
+      mean_speed: [stores, mean_speed]
+      execution_time: [stores, execution_time]
+      bonds: [stores, bonds]
+      chemicals: [stores, chemicals]
+      agent_ids: [stores, agent_ids]
+      agent_species: [stores, agent_species]
+      agent_positions: [stores, agent_positions]
+      agent_radii: [stores, agent_radii]
+    interval: 1.0
+  stores:
+    force_parameters: {}
+    constants: {}
+    time: 0.0
+    population: 0.0
+    total_mass: 0.0
+    mean_speed: 0.0
+    execution_time: 0.0
+    bonds: 0.0
+    chemicals: {}
+    agent_ids: []
+    agent_species: []
+    agent_positions: []
+    agent_radii: []

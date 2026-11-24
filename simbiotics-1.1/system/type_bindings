@@ -1,0 +1,14 @@
+exporter_type -> exporters
+device_type -> devices
+mechanism_type -> interaction_mechanisms
+interaction_type -> interactions
+property_type -> surface_properties
+drawer_type -> drawers
+action_type -> actions
+state_type -> states
+behaviour_type -> behaviours
+condition_type -> conditions
+initial_condition_key -> initial_conditions
+schedule_type -> schedules
+morphology_type -> morphologies
+link_type -> links

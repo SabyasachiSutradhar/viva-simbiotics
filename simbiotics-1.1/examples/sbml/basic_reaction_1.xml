@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level2" level="2" version="1">
+    <model id="Branch">
+        <notes>
+            <body xmlns="http://www.w3.org/1999/xhtml">
+                <p>Simple branch system.</p>
+                <p>The reaction looks like this:</p>
+                <p>reaction-1:   S1 -> S2; k1*S1;</p>
+                <p>reaction-2:   S2 -> S3; k2*S2;</p>
+            </body>
+        </notes>
+        <listOfCompartments>
+            <compartment id="compartment" size="1"/>
+        </listOfCompartments>
+        <listOfSpecies>
+            <species id="S1" initialConcentration="0" compartment="compartment"
+                     boundaryCondition="false"/>
+            <species id="S2" initialConcentration="0" compartment="compartment"
+                     boundaryCondition="true"/>
+        </listOfSpecies>
+        <listOfReactions>
+            <reaction id="reaction_1" reversible="false">
+                <listOfReactants>
+                    <speciesReference species="S1"/>
+                </listOfReactants>
+                <listOfProducts>
+                    <speciesReference species="S2"/>
+                </listOfProducts>
+                <kineticLaw>
+                    <math xmlns="http://www.w3.org/1998/Math/MathML">
+                        <apply>
+                            <times/>
+                            <ci> k1 </ci>
+                            <ci> S1 </ci>
+                        </apply>
+                    </math>
+                    <listOfParameters>
+                        <parameter id="k1" value="0.0"/>
+                    </listOfParameters>
+                </kineticLaw>
+            </reaction>
+            <reaction id="reaction_2" reversible="false">
+                <listOfReactants>
+                    <speciesReference species="S2"/>
+                </listOfReactants>
+                <listOfProducts>
+                    <speciesReference species="S3"/>
+                </listOfProducts>
+                <kineticLaw>
+                    <math xmlns="http://www.w3.org/1998/Math/MathML">
+                        <apply>
+                            <times/>
+                            <ci> k2 </ci>
+                            <ci> S2 </ci>
+                        </apply>
+                    </math>
+                    <listOfParameters>
+                        <parameter id="k2" value="1.0"/>
+                    </listOfParameters>
+                </kineticLaw>
+            </reaction>
+        </listOfReactions>
+    </model>
+</sbml>

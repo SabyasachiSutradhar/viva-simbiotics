@@ -1,0 +1,191 @@
+{
+  "x2500_c3907": {
+    "panel": "a",
+    "X_um": 2500,
+    "cells": 3907,
+    "density_per_mL": 250048.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=2500 C=3907 threads=2: setup 0.01s, 240172 steps, simulated 24017.2 s (6.671 h) in 90.00 s wall; 1.043e7 cell-steps/s; density 2.500e5/mL; pair checks last step 86"
+  },
+  "x3750_c13186": {
+    "panel": "a",
+    "X_um": 3750,
+    "cells": 13186,
+    "density_per_mL": 250045.62962962964,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=3750 C=13186 threads=2: setup 0.02s, 82979 steps, simulated 8297.9 s (2.305 h) in 90.00 s wall; 1.216e7 cell-steps/s; density 2.500e5/mL; pair checks last step 226"
+  },
+  "x5000_c31250": {
+    "panel": "a",
+    "X_um": 5000,
+    "cells": 31250,
+    "density_per_mL": 250000.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=5000 C=31250 threads=2: setup 0.04s, 42634 steps, simulated 4263.4 s (1.184 h) in 90.00 s wall; 1.480e7 cell-steps/s; density 2.500e5/mL; pair checks last step 546"
+  },
+  "x6250_c61035": {
+    "panel": "a",
+    "X_um": 6250,
+    "cells": 61035,
+    "density_per_mL": 249999.36,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=6250 C=61035 threads=2: setup 0.09s, 24333 steps, simulated 2433.3 s (0.676 h) in 90.00 s wall; 1.650e7 cell-steps/s; density 2.500e5/mL; pair checks last step 1172"
+  },
+  "x7500_c74074": {
+    "panel": "a",
+    "X_um": 7500,
+    "cells": 74074,
+    "density_per_mL": 175582.8148148148,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=7500 C=74074 threads=2: setup 0.16s, 20829 steps, simulated 2082.9 s (0.579 h) in 90.00 s wall; 1.714e7 cell-steps/s; density 1.756e5/mL; pair checks last step 984"
+  },
+  "x8750_c117627": {
+    "panel": "a",
+    "X_um": 8750,
+    "cells": 117627,
+    "density_per_mL": 175583.16034985424,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=8750 C=117627 threads=2: setup 0.19s, 13752 steps, simulated 1375.2 s (0.382 h) in 90.05 s wall; 1.796e7 cell-steps/s; density 1.756e5/mL; pair checks last step 1552"
+  },
+  "x10000_c250000": {
+    "panel": "a",
+    "X_um": 10000,
+    "cells": 250000,
+    "density_per_mL": 250000.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=10000 C=250000 threads=2: setup 0.47s, 7195 steps, simulated 719.5 s (0.200 h) in 90.02 s wall; 1.998e7 cell-steps/s; density 2.500e5/mL; pair checks last step 4582"
+  },
+  "x2500_c7813": {
+    "panel": "b",
+    "X_um": 2500,
+    "cells": 7813,
+    "density_per_mL": 500032.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=2500 C=7813 threads=2: setup 0.01s, 135795 steps, simulated 13579.5 s (3.772 h) in 90.00 s wall; 1.179e7 cell-steps/s; density 5.000e5/mL; pair checks last step 314"
+  },
+  "x3750_c26372": {
+    "panel": "b",
+    "X_um": 3750,
+    "cells": 26372,
+    "density_per_mL": 500091.25925925927,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=3750 C=26372 threads=2: setup 0.04s, 48264 steps, simulated 4826.4 s (1.341 h) in 90.00 s wall; 1.414e7 cell-steps/s; density 5.001e5/mL; pair checks last step 954"
+  },
+  "x5000_c62500": {
+    "panel": "b",
+    "X_um": 5000,
+    "cells": 62500,
+    "density_per_mL": 500000.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=5000 C=62500 threads=2: setup 0.09s, 23923 steps, simulated 2392.3 s (0.665 h) in 90.00 s wall; 1.661e7 cell-steps/s; density 5.000e5/mL; pair checks last step 2286"
+  },
+  "x6250_c122070": {
+    "panel": "b",
+    "X_um": 6250,
+    "cells": 122070,
+    "density_per_mL": 499998.72,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=6250 C=122070 threads=2: setup 0.18s, 12945 steps, simulated 1294.5 s (0.360 h) in 90.00 s wall; 1.756e7 cell-steps/s; density 5.000e5/mL; pair checks last step 4332"
+  },
+  "x7500_c148148": {
+    "panel": "b",
+    "X_um": 7500,
+    "cells": 148148,
+    "density_per_mL": 351165.6296296296,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=7500 C=148148 threads=2: setup 0.24s, 11141 steps, simulated 1114.1 s (0.309 h) in 90.00 s wall; 1.834e7 cell-steps/s; density 3.512e5/mL; pair checks last step 3696"
+  },
+  "x8750_c235254": {
+    "panel": "b",
+    "X_um": 8750,
+    "cells": 235254,
+    "density_per_mL": 351166.3206997085,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=8750 C=235254 threads=2: setup 0.42s, 7610 steps, simulated 761.0 s (0.211 h) in 90.00 s wall; 1.989e7 cell-steps/s; density 3.512e5/mL; pair checks last step 6130"
+  },
+  "x10000_c500000": {
+    "panel": "b",
+    "X_um": 10000,
+    "cells": 500000,
+    "density_per_mL": 500000.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=10000 C=500000 threads=2: setup 1.14s, 2861 steps, simulated 286.1 s (0.079 h) in 90.02 s wall; 1.589e7 cell-steps/s; density 5.000e5/mL; pair checks last step 18286"
+  },
+  "x2500_c15625": {
+    "panel": "c",
+    "X_um": 2500,
+    "cells": 15625,
+    "density_per_mL": 1000000.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=2500 C=15625 threads=2: setup 0.02s, 72911 steps, simulated 7291.1 s (2.025 h) in 90.00 s wall; 1.266e7 cell-steps/s; density 1.000e6/mL; pair checks last step 1138"
+  },
+  "x3750_c52744": {
+    "panel": "c",
+    "X_um": 3750,
+    "cells": 52744,
+    "density_per_mL": 1000182.5185185185,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=3750 C=52744 threads=2: setup 0.08s, 26948 steps, simulated 2694.8 s (0.749 h) in 90.00 s wall; 1.579e7 cell-steps/s; density 1.000e6/mL; pair checks last step 4000"
+  },
+  "x5000_c125000": {
+    "panel": "c",
+    "X_um": 5000,
+    "cells": 125000,
+    "density_per_mL": 1000000.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=5000 C=125000 threads=2: setup 0.21s, 12551 steps, simulated 1255.1 s (0.349 h) in 90.09 s wall; 1.742e7 cell-steps/s; density 1.000e6/mL; pair checks last step 9042"
+  },
+  "x6250_c244140": {
+    "panel": "c",
+    "X_um": 6250,
+    "cells": 244140,
+    "density_per_mL": 999997.44,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=6250 C=244140 threads=2: setup 0.44s, 7380 steps, simulated 738.0 s (0.205 h) in 90.01 s wall; 2.002e7 cell-steps/s; density 1.000e6/mL; pair checks last step 17822"
+  },
+  "x7500_c296296": {
+    "panel": "c",
+    "X_um": 7500,
+    "cells": 296296,
+    "density_per_mL": 702331.2592592592,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=7500 C=296296 threads=2: setup 0.53s, 6370 steps, simulated 637.0 s (0.177 h) in 90.01 s wall; 2.097e7 cell-steps/s; density 7.023e5/mL; pair checks last step 15464"
+  },
+  "x8750_c470508": {
+    "panel": "c",
+    "X_um": 8750,
+    "cells": 470508,
+    "density_per_mL": 702332.641399417,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=8750 C=470508 threads=2: setup 0.92s, 3368 steps, simulated 336.8 s (0.094 h) in 90.00 s wall; 1.761e7 cell-steps/s; density 7.023e5/mL; pair checks last step 24358"
+  },
+  "x10000_c1000000": {
+    "panel": "c",
+    "X_um": 10000,
+    "cells": 1000000,
+    "density_per_mL": 1000000.0,
+    "budget_s": 90.0,
+    "threads": 2,
+    "log": "X=10000 C=1000000 threads=2: setup 2.70s, 1223 steps, simulated 122.3 s (0.034 h) in 90.00 s wall; 1.359e7 cell-steps/s; density 1.000e6/mL; pair checks last step 73870"
+  }
+}

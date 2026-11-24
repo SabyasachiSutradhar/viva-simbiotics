@@ -1,0 +1,17 @@
+schema_version: 2
+name: viva-simbiotics
+created: '2026-10-28'
+package_path: viva_simbiotics
+layout:
+  studies: workspace/studies
+  investigations: workspace/investigations
+  composites: viva_simbiotics/composites
+  references: workspace/references
+  datasets: workspace/datasets
+  reports: reports
+observables: []
+visualizations: []
+simulations: []
+datasets: []
+server:
+  enabled: true

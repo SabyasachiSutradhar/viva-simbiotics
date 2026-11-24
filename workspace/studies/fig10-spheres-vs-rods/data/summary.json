@@ -1,0 +1,16 @@
+{
+  "spheres": {
+    "X_um": 1000,
+    "cells": 100000,
+    "budget_s": 600,
+    "threads": 2,
+    "log": "X=1000 C=100000 threads=2: setup 0.15s, 93157 steps, simulated 9315.7 s (2.588 h) in 600.01 s wall; 1.553e7 cell-steps/s; density 1.000e8/mL; pair checks last step 19020"
+  },
+  "rods": {
+    "X_um": 1000,
+    "cells": 100000,
+    "budget_s": 600,
+    "threads": 2,
+    "log": "X=1000 C=100000 threads=2: setup 0.99s, 19211 steps, simulated 1921.1 s (0.534 h) in 600.01 s wall; 3.202e6 cell-steps/s; density 1.000e8/mL; pair checks last step 0"
+  }
+}

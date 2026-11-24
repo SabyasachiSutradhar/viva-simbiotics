@@ -1,0 +1,59 @@
+name: stress_test
+description: |
+  Simbiotics Figure 9 stress test (Naylor et al. 2017, ACS Synth. Biol.):
+  spherical 1 um cells suspended in a fluid under a random mixing force
+  (Brownian 2.4 + friction 2 + spring collisions) in a cubic box.
+  This default is the smallest model, BETA_both_x2500_c3907
+  (X = 2500 um, C = 3907 cells). The Figure 9 study sweeps all 21 models.
+tags: [simbiotics, stress-test, figure-9, rust]
+requires:
+  processes: [SimbioticsProcess]
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: false
+      spec:
+        domain: {size: [2500.0, 2500.0, 2500.0]}
+        constants: {TIME_STEP: 0.1, SPACE_BETWEEN_CELLS: 0.5, PORT_NEIGHBOUR_SKIN: 3.0}
+        forces:
+        - {type: collisions}
+        - {type: brownian, constant: 2.4}
+        - {type: friction, constant: 2.0}
+        species:
+        - {name: species_a, diameter: 1.0}
+        populations:
+        - {species: species_a, count: 3907}
+        seed: 1
+        threads: 2
+    inputs:
+      force_parameters: [stores, force_parameters]
+      constants: [stores, constants]
+    outputs:
+      time: [stores, time]
+      population: [stores, population]
+      total_mass: [stores, total_mass]
+      mean_speed: [stores, mean_speed]
+      execution_time: [stores, execution_time]
+      bonds: [stores, bonds]
+      chemicals: [stores, chemicals]
+      agent_ids: [stores, agent_ids]
+      agent_species: [stores, agent_species]
+      agent_positions: [stores, agent_positions]
+      agent_radii: [stores, agent_radii]
+    interval: 60.0   # Sampler(60): one Vivarium update per 60 simulated seconds
+  stores:
+    force_parameters: {}
+    constants: {}
+    time: 0.0
+    population: 0.0
+    total_mass: 0.0
+    mean_speed: 0.0
+    execution_time: 0.0
+    bonds: 0.0
+    chemicals: {}
+    agent_ids: []
+    agent_species: []
+    agent_positions: []
+    agent_radii: []

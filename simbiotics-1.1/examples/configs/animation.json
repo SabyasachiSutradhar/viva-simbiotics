@@ -1,0 +1,20 @@
+{
+  "model_file": "example.ani",
+  "results_dir": "results/",
+  "duration": 0,
+  "simple_workers": 1,
+  "complex_workers": 1,
+  "max_nodes_per_pm": 100000,
+  "node_depth": 0,
+  "slot_resolution": 1,
+  "balance_round": 1000,
+  "verlet_update": 100,
+  "view_width": 1280,
+  "view_height": 800,
+  "parallel": true,
+  "profiling": false,
+  "gui": true,
+  "load_sbml": false
+}
+
+

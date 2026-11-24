@@ -1,0 +1,240 @@
+//! Port of `simbiotics.plugs.base.Geometry` + `simbiotics.library.geometry.Sphere`.
+//!
+//! A `Sphere` is the physical body of a coccoid cell: position, velocity,
+//! mass, diameter, density, and the per-step force/pressure bookkeeping that
+//! the physics solver reads and writes.
+//!
+//! ## The `(4/3)` quirk (corrected by default, configurable)
+//! Java `Geometry.setDiameter(d, update_mass=true)` computes
+//! `setMass((4/3) * Math.PI * Math.pow(d/2, 3))`. In Java `4/3` is *integer*
+//! division and equals `1`, so a 1 um sphere gets mass pi/8 = 0.393 instead of
+//! the volume-consistent 0.524. Mass divides the force in the integrator, so
+//! this changes the dynamics.
+//!
+//! **This port uses the volume-consistent `mass_prefactor = 4/3` by default**,
+//! so that `mass == density * volume` holds and
+//! `volume() == (4/3) * pi * r^3` is consistent with the mass a sphere is
+//! given at birth. Set the constant `PORT_SPHERE_MASS_PREFACTOR = 1.0` to
+//! reproduce Java's integer-division behaviour bit for bit.
+//!
+//! Why the default was flipped: with `mass_prefactor = 1` a freshly spawned
+//! sphere has an implied density of 3/4, but `set_mass` recomputes the
+//! diameter from `mass / density` with `density` still at its default of 1.
+//! A cell's volume therefore dropped 25% on its first growth step, and because
+//! `mitosis` compares against the birth volume recorded at spawn, the first
+//! division happened at 8/3 (not 2) times the birth mass. Validation 04
+//! measured both effects; with the 4/3 prefactor density is 1 from the start
+//! and both artefacts disappear.
+
+use crate::rng::Rng;
+use crate::vec3::{self, V3, ZERO};
+
+/// 6/pi as written in Java (`1.90985932`).
+pub const SIX_OVER_PI: f64 = 1.909_859_32;
+
+/// `Maths.radiusOfSphere(volume)`.
+#[inline]
+pub fn radius_of_sphere(volume: f64) -> f64 {
+    (volume * SIX_OVER_PI).cbrt() / 2.0
+}
+
+/// `Maths.volumeOfSphere(radius)`.
+#[inline]
+pub fn volume_of_sphere(radius: f64) -> f64 {
+    (4.0 / 3.0) * std::f64::consts::PI * radius * radius * radius
+}
+
+#[derive(Clone, Debug)]
+pub struct Sphere {
+    pub position: V3,          // mass_location
+    pub previous_position: V3, // mass_previous_location
+    pub velocity: V3,          // mass_velocity
+    pub force: V3,             // force applied in the last integration
+    pub diameter: f64,         // diam
+    pub mass: f64,
+    pub density: f64,
+    pub birth_diameter: f64,
+    pub birth_mass: f64,
+    pub pressure: f64,
+}
+
+impl Sphere {
+    /// `new Sphere(birth_diameter)` - reproduces the Java constructor chain:
+    /// `setBirthMass(1); setMass(1); setDiameter(d); setBirthDiameter(d)`.
+    pub fn new(birth_diameter: f64, mass_prefactor: f64) -> Self {
+        let mut s = Sphere {
+            position: ZERO,
+            previous_position: ZERO,
+            velocity: ZERO,
+            force: ZERO,
+            diameter: 1.0,
+            mass: 1.0,
+            density: 1.0,
+            birth_diameter,
+            birth_mass: 1.0,
+            pressure: 0.0,
+        };
+        s.set_mass(1.0, true);
+        s.set_diameter(birth_diameter, true, mass_prefactor);
+        s
+    }
+
+    #[inline]
+    pub fn radius(&self) -> f64 {
+        self.diameter / 2.0
+    }
+
+    /// `Geometry.getVolume()`.
+    #[inline]
+    pub fn volume(&self) -> f64 {
+        (4.0 / 3.0) * std::f64::consts::PI * self.diameter.powi(3) / 8.0
+    }
+
+    pub fn surface_area(&self) -> f64 {
+        4.0 * std::f64::consts::PI * self.radius().powi(2)
+    }
+
+    /// `Geometry.setMass(mass, update_diameter)`.
+    pub fn set_mass(&mut self, mass: f64, update_diameter: bool) {
+        self.mass = mass;
+        if update_diameter {
+            self.set_diameter_by_target_volume(mass / self.density);
+        }
+    }
+
+    /// `Sphere.setDiameterByTargetVolume(v, update_mass=false)`.
+    pub fn set_diameter_by_target_volume(&mut self, target_volume: f64) {
+        self.diameter = (target_volume * SIX_OVER_PI).cbrt();
+    }
+
+    /// `Geometry.setDiameter(d, update_mass)`; see module docs for the quirk.
+    pub fn set_diameter(&mut self, diameter: f64, update_mass: bool, mass_prefactor: f64) {
+        self.diameter = diameter;
+        if update_mass {
+            self.mass = mass_prefactor * std::f64::consts::PI * (diameter / 2.0).powi(3);
+        }
+    }
+
+    /// `Geometry.setDensityByTargetDiameter(d)`: keep mass and diameter, set
+    /// density so that a future `setMass(m, true)` gives diameter `d`.
+    pub fn set_density_by_target_diameter(&mut self, target_diameter: f64) {
+        self.density =
+            ((4.0 / 3.0) * std::f64::consts::PI * target_diameter.powi(3) / 8.0) / self.mass;
+    }
+
+    /// `Geometry.changeMassByAmount(amount)` - grows the diameter with it.
+    pub fn change_mass_by_amount(&mut self, amount: f64) {
+        let m = self.mass + amount;
+        self.set_mass(m, true);
+    }
+
+    /// `Sphere.containsPoint`.
+    pub fn contains_point(&self, p: V3) -> bool {
+        let d = vec3::sub(p, self.position);
+        vec3::dot(d, d) < self.radius().powi(2)
+    }
+
+    /// `Sphere.divide(ratio)`: split mass `ratio : 1-ratio`, place the two
+    /// daughters back-to-back along a random direction. `in_bounds` mirrors
+    /// `world.positionIntoBounds` + `positionInBounds`. Returns the daughter,
+    /// or `None` after 10 failed placement attempts (as in Java).
+    pub fn divide(
+        &mut self,
+        ratio: f64,
+        rng: &mut Rng,
+        mut place: impl FnMut(V3) -> Option<V3>,
+        mass_prefactor: f64,
+    ) -> Option<Sphere> {
+        let m1 = self.mass * ratio;
+        let m2 = self.mass * (1.0 - ratio);
+        let r1 = radius_of_sphere(m1 / self.density);
+        let r2 = radius_of_sphere(m2 / self.density);
+        let mut tries = 0;
+        let (p1, p2) = loop {
+            if tries > 10 {
+                return None;
+            }
+            tries += 1;
+            let dir = vec3::normalize(rng.random_unit_vector());
+            let a = place(vec3::add(self.position, vec3::scale(r1, dir)));
+            let b = place(vec3::add(self.position, vec3::scale(-r2, dir)));
+            if let (Some(a), Some(b)) = (a, b) {
+                break (a, b);
+            }
+        };
+        let mut daughter = Sphere::new(self.birth_diameter, mass_prefactor);
+        daughter.density = self.density;
+        daughter.set_mass(m2, true);
+        daughter.position = p2;
+        daughter.previous_position = p2; // a new Java Sphere starts at rest
+        self.set_mass(m1, true);
+        self.position = p1;
+        self.previous_position = p1;
+        Some(daughter)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn volume_consistent_prefactor_gives_density_one() {
+        // the default prefactor: mass == volume == (4/3) pi r^3, so density is 1
+        let s = Sphere::new(1.0, 4.0 / 3.0);
+        assert_eq!(s.diameter, 1.0);
+        let v = (4.0 / 3.0) * std::f64::consts::PI * 0.5_f64.powi(3);
+        assert!((s.mass - v).abs() < 1e-12, "mass {} vs volume {}", s.mass, v);
+        assert!((s.volume() - v).abs() < 1e-12);
+        assert!((s.mass / s.volume() - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn volume_is_four_thirds_pi_r_cubed() {
+        for d in [0.5, 1.0, 2.0, 3.7] {
+            let s = Sphere::new(d, 4.0 / 3.0);
+            let r = d / 2.0;
+            let expect = (4.0 / 3.0) * std::f64::consts::PI * r * r * r;
+            assert!((s.volume() - expect).abs() < 1e-12);
+            assert!((volume_of_sphere(r) - expect).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn growth_preserves_volume_continuity_with_default_prefactor() {
+        // the artefact validation 04 found must be gone: volume must not jump
+        // on the first mass change
+        let mut s = Sphere::new(1.0, 4.0 / 3.0);
+        let v0 = s.volume();
+        s.change_mass_by_amount(1e-6);
+        let v1 = s.volume();
+        assert!((v1 - v0) / v0 < 1e-3, "volume jumped {} -> {}", v0, v1);
+        assert!(v1 > v0, "volume should grow, not shrink");
+    }
+
+    #[test]
+    fn java_constructor_chain_reproduces_integer_division_quirk() {
+        let s = Sphere::new(1.0, 1.0);
+        assert_eq!(s.diameter, 1.0);
+        assert!((s.mass - std::f64::consts::PI / 8.0).abs() < 1e-12);
+        let s43 = Sphere::new(1.0, 4.0 / 3.0);
+        assert!((s43.mass - s43.volume()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn mass_and_volume_round_trip() {
+        let mut s = Sphere::new(1.0, 1.0);
+        s.set_mass(2.0, true);
+        assert!((s.volume() - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn division_conserves_mass() {
+        let mut s = Sphere::new(1.0, 1.0);
+        s.set_mass(1.0, true);
+        let mut rng = Rng::new(3);
+        let d = s.divide(0.4, &mut rng, Some, 1.0).unwrap();
+        assert!((s.mass + d.mass - 1.0).abs() < 1e-12);
+        assert!((s.mass - 0.4).abs() < 1e-12);
+    }
+}

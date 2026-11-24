@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   width="744.09448819"
+   height="1052.3622047"
+   id="svg2"
+   version="1.1"
+   inkscape:version="0.48.5 r10040"
+   sodipodi:docname="experiment.svg"
+   inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/cell_bacillus.png"
+   inkscape:export-xdpi="1000"
+   inkscape:export-ydpi="1000">
+  <defs
+     id="defs4">
+    <linearGradient
+       inkscape:collect="always"
+       id="linearGradient5226">
+      <stop
+         style="stop-color:#9fd1f4;stop-opacity:1;"
+         offset="0"
+         id="stop5228" />
+      <stop
+         style="stop-color:#9fd1f4;stop-opacity:0;"
+         offset="1"
+         id="stop5230" />
+    </linearGradient>
+    <radialGradient
+       inkscape:collect="always"
+       xlink:href="#linearGradient5226"
+       id="radialGradient5232"
+       cx="260.99817"
+       cy="608.77893"
+       fx="260.99817"
+       fy="608.77893"
+       r="37.249374"
+       gradientUnits="userSpaceOnUse" />
+  </defs>
+  <sodipodi:namedview
+     id="base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="2.8"
+     inkscape:cx="113.53326"
+     inkscape:cy="571.92242"
+     inkscape:document-units="px"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="2880"
+     inkscape:window-height="1516"
+     inkscape:window-x="0"
+     inkscape:window-y="35"
+     inkscape:window-maximized="1"
+     showguides="true"
+     inkscape:guide-bbox="true" />
+  <metadata
+     id="metadata7">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title></dc:title>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       style="fill:#8083d4;fill-opacity:1;stroke:none"
+       d="m 87.302122,465.17517 c 2.021448,-3.92726 4.868181,-7.27043 5.674291,-12.05786 0.589963,-4.06806 -1.169883,-7.79627 -3.972003,-11.49044 -7.50942,-7.38499 1.409977,-13.3161 3.404575,-19.86002 -0.847205,6.65385 -9.76427,13.39295 -0.03547,20.21466 2.53697,2.83411 5.458698,6.44152 4.43304,12.83808 -0.719225,4.67633 -5.845328,7.1492 -9.504438,10.35558 z"
+       id="path5311"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccccc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/experiments.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:#b4c3cf;fill-opacity:1;stroke:#000000;stroke-width:0.32811618px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 397.14269,643.32686 54.52309,31.81895 c 10.56158,7.45316 13.31805,20.25642 5.96605,31.65322 -6.38186,8.45847 -17.44696,11.41256 -27.51013,6.62895 l -57.83757,-33.80763 c -11.71854,-7.27803 -10.14564,-21.4336 -4.30882,-30.16171 2.57619,-3.55519 6.06819,-6.22884 10.01972,-7.75754 5.8673,-2.26983 12.74773,-2.01538 19.14766,1.62576 z"
+       id="path3005"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccccsc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/cell_bacillus_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:0.32811618px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 358.03189,526.49165 56.68756,-33.12838 66.1137,25.50509 -54.68882,36.40437 z"
+       id="path3815"
+       inkscape:connector-curvature="0"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/3d_world_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000"
+       sodipodi:nodetypes="ccccc" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:0.328;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;stroke-miterlimit:4;stroke-dasharray:none"
+       d="m 358.03189,526.49165 0,40.76803 68.02958,31.37579 54.77168,-39.8277 0.0829,-39.60796"
+       id="path3817"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/3d_world_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:0.32811618px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 426.06147,555.04547 0,43.4255"
+       id="path3819"
+       inkscape:connector-curvature="0"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/3d_world_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000"
+       sodipodi:nodetypes="cc" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:0.32811618;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:0.32811618, 0.98434854;stroke-dashoffset:0"
+       d="m 357.91648,567.30841 56.83441,-34.33502 65.97479,25.42901"
+       id="path3821"
+       inkscape:connector-curvature="0"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/3d_world_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000"
+       sodipodi:nodetypes="ccc" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:0.42960492;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:0.42960492, 1.28881477;stroke-dashoffset:0"
+       d="m 414.86808,494.21032 0,39.03109"
+       id="path3819-6"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/3d_world_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1;stroke-miterlimit:4;stroke-dasharray:6, 6;stroke-dashoffset:0"
+       d="m 354.82143,524.68361 59.82143,-35 69.64286,26.78571 0.35714,43.39286 -58.21429,43.21429 -71.60714,-33.75 z"
+       id="path3879"
+       inkscape:connector-curvature="0"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/3d_world_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#323731;stroke-width:1.07099999999999995;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:6.42600000000000016, 6.42600000000000016;stroke-dashoffset:0"
+       d="m 408.25796,646.3751 c 15.53002,9.39874 32.41615,19.0468 47.03648,27.83908 11.25597,8.02673 13.21153,22.35097 5.37615,34.62484 -6.80144,9.1094 -20.46907,13.18369 -31.19387,8.03197 l -61.64031,-36.40936 c -12.48903,-7.83813 -8.93771,-23.97593 -2.7171,-33.37571 2.74554,-3.8288 6.59211,-6.41878 10.67851,-8.35454 3.74994,-1.77638 9.83116,-2.17281 16.17695,-0.27406 6.11939,1.83101 12.50359,5.89021 16.28319,7.91778 z"
+       id="path3005-7"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccccssc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/cell_bacillus_grabbed.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       sodipodi:type="arc"
+       style="color:#000000;fill:url(#radialGradient5232);fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:2;marker:none;visibility:visible;display:inline;overflow:visible;enable-background:accumulate"
+       id="path2998"
+       sodipodi:cx="260.99817"
+       sodipodi:cy="608.77893"
+       sodipodi:rx="37.249374"
+       sodipodi:ry="37.249374"
+       d="m 298.24754,608.77893 a 37.249374,37.249374 0 1 1 -74.49875,0 37.249374,37.249374 0 1 1 74.49875,0 z"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/chemicals.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000"
+       transform="translate(0,-2)" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 203.04066,424.0473 0,85.86297 96.46957,0"
+       id="path5253"
+       inkscape:connector-curvature="0"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/exporters.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#259fdb;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 203.39286,509.86218 11.07143,-13.21428 7.85714,-1.78572 13.03571,-7.5 9.46429,-0.53571 16.60714,-12.14286 11.25,-4.46428 10,-13.21429 12.14286,-6.96429"
+       id="path5263"
+       inkscape:connector-curvature="0"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/exporters.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#b64300;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 203.03571,509.50504 17.32143,-9.28571 14.46429,-0.71429 7.5,-8.03571 13.92857,-4.28572 12.32143,-23.03571 10.17857,-10.53572 9.46429,-17.5 7.14285,-6.42857"
+       id="path5265"
+       inkscape:connector-curvature="0"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/exporters.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#3ac400;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="M 203.57143,509.50504 210,488.61218 l 8.03571,-11.78571 6.92576,-3.02665 9.0194,2.21147 7.9653,5.94661 c 4.89094,4.75843 8.28335,7.23247 10.91685,8.83695 2.94064,1.79161 5.24674,2.85424 6.91553,3.55218 1.44535,0.60449 2.41263,0.93541 2.90002,1.22944 l 17.5,7.5 17.32143,4.10714"
+       id="path5267"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccccssccc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/exporters.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:none;stroke:#000000;stroke-width:1.12345231px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1"
+       d="m 56.534303,502.95882 c 1.298354,0.58135 1.034519,1.55325 4.345857,1.63135 l 71.24886,0.56743 c 1.85278,-0.44967 2.81165,-1.49527 3.53891,-2.69528 1.0659,-1.13767 0.69376,-2.89163 0.48531,-4.57544 l -30.3157,-45.17685 0.0734,-6.52464 c 2.45395,-0.1379 4.14384,-8.92154 0.17649,-10.87863 l -20.995807,-0.16432 c -3.647816,0.15648 -5.713888,8.93742 -0.259561,11.03253 l -0.09947,6.23401 -27.932148,45.57036 c -0.792584,2.45101 -0.235028,4.28806 -0.134294,5.30977"
+       id="path5307"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccccccccccc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/experiments.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:#98b3d4;fill-opacity:1;stroke:none"
+       d="m 63.224352,497.9354 12.939763,-20.7638 c 4.091931,3.43959 8.610778,5.71488 13.742229,6.31942 3.685234,0.009 6.695917,-0.72333 9.727504,-3.83839 0.766392,-0.78748 2.656272,-3.40103 3.111952,-3.9355 4.96517,-8.89728 8.78404,-4.47802 10.82592,-3.61633 5.37404,7.99666 10.81567,16.25826 17.70717,26.05348 0.61651,0.77601 1.62251,2.17694 -0.74771,3.29191 l -65.100046,-0.50153 c -3.497401,0.17214 -3.088916,-1.31778 -2.206782,-3.00926 z"
+       id="path5309"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="cccscccccc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/experiments.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+    <path
+       style="fill:#8083d4;fill-opacity:1;stroke:none"
+       d="m 102.65438,445.69924 c -1.40498,-2.72959 -3.383558,-5.05321 -3.943834,-8.38065 -0.410045,-2.82744 0.813111,-5.41868 2.760684,-7.98626 5.21932,-5.13283 -0.97998,-9.25517 -2.3663,-13.80342 0.588837,4.62465 6.78652,9.30857 0.02465,14.0499 -1.763285,1.96982 -3.793981,4.47709 -3.081121,8.92293 0.499886,3.25022 4.062711,4.96895 6.605921,7.1975 z"
+       id="path5311-7"
+       inkscape:connector-curvature="0"
+       sodipodi:nodetypes="ccccccc"
+       inkscape:export-filename="/home/jonny/project/biofilm/resources/images/widgets/experiments.png"
+       inkscape:export-xdpi="1000"
+       inkscape:export-ydpi="1000" />
+  </g>
+</svg>

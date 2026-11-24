@@ -1,0 +1,66 @@
+schema_version: 4
+name: fig10-spheres-vs-rods
+investigation: simbiotics-port
+title: "Figure 10 stress test: 100 000 spheres vs 100 000 rods"
+created: '2026-10-28'
+status: complete
+question: |
+  Naylor et al. 2017 (Fig. 10) compare the cost of simulating 100 000
+  spherical cells with 100 000 rod-shaped cells (two spheres joined by a
+  spine) in the same suspension, on 2 cores for 20 h. Does the Rust port
+  reproduce the gap between the two body plans, and how does its throughput
+  compare with Java?
+report:
+  title: Figure 10 spheres vs rods
+  verdict: pass
+  confidence: medium
+  evidence_quality: single-seed runs of 600 s wall each (paper - 20 h); Java curves digitised from the published figure
+  objective: |
+    Run the StressTest_Planktonic100thouCapsules settings (1000 um box,
+    TIME_STEP 0.1 s, Brownian 1.2, friction 2) once with spheres and
+    standard collisions, and once with rods (two 0.5 um spheres 3 um apart
+    on a spine) and capsule collisions. Sample world time against execution
+    time and compare with the paper.
+  result: |
+    Spheres: 1.56e7 cell-steps/s (Java 1.67e6, 9.4x). Rods: 3.13e6
+    cell-steps/s (Java 5.2e5, 6.1x). Rods cost 5.0x more per cell-step than
+    spheres in the port; in Java the ratio is 3.2x. Projected to 20 h, the
+    port reaches ~310 simulated hours with spheres (paper 33 h) and ~63 h
+    with rods (paper 10 h).
+  interpretation: |
+    The qualitative result holds: rods are several times more expensive than
+    spheres because each rod carries two nodes, a spine bond and
+    segment-to-segment collision tests. The sphere path benefits more from
+    the port's optimisations (adaptive Verlet skin, contiguous memory) than
+    the capsule path, which is why the sphere/rod gap is wider than in Java.
+    The capsule collision search is the obvious next optimisation target.
+    Hardware differs from the paper's 2016 Xeon node.
+study_card:
+  phase: Simulate / Evaluate
+  one_liner: "Fig. 10 reproduced: rods 5x costlier than spheres (Java 3.2x); port 9.4x (spheres) and 6.1x (rods) faster than Java."
+  status: complete
+  reproduces: "Naylor et al. 2017, Figure 10"
+  headline: "Spheres 1.56e7 vs rods 3.13e6 cell-steps/s on 2 threads."
+conditions:
+  baseline:
+    composite: null
+    params: {}
+  variants: []
+  model_settings:
+  - {name: spheres, detail: "models::fig10_spheres; 100 000 cells; 600 s wall; 2 threads; seed 1"}
+  - {name: rods, detail: "models::fig10_rods; 100 000 rods; capsule collisions; 600 s wall; 2 threads; seed 1"}
+tests:
+- name: rods-slower-than-spheres
+  classification: primary
+  status: passed
+  question: "Is simulated time per execution time lower for rods than for spheres, as in the paper?"
+- name: throughput-vs-java
+  classification: secondary
+  status: passed
+  question: "Is throughput at least Java's for both body plans? (9.4x and 6.1x)"
+visualizations:
+- name: Figure 10 reproduction
+  address: image:charts/fig10_reproduction.png
+  config: {title: "Figure 10 reproduced", caption: "Measured (left) and projected to 20 h against the paper's curves (right)"}
+references: [naylor2017]
+runs: []

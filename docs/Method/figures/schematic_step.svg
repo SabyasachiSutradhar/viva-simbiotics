@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="740" height="492" viewBox="0 0 740 492" version="1.1">
+<title>One time step</title>
+<sodipodi:namedview pagecolor="#ffffff" inkscape:document-units="px"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a8984"/></marker></defs>
+<rect width="740" height="492" fill="#ffffff"/>
+<g inkscape:groupmode="layer" id="layer0" inkscape:label="boxes">
+<rect x="150" y="20" width="440" height="49" rx="8" fill="#f2f1ee" stroke="#8a8984" stroke-width="1.4"/>
+<rect x="150" y="87" width="440" height="79" rx="8" fill="#fdebe3" stroke="#eb6834" stroke-width="1.4"/>
+<rect x="150" y="184" width="440" height="49" rx="8" fill="#ddf4ec" stroke="#1baf7a" stroke-width="1.4"/>
+<rect x="150" y="251" width="440" height="94" rx="8" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4"/>
+<rect x="150" y="363" width="440" height="49" rx="8" fill="#f2f1ee" stroke="#8a8984" stroke-width="1.4"/>
+<rect x="150" y="430" width="440" height="49" rx="8" fill="#f2f1ee" stroke="#8a8984" stroke-width="1.4"/>
+</g>
+<g inkscape:groupmode="layer" id="layer1" inkscape:label="arrows">
+<line x1="370.0" y1="69" x2="370.0" y2="87" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="370.0" y1="166" x2="370.0" y2="184" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="370.0" y1="233" x2="370.0" y2="251" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="370.0" y1="345" x2="370.0" y2="363" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="370.0" y1="412" x2="370.0" y2="430" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 150 454.5 H 110 V 37 H 148" stroke="#8a8984" stroke-width="1.2" fill="none" marker-end="url(#arrow)"/>
+</g>
+<g inkscape:groupmode="layer" id="layer2" inkscape:label="text">
+<text x="164" y="42" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#0b0b0b" >0  Neighbour list</text>
+<text x="164" y="60" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >rebuild the hash-grid Verlet list only if a node moved more than skin/2</text>
+<text x="164" y="109" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#0b0b0b" >1  Biology  (run, then apply)</text>
+<text x="164" y="127" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >run: every behaviour of every cell reads the frozen world and appends effects</text>
+<text x="164" y="142" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >   (grow, divide, die, bind, secrete, set state, ...) to a buffer</text>
+<text x="164" y="157" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >apply: commit effects in order; update states; apply links</text>
+<text x="164" y="206" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#0b0b0b" >2  Chemistry</text>
+<text x="164" y="224" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >degradation, then explicit finite-volume diffusion into a 'future' field</text>
+<text x="164" y="273" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#0b0b0b" >3  Physics</text>
+<text x="164" y="291" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >update bonds (extension, orientation; break if overstretched)</text>
+<text x="164" y="306" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >force on every node: single-body forces + pair forces over the neighbour list</text>
+<text x="164" y="321" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >rod (capsule) contacts; integrate x' = x + dt v + dt^2 F/m, v' = (x' - x)/dt</text>
+<text x="164" y="336" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >boundaries: clamp / wrap / remove; surface events</text>
+<text x="164" y="385" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#0b0b0b" >4  Commit</text>
+<text x="164" y="403" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >commit intracellular and extracellular chemistry; t &lt;- t + dt</text>
+<text x="164" y="452" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#0b0b0b" >5  World step</text>
+<text x="164" y="470" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >scheduled actions, chemical sources and sinks, devices, exporters, schedules</text>
+<text x="102" y="245.0" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="end" fill="#52514e" transform="rotate(-90 102 245.0)">next step</text>
+<text x="608" y="109" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >deterministic: one RNG</text>
+<text x="608" y="123" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >stream per (seed, step,</text>
+<text x="608" y="137" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >cell id)</text>
+<text x="608" y="273" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >parallel over nodes;</text>
+<text x="608" y="287" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >pair forces summed from</text>
+<text x="608" y="301" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >both ends (antisymmetric)</text>
+<text x="15" y="40" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="start" fill="#52514e" >run_until(t)</text>
+<text x="15" y="54" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >repeats this</text>
+<text x="15" y="67" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >until time &gt;= t</text>
+</g>
+</svg>

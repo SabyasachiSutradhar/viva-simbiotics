@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "required": ["id", "data"],
+  "properties": {
+    "id": { "type": "string" },
+    "data": {
+      "anyOf": [
+        {
+          "type": ["string", "number", "boolean", "integer", "object", "null" ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              { "$ref": "#" },
+              { "type": "string" },
+              { "type": "boolean" },
+              { "type": "number" },
+              { "type": "integer" }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
+

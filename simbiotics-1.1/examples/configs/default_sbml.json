@@ -1,0 +1,18 @@
+{
+  "model_file": "simbiotics.examples.Model1_Aggregation",
+  "results_dir": "results/",
+  "duration": 0,
+  "simple_workers": 1,
+  "complex_workers": 4,
+  "max_nodes_per_pm": 20000,
+  "node_depth": 0,
+  "slot_resolution": 30,
+  "balance_round": 300,
+  "verlet_update": 20,
+  "view_width": 1280,
+  "view_height": 800,
+  "parallel": true,
+  "profiling": false,
+  "gui": true,
+  "load_sbml": true
+  }

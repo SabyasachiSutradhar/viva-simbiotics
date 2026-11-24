@@ -1,0 +1,36 @@
+schema_version: 2
+name: simbiotics-port
+title: "Simbiotics in Vivarium: a verified Rust port of the Naylor et al. 2017 simulator"
+created: '2026-10-28'
+status: complete
+question: |
+  Can the Simbiotics individual-based bacterial simulator (Java, ~160k lines)
+  be ported to Rust module by module, verified against its own verification
+  models, wrapped as process-bigraph processes, and used to reproduce the
+  figures of Naylor et al. 2017?
+executive:
+  what_is_this: |
+    A clean module-by-module port of Simbiotics' science layer to Rust
+    (GUI, distributed runtime and visualisation excluded), exposed to Python
+    with pyo3 and composed in Vivarium. All eight milestones are complete;
+    the engine reproduces Figures 9 and 10.
+  verdict_status: complete
+scientific_argument:
+  main_claim: |
+    The Rust engine matches Simbiotics' update rules (including its quirks)
+    and analytic expectations, composes with other processes through stores,
+    and runs the paper's stress tests an order of magnitude faster.
+  evidence_for:
+  - "Ported verification models pass: friction decay (exact), constant force, wall rebound (elastic and inelastic), two-cell collision momentum, Brownian MSD = (B/k)^2 t within 6%, first mitosis time."
+  - "fig9-stress-test: all 21 models reproduced; 15-61x (median 34.6x) faster than Java on 2 cores."
+- "fig10-spheres-vs-rods: 100k spheres vs 100k rods; rods cost more per cell-step, as in the paper."
+- "22 of the 28 Simbiotics 1.1 example models load and run unchanged (the rest need data files that are not shipped, or classes Java's own loader rejects)."
+  caveats:
+  - "Not ported by design: GUI, visualisation, distributed runtime, and classes Simbiotics never registered (docs/ROADMAP.md)."
+  - "Bit-level equivalence with Java is impossible (Java's RNG is unseeded and global); equivalence is at the level of update rules and statistics."
+members:
+- fig9-stress-test
+- fig10-spheres-vs-rods
+acceptance_criteria:
+- {study: fig9-stress-test, behavior: figure-9-structure-and-throughput}
+- {study: fig10-spheres-vs-rods, behavior: rods-slower-than-spheres}

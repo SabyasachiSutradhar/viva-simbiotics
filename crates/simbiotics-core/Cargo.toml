@@ -1,0 +1,11 @@
+[package]
+name = "simbiotics-core"
+description = "Rust port of the Simbiotics individual-based bacterial simulator (Naylor et al. 2017) - science and algorithm layer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Deliberately dependency-free: the engine uses only the Rust standard library
+# (its own RNG in rng.rs, std::thread for parallelism). That keeps it buildable
+# offline and makes every algorithm visible in this crate.
+[dependencies]

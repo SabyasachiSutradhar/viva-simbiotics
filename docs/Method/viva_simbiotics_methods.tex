@@ -1,0 +1,416 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{courier}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\usepackage{caption}
+\usepackage{placeins}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{figures/}}
+
+\newcommand{\dt}{\Delta t}
+\newcommand{\vect}[1]{\mathbf{#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\um}{\,\mu\mathrm{m}}
+
+\title{Simbiotics in Rust and Vivarium:\\ algorithm, physics and validation of an individual-based bacterial simulator}
+\author{Sabyasachi Sutradhar\thanks{Draft methods note for the \texttt{Viva\_Simbiotics} repository, prepared with AI assistance (Claude). All numbers in this note come from runs of the code in the repository; see \cref{sec:reproduce}.}}
+\date{31 October 2026; rod--rod attraction added 24 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We describe \code{Viva\_Simbiotics}, a port of the Simbiotics individual-based simulator of bacterial populations \citep{naylor2017} from Java to Rust, wrapped as a process for the Vivarium / process-bigraph framework \citep{agmon2022}. Cells are rigid spheres or two-node rods that move under Brownian, friction, gravity, contact and bond forces, grow, divide and die, bind to each other and to surfaces, and exchange chemicals with a diffusing field. We give the time-stepping algorithm step by step, the force laws and their discretisation, and the numerical stability limits of the explicit scheme, including a corrected stability criterion for rod-shaped cells that accounts for friction. The engine is validated against eleven analytic results, from the exact geometric decay of velocity under friction to the binding kinetics of cells on a sticky surface, and reproduces Figures 8f, 9 and 10 of the original paper while running 6--61 times faster than the Java code on the same number of cores.
+\end{abstract}
+
+\section{Introduction}
+Simbiotics \citep{naylor2017} models bacteria as physical agents in three dimensions: each cell has a body that collides, adheres and moves through a viscous fluid, and a set of \emph{behaviours} that grow and divide it, read and write chemicals, run gene networks and react to their surroundings. The Java implementation couples this science to a graphical interface and a distributed spatial index (\code{cx3dp}). This note documents a port of the science layer to Rust, \code{simbiotics-core}, its Python bindings, and its use as one process among others in Vivarium \citep{agmon2022}, where the same simulation can exchange data with independently written models (controllers, nutrient fields, gene networks) through shared stores.
+
+The port reproduces Simbiotics' update rules including several of its quirks, which we flag where they matter, and adds a small number of clearly marked extensions (\cref{sec:extensions}). \Cref{sec:architecture} describes the software, \cref{sec:model} the state of a simulation, \cref{sec:step} the time step, \cref{sec:physics} the physics, \cref{sec:stability} the stability limits, \cref{sec:vivarium} the coupling to Vivarium, \cref{sec:validation} the validation and \cref{sec:performance} performance and the paper figures.
+
+\section{Software architecture}\label{sec:architecture}
+\Cref{fig:architecture} shows the three layers. The Rust crate \code{simbiotics-core} (about 12.8k lines, no external dependencies) holds the whole model in a single \code{World}. A thin pyo3 layer exposes \code{World} to Python: models are built from a JSON-compatible \emph{spec} or loaded unchanged from files saved by the Simbiotics GUI, advanced with \code{run\_until(t)}, and read back as plain Python lists. On top of it, \code{SimbioticsProcess} is a process-bigraph \code{Process}: Vivarium calls its \code{update(state, interval)}, which applies its input ports to the engine, advances the world by \code{interval} simulated seconds and returns its observables on output ports.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{schematic_architecture.pdf}
+\caption{Software layers. Vivarium composites wire processes to shared stores; \code{SimbioticsProcess} drives the Rust \code{World} through the pyo3 bindings. The engine keeps agents, their physical nodes, bonds, the force list, the chemical field and measurement devices in flat arrays.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Model state}\label{sec:model}
+\paragraph{Units.} Lengths in $\mu$m, time in s, mass in the arbitrary unit $\mu$g of Simbiotics; forces in $\mu$g\,$\mu$m\,s$^{-2}$. The domain is an axis-aligned box centred on the origin. The vertical axis is $y$: gravity acts along $-y$.
+
+\paragraph{Agents, nodes and bonds.} An \emph{agent} (cell) belongs to a \emph{species} and carries its behaviours, Boolean or numeric \emph{states}, \emph{links} that tie states to behaviours, and intracellular chemical quantities. Its body consists of one or more \emph{nodes}, spheres with position $\vect{x}$, velocity $\vect{v}$, mass $m$ and radius $r$ (\cref{fig:bodies}a). A spherical cell is one node; a rod (Simbiotics' \code{BacillusMorphology}) is two end nodes joined by a \emph{spine} bond; chains and branches are longer node trees. \emph{Bonds} are springs between two nodes or between a node and a point on a wall (cell--surface bonds), with kinds spine, cell--cell, cell--surface and EPS.
+
+\paragraph{Mass.} A sphere is created with mass $m=\pi r^3$, not $\frac43\pi r^3$: Java evaluates \code{4/3} in integer arithmetic. The port keeps this (constant \code{PORT\_SPHERE\_MASS\_PREFACTOR}=1; 4/3 restores the physical value). After the first change of mass the diameter is recomputed from $V=m/\rho$ with density $\rho=1$, so the quirk affects only a cell's first cycle (\cref{sec:growth}). A rod's mass is $\rho\pi r^2(r+L)$, split equally between its two nodes, where $L$ is the distance between the end-cap centres.
+
+\paragraph{Behaviours.} Behaviours are the biological rules: \code{constant\_growth}, \code{mitosis}, membranes and secretion, cell adhesion, Gillespie, ODE and Boolean gene networks, SBML models, triggers (conditions $\to$ actions), motility (run-and-tumble, chemotaxis, random walk), conjugation, EPS, pressure death and random death. A behaviour never changes the world directly (\cref{sec:step}).
+
+\section{The time step}\label{sec:step}
+A simulation advances in fixed steps $\dt$ (\code{TIME\_STEP}, typically 0.01--0.1\,s). \Cref{alg:step} and \cref{fig:step} give one step.
+
+\begin{algorithm}[t]
+\caption{One step of \code{World} (\code{world.rs}, \code{World::step}).}\label{alg:step}
+\begin{algorithmic}[1]
+\If{a force or behaviour needs neighbours} \Comment{\cref{sec:neighbours}}
+  \State rebuild the Verlet neighbour list if any node moved more than skin/2
+\EndIf
+\State \textbf{Biology, run:} \textbf{for} each living cell $i$ \textbf{do}
+\State \hspace{1em} sync chemical states; $\mathcal{R}_i \gets$ RNG stream$(\text{seed},\text{step},\text{id}_i)$
+\State \hspace{1em} \textbf{for} each behaviour $b$ of $i$: $b.\text{run}(i,\ \text{frozen world},\ \mathcal{R}_i)$ appends effects to buffer $E$
+\State \textbf{Biology, apply:} commit $E$ in order (change mass, divide, kill, add/break bonds, set states, spawn, \dots)
+\State \hspace{1em} update states; apply links; commit chemical states
+\State \textbf{Chemistry:} degradation and explicit finite-volume diffusion into a future field \Comment{\cref{sec:chemistry}}
+\State \textbf{Physics:}
+\State \hspace{1em} update bonds: extension, orientation; break overstretched bonds (a broken spine kills its rod)
+\State \hspace{1em} \textbf{parallel for} each node $i$: $\vect{F}_i \gets \sum$ single-body forces $+ \sum_{j\in N(i)}$ pair forces $+ \sum$ bond forces
+\State \hspace{1em} add rod (capsule) contact forces \Comment{\cref{sec:contact}}
+\State \hspace{1em} add rod--rod attraction, if used \Comment{\cref{sec:rodfield}}
+\State \hspace{1em} \textbf{parallel for} each node: $\vect{v} \gets \vect{v} + \dt\,\vect{F}/m$;\ $\vect{x} \gets \vect{x} + \dt\,\vect{v}$;\ apply walls
+\State commit intracellular and extracellular chemistry; $t \gets t + \dt$
+\State \textbf{World step:} scheduled actions, chemical sources/sinks, devices, exporters, schedules
+\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.92\linewidth]{schematic_step.pdf}
+\caption{The order of operations in one time step; \code{run\_until(t)} repeats it.}
+\label{fig:step}
+\end{figure}
+
+\paragraph{Run, then apply.} Behaviours of every cell read the same frozen state and only append \emph{effects} (change mass, divide, kill, add a bond, set a state, secrete, push a node, \dots); effects are committed afterwards in a fixed order. This mirrors Java's run/apply split and makes the result independent of the order in which cells are visited.
+
+\paragraph{Determinism.} All randomness is drawn from counter-based streams keyed by (seed, step, id) --- one stream per cell for biology, per node for physics, per pair of node ids for stochastic pair forces, and a separate stream per cell for division. A run with a given seed is therefore bit-for-bit reproducible and independent of the number of threads, which a test checks. Java's global, unseeded generator cannot give this, so equivalence with Java is statistical, not bitwise.
+
+\section{Physics}\label{sec:physics}
+\subsection{Equation of motion and integrator}
+Each node obeys Newton's law with the sum $\vect{F}$ of the forces below. The integrator, written in Simbiotics as $\vect{x}_{n+1}=\vect{x}_n+\dt\,\vect{v}_n+\dt^2\vect{F}_n/m$, $\vect{v}_{n+1}=(\vect{x}_{n+1}-\vect{x}_n)/\dt$, is the semi-implicit (symplectic) Euler scheme
+\begin{equation}
+\vect{v}_{n+1} = \vect{v}_n + \frac{\dt}{m}\,\vect{F}(\vect{x}_n,\vect{v}_n), \qquad
+\vect{x}_{n+1} = \vect{x}_n + \dt\,\vect{v}_{n+1}.
+\label{eq:integrator}
+\end{equation}
+Velocity-dependent forces (friction) use $\vect{v}_n$, so they are explicit.
+
+\subsection{Single-body forces}
+\begin{align}
+\text{Friction:}\quad & \vect{F} = -\gamma\,\vect{v}, \label{eq:friction}\\
+\text{Gravity:}\quad & \vect{F} = (0,\,-m g,\,0),\\
+\text{Brownian:}\quad & F_\alpha \sim \mathcal{U}\!\left[-B/\sqrt{\dt},\ B/\sqrt{\dt}\right],\ \alpha\in\{x,y,z\},\ \text{independent each step}. \label{eq:brownian}
+\end{align}
+Stokes drag $-6\pi\eta r\vect{v}$ and an occasional random-walk kick are also available. Under \cref{eq:friction} alone the scheme gives $v_n=v_0(1-\gamma\dt/m)^n$, which tends to $v_0e^{-\gamma t/m}$ as $\dt\to0$. For Brownian motion with friction, the per-axis noise variance $B^2/(3\dt)$ makes the long-time displacement over one step $\vect{F}\dt/\gamma$, so
+\begin{equation}
+\langle|\Delta\vect{x}|^2\rangle = \left(\frac{B}{\gamma}\right)^2 t, \qquad D = \frac{B^2}{6\gamma^2},
+\label{eq:msd}
+\end{equation}
+independent of $\dt$ and of the cell's mass.
+
+\subsection{Contacts}\label{sec:contact}
+\paragraph{Spheres.} Two nodes $i,j$ with centre separation $\vect{d}=\vect{x}_i-\vect{x}_j$ (shortest vector, periodic axes wrapped) overlap by $\delta=r_i+r_j-|\vect{d}|>0$ and repel with a linear spring
+\begin{equation}
+\vect{F}_i = k_c\,\delta\,\hat{\vect{d}}, \qquad |\vect{F}_i| \ge \min(r_i,r_j)\,\dt,
+\label{eq:contact}
+\end{equation}
+with $k_c$ = \code{COLLISION\_SPRING\_CONSTANT} (default 75). The lower bound is Java's: a barely touching pair is still pushed apart. Pair forces are evaluated from both ends of each pair over the neighbour list; because each is antisymmetric, this equals Java's visit-once scheme and conserves momentum exactly (\cref{sec:validation}).
+
+\paragraph{Rods.} A rod is a capsule: the segment between its end-node centres, inflated by $r$ (\cref{fig:bodies}a). For two rods the closest points $\vect{c}_1=\vect{a}_1+s^*\vect{u}$ and $\vect{c}_2=\vect{a}_2+t^*\vect{v}$ of the two segments are found by the standard clamped segment--segment projection; if $\delta=r_1+r_2-|\vect{c}_2-\vect{c}_1|>0$ the force $E\delta$ along the line of closest approach is split between rod 1's end nodes in proportions $1-s^*$ and $s^*$ (and likewise for rod 2). \code{collisions\_complete} adds sphere--rod contacts by the same rule with a point instead of a segment, and uses $E=k$ (default 50) for all pairs.
+
+\subsection{Bonds}
+A bond between nodes $a,b$ has stiffness $k$, a rest length $\ell_0$ (the sum of the radii unless set, e.g.\ a rod's $L$), an offset $\sigma$ and an extension limit $\varepsilon$ (\code{SPRING\_OFFSET}=0.1, \code{SPRING\_EXTENSION}=0.5). With $\ell=|\vect{x}_b-\vect{x}_a|$, rest $\ell_r=\ell_0(1+\sigma)$ and extension $e=\ell-\ell_r$,
+\begin{equation}
+\vect{F}_a = k\,e\,\hat{\vect{n}}_{a\to b}, \qquad \vect{F}_b=-\vect{F}_a, \qquad \text{the bond breaks if } e > \varepsilon\,\ell_r .
+\label{eq:bond}
+\end{equation}
+A cell--surface bond anchors to the wall point under the node, 0.01\,$\mu$m from the face. Spine bonds use \code{INTERNAL\_SPRING\_CONSTANT} (default 200); breaking one kills the rod.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{schematic_bodies_forces.pdf}
+\caption{Bodies and force laws. (a) A sphere is one node; a rod is two end nodes joined by a spine spring. (b) Overlapping nodes repel in proportion to the overlap. (c) Bonds are springs that break when overstretched. (d) Solid walls clamp and reflect; \code{wall\_repulsion} adds a soft push near non-periodic faces. (e) \code{species\_pairs}: like cells attract, unlike cells repel. (f) Growth to twice the birth volume, division, random death, and binding to a sticky face.}
+\label{fig:bodies}
+\end{figure}
+
+\subsection{Walls}
+Each of the six faces has its own condition: \emph{solid} (default; the node is clamped to $x_{\min}+r$ and its normal velocity reversed and scaled by the elasticity $e$, \code{COLLISION\_ELASTICITY}), \emph{cyclical} (periodic), \emph{inactive} (open), \emph{friction} (may sink up to 3\,$\mu$m before clamping), \emph{no\_return} (the node is removed), and two counting variants. Any face can carry binding sites (\emph{structures}), which makes it sticky (\cref{sec:adhesion}).
+
+\subsection{Adhesion}\label{sec:adhesion}
+A \code{cell\_adhesion} behaviour gives a cell binding sites; a \emph{specific interaction} pairs two site names with a spring \emph{mechanism} $(k, P)$. When two touching nodes (or a node touching a sticky face) carry a matching pair, a bond of stiffness $k$ forms with probability $\lambda P\dt$ per step, where $\lambda$ is the cell's \code{local\_factor} (default 1), subject to per-cell limits on surface and cell bonds. Bonds then persist until overstretched (\cref{eq:bond}). The expected unbound fraction of cells resting on a sticky face is therefore $(1-P\dt)^{t/\dt}\approx e^{-Pt}$.
+
+\subsection{Rod--rod attraction (extension)}\label{sec:rodfield}
+Simbiotics' adhesion forces act between nodes, so a rod feels them at its end caps only, and they vanish once cells touch. For rod-shaped cells embedded in matrix the port adds \code{rod\_harmonic\_adhesion}, a harmonic attraction \emph{field} between rods (\code{rodfield.rs}). It stores no bonds: nothing forms or breaks, and the force is recomputed every step from the current positions.
+
+\paragraph{Sample points.} For a pair of rods with axes $\vect{a}_0+s\,\vect{u}$ and $\vect{b}_0+t\,\vect{v}$, $s,t\in[0,1]$ (rod $a$ is the one with the lower index), project rod $b$'s end points onto rod $a$'s axis, $\sigma_k=(\vect{b}_k-\vect{a}_0)\cdot\vect{u}/|\vect{u}|^2$, and clip the interval to rod $a$: $[s_{\rm lo},s_{\rm hi}]=[\max(\min\sigma_k,0),\,\min(\max\sigma_k,1)]$. The force acts through three point pairs at
+\begin{equation}
+s_i\in\{s_{\rm lo},\ \tfrac12(s_{\rm lo}+s_{\rm hi}),\ s_{\rm hi}\},\qquad
+t_i=\mathrm{clamp}\!\left(\frac{s_i-\sigma_0}{\sigma_1-\sigma_0},\,0,\,1\right),
+\label{eq:rodsamples}
+\end{equation}
+that is, each sample on rod $a$ is paired with the point of rod $b$ that faces it (projects onto it). If rod $b$ lies straight across rod $a$'s axis ($\sigma_0=\sigma_1$) the pairs are rod $b$'s two ends and middle, all facing the one point $s=\sigma_0$ of rod $a$, the limit of \cref{eq:rodsamples}; if the projections do not overlap (rods tip to tip, or a T beyond a tip) all three pairs are the segments' single closest-point pair. Pairing each sample with the \emph{nearest} point of rod $b$ instead would put all three near $b$'s closer tip for angled rods, and the resulting torque turns them away from parallel.
+
+\paragraph{Force.} With $\vect{p}_i=\vect{a}_0+s_i\vect{u}$, $\vect{q}_i=\vect{b}_0+t_i\vect{v}$, $d_i=|\vect{q}_i-\vect{p}_i|$ and surface gap $g_i=d_i-r_a-r_b$,
+\begin{equation}
+\vect{F}_i = \frac{K e}{3}\,\max(d_i-\ell_0,\,0)\,\hat{\vect{n}}_{\vect{p}_i\to\vect{q}_i}\quad\text{for } g_i<R,\qquad 0\ \text{otherwise},
+\label{eq:rodfield}
+\end{equation}
+the gradient of $U=\sum_i \frac{Ke}{6}(d_i-\ell_0)^2$. $K$ is \code{strength}, $R$ the \code{range}, $\ell_0$ the axis-to-axis \code{rest\_length} (required; $\ell_0=r_a+r_b$ makes rods rest just touching), and $e=\frac12(e_a+e_b)\in[0,1]$ the mean of the two cells' \code{eps\_level} property, a per-cell matrix level set at run time (\code{World.set\_cell\_eps\_levels}; a cell without one counts as 0). The stiffness does not depend on distance. The field is tension only: at or below $\ell_0$ it is slack and the contact force alone (\cref{sec:contact}) pushes overlapping rods apart. Each $\vect{F}_i$ is split between rod $a$'s end nodes in proportions $1-s_i$ and $s_i$, and $-\vect{F}_i$ between rod $b$'s in proportions $1-t_i$ and $t_i$, as for capsule contacts, so an off-centre pull turns the rod. Because the forces are equal, opposite and along the line between the points, momentum and angular momentum are conserved (a unit test checks both). Pulling at three points along the overlap makes angled rods turn towards lying side by side: the farther end of the overlap is pulled harder.
+
+\paragraph{Neighbours.} Candidate pairs come from a uniform grid over rod \emph{centres} with cell size $L_{\max}+2r_{\max}+R$, so every pair that can interact lies in the same or an adjacent cell, and the node neighbour list (\cref{sec:neighbours}) is not widened. Each pair is evaluated once, in parallel over rods for large populations.
+
+\paragraph{Rigid rods.} A rod's spine spring is applied by the bond force (\code{interactions}); a model that uses this field must list it, otherwise the two end nodes move independently and an off-centre pull stretches the rod. With it, the spine stretches by less than 0.4\% in the test below.
+
+\paragraph{Two-rod test.} \Cref{fig:rodfield} shows two rods ($r=0.4\um$, $L=2\um$, no growth) started $3\um$ apart (surface to surface) in six orientations, with $K=1$, $e=1$, $R=5\um$, $\ell_0=0.8\um$, friction $\gamma=10$ and $\dt=0.05$\,s. All reach contact (final gap 0.01--0.05\,$\mu$m after 40\,s). Parallel rods are pulled in side by side without turning; an oblique pair turns from 60\textdegree{} to 36\textdegree; a T whose stem points at the other rod's middle keeps being pulled after contact and starts to lie down (90\textdegree{} to 83\textdegree). Two configurations show the limits of the model: a T whose stem faces the other rod's tip is balanced and does not turn, and rods that overlap only near their tips (staggered) swing into a tilted line, tip to tip, rather than sliding side by side, because only the overlap attracts.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.86\linewidth]{rod_harmonic_two_rods.png}
+\caption{Two rods under \code{rod\_harmonic\_adhesion} (\cref{eq:rodfield}), top view. Start (dashed, faint) and position after 40\,s (solid); red lines are point pairs still pulling at the end. Bottom: surface gap against time for the six orientations. Produced by \code{playground/biofilm\_wrinkles/two\_cell\_capture.py}.}
+\label{fig:rodfield}
+\end{figure}
+
+\subsection{Growth, division and death}\label{sec:growth}
+\code{constant\_growth} adds $\dt\cdot\mathcal{U}[G(1-\delta),G(1+\delta)]$ to a cell's mass each step; the diameter follows from $V=m/\rho$. A sphere divides when its volume reaches twice its birth volume $V_b$; a rod when $L\ge 2L_b+2r$. The mother splits with ratio $\mathcal{U}[0.5-o,\,0.5+o]$ (\code{DIVISION\_OFFSET} $o$=0.1) into two cells placed back to back along a random direction; behaviours are inherited with their inheritance probability and chemicals are split by the same ratio. With $\delta=0$ and $o=0$ the cycle length is
+\begin{equation}
+T = \frac{\rho V_b}{G}, \qquad T_1 = \frac{2\rho V_b - \pi r^3}{G}\ \ \text{(first cycle, \cref{sec:model})}.
+\label{eq:cycle}
+\end{equation}
+\code{random\_death} (extension) kills a cell with probability $r_d\dt$ per step, giving exponential lifetimes of mean $1/r_d$. \code{pressure\_death} kills a cell whose summed contact force exceeds a threshold, a density-dependent rule from Java.
+
+\subsection{Chemistry}\label{sec:chemistry}
+Extracellular chemicals live on a uniform grid of $2^d$ voxels per axis with sides $h_\alpha$. Each step applies first-order degradation $q\gets q-\kappa q\dt$ and then, for every face between voxels $i$ and $j$, the explicit finite-volume flux
+\begin{equation}
+\Delta q_i = D\,\frac{C_j-C_i}{h}\,A\,\dt, \qquad C=q/V_{\text{voxel}},
+\end{equation}
+clamped to what is available. Walls are no-flux, so the total quantity is conserved up to round-off. Cells exchange chemicals with their voxel through membranes, secretion and uptake; sources, sinks and pools act at fixed points.
+
+\subsection{Neighbour search}\label{sec:neighbours}
+Java uses a distributed Delaunay triangulation; the port uses a Verlet list \citep{verlet1967} built on a sparse hash grid (\cref{fig:neighbours}). The cutoff is the largest reach of any pair force (contact $2r_{\max}$, \code{species\_pairs} range, rod length plus diameter for capsules). Bins have edge cutoff + skin; occupied bins are stored in a hash table keyed by packed integer coordinates, so memory scales with the number of cells, not the box volume. The list holds every node within cutoff + skin and is rebuilt only when some node has moved more than skin/2 since the last build, which guarantees that no pair enters the cutoff unseen. The skin (default 1\,$\mu$m) is a pure performance parameter; for dilute suspensions it is set from the mean spacing, $\mathrm{clamp}(r_1/2, 3, 25)\,\mu$m with $r_1$ the radius of the sphere holding one cell.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.92\linewidth]{schematic_neighbours.pdf}
+\caption{Neighbour search with a Verlet list on a hash grid.}
+\label{fig:neighbours}
+\end{figure}
+
+\section{Numerical stability}\label{sec:stability}
+The scheme is explicit, so the step $\dt$ is limited by the stiffest process. \Cref{tab:stability} lists the limits; two are enforced when a model is loaded.
+
+\paragraph{Friction.} \Cref{eq:friction} with \cref{eq:integrator} gives $v_{n+1}=(1-\gamma\dt/m)v_n$: stable for $\gamma\dt/m<2$ and monotone for $\gamma\dt/m<1$.
+
+\paragraph{Rod spine.} For a rod with end-node mass $m$ (half the rod mass), spine stiffness $k$ and friction $\gamma$ on each node, the relative coordinate $u$ obeys $\ddot u=-\omega^2 u-(\gamma/m)\dot u$ with $\omega^2=2k/m$. One step of \cref{eq:integrator} is the linear map
+\begin{equation}
+\begin{pmatrix}u\\ v\end{pmatrix}_{n+1} =
+\begin{pmatrix}1-\omega^2\dt^2 & a\dt\\ -\omega^2\dt & a\end{pmatrix}
+\begin{pmatrix}u\\ v\end{pmatrix}_{n}, \qquad a = 1-\frac{\gamma\dt}{m},
+\end{equation}
+with determinant $a$ and trace $1+a-\omega^2\dt^2$. The Jury conditions $|a|<1$ and $|1+a-\omega^2\dt^2|<1+a$ give
+\begin{equation}
+S \equiv \frac{k\,\dt^2+\gamma\,\dt}{m} < 2 .
+\label{eq:rodstab}
+\end{equation}
+Past this limit the spine oscillates with growing amplitude, exceeds its breaking extension and the rod dies within a few steps. With the defaults ($k=200$, $\gamma=2$, $r=0.5\,\mu$m, $\dt=0.1$\,s) a rod needs its end-cap centres at least 2.3\,$\mu$m apart. Java has the same limit but no warning; the port refuses such a model at load time with the minimum length in the message. An earlier version of the check omitted the friction term; the validation in \cref{fig:valbio}b showed rods failing at $S=2.00$ computed with friction but only $1.82$ without it, and the check was corrected.
+
+\paragraph{Diffusion.} The explicit finite-volume update is stable for $D\dt/h_{\min}^2\le 1/6$; models beyond it are refused at load.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Time-step limits of the explicit scheme.}
+\label{tab:stability}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Process & Condition & Enforced \\
+\midrule
+Friction & $\gamma\dt/m<2$ (monotone if $<1$) & no \\
+Rod spine & $(k\dt^2+\gamma\dt)/m_{1/2}<2$ & at load \\
+Diffusion & $D\dt/h_{\min}^2\le 1/6$ & at load \\
+Contact springs & $k_c\dt^2/m \ll 1$ (same analysis as the spine) & no \\
+Binding & $P\dt\le 1$ (probability per step) & saturates at 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Coupling to Vivarium}\label{sec:vivarium}
+Vivarium \citep{agmon2022} composes independent processes through a shared state tree of stores; each process declares typed input and output ports and is called every \emph{interval} of simulated time. \code{SimbioticsProcess} keeps one \code{World} alive (\cref{fig:vivarium}). In each update it applies its inputs, advances the world by the interval (many engine steps) and writes its outputs (\cref{tab:ports}). Because the processes share only stores, another process can drive the simulation without knowing its internals: a controller that holds the mean cell speed at a target by adjusting the Brownian constant, or a nutrient model that sets growth rates.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{schematic_vivarium.pdf}
+\caption{Coupling through stores: a controller and \code{SimbioticsProcess} exchange data only through shared stores.}
+\label{fig:vivarium}
+\end{figure}
+
+\begin{table}[tbp]
+\centering\small
+\caption{Ports of \code{SimbioticsProcess}.}
+\label{tab:ports}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Port & Type & Meaning \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Inputs (applied at the start of each update)}}\\
+\code{force\_parameters} & map & force constants by force id, e.g.\ \code{\{"brownian": 1.2\}} \\
+\code{constants} & map & engine constants, e.g.\ \code{COLLISION\_SPRING\_CONSTANT} \\
+\code{growth\_rates} & map & \code{constant\_growth} rate by species (or \code{"all"}) \\
+\code{death\_rates} & map & \code{random\_death} rate by species (or \code{"all"}) \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Outputs (overwrite their stores)}}\\
+\code{time}, \code{population}, \code{total\_mass}, \code{mean\_speed}, \code{bonds} & float & global observables \\
+\code{chemicals} & map & total quantity per chemical \\
+\code{agent\_ids}, \code{agent\_species}, \code{agent\_positions}, \code{agent\_radii} & list & per-cell data (optional) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Validation}\label{sec:validation}
+\Cref{tab:validation} and \cref{fig:valmech,fig:valstoch,fig:valbio} compare the engine with analytic results. Each case is a short function in \code{docs/Method/scripts/run\_validation.py}, which drives the engine through the Python API and prints PASS/FAIL, and also in the Rust program \code{examples/validation.rs}; the two give the same numbers to round-off. Deterministic cases are compared with the exact solution of the \emph{discrete} scheme, stochastic ones with the continuum expectation. In addition the test suite holds 105 Rust and 26 Python tests, including ports of Simbiotics' own verification models and loading of the 22 runnable example models of Simbiotics 1.1.
+
+\begin{table}[tbp]
+\centering\small
+\caption{Validation cases. Discrete-scheme predictions are exact; stochastic ones are expectations.}
+\label{tab:validation}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+Case & Prediction & Result \\
+\midrule
+Friction decay & $v_n=v_0(1-\gamma\dt/m)^n$ & error $<10^{-14}$ \\
+Gravity + friction & terminal speed $mg/\gamma=0.19635$ & $0.19635$ \\
+Head-on collision & momentum conserved & drift exactly 0; energy $+7\times10^{-5}$ \\
+Solid wall & $v_{\text{out}}=-e\,v_{\text{in}}$ ($e=1,\,0.5$) & error $<10^{-13}$ \\
+Brownian MSD & $(B/\gamma)^2t$ & ratio 0.997 (0.986--1.018) \\
+Diffusion & variance $2Dt$; mass conserved & error $<0.07\%$ to 20\,s; mass $2\times10^{-13}$ \\
+Surface binding & unbound fraction $e^{-Pt}$ & fitted $P$: 0.19 (set 0.2), 1.02 (set 1) \\
+Random death & $N_0e^{-r_dt}$ & fitted $r_d$ 0.0101 (set 0.01); $|z|<1.7$ \\
+Growth and division & $T_1=327$\,s, $T=262$\,s (\cref{eq:cycle}) & 241 of 241 checkpoints exact \\
+Rod stability & intact iff $S<2$ (\cref{eq:rodstab}) & fails at $S=2.00$, intact at 1.93 \\
+\code{species\_pairs} & like contacts grow, unlike vanish & 8$\to$1478 like, 0 unlike (control 9, 4) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.86\linewidth]{validation_mechanics.pdf}
+\caption{Deterministic mechanics. (a) Velocity under friction follows the discrete solution exactly (solid lines) and converges to the continuum exponential as $\dt\to0$. (b) Settling under gravity reaches the terminal speed $mg/\gamma$. (c) A frictionless head-on collision exchanges the velocities of two equal spheres with total momentum exactly zero. (d) An elastic wall reverses the velocity; elasticity 0.5 halves it.}
+\label{fig:valmech}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.86\linewidth]{validation_stochastic.pdf}
+\caption{Stochastic processes. (a) Mean squared displacement of 4000 non-interacting cells against \cref{eq:msd}. (b) Variance of a point release of chemical against $2Dt$ ($D=2\,\mu$m$^2$/s, 1\,$\mu$m voxels); the curve bends once the cloud reaches the no-flux walls of the 64\,$\mu$m box. (c) Fraction of 400 cells on a sticky floor not yet bound, against $e^{-Pt}$; the last points of the $P=1$ curve are single cells. (d) Survivors under random death against $N_0e^{-r_dt}$.}
+\label{fig:valstoch}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{validation_biology.pdf}
+\caption{Biological rules. (a) Population of 50 synchronised cells against \cref{eq:cycle}: the first cycle is longer because of Java's initial mass. (b) Fraction of 200 rods intact after 30\,s against the stability number of \cref{eq:rodstab}; the transition sits at the predicted value 2. (c) Touching pairs of like and unlike cells, 300 + 300 spheres, with and without the \code{species\_pairs} force (strength 5, range 2\,$\mu$m).}
+\label{fig:valbio}
+\end{figure}
+
+\paragraph{Deviations we found and kept.} Several results differ from the textbook physical answer because the port follows Java: sphere mass $\pi r^3$, a minimum contact force $\min(r)\dt$, linear (not Hertzian) contact forces where Java's exponents are integer divisions, and inline trigger relations on extracellular chemicals that read the voxel \emph{quantity} rather than the concentration. The kinetic energy in the collision test changes by $7\times10^{-5}$ of its value, an effect of the explicit integration of the stiff contact spring and of the minimum contact force.
+
+\FloatBarrier
+\section{Performance and the paper's figures}\label{sec:performance}
+\paragraph{Figure 9.} The 21 stress-test models of the paper (spheres in suspension under Brownian mixing, 3,907 to 1,000,000 cells) ran on two threads for 90\,s each (\cref{fig:fig9}). Throughput was $1.0$--$2.1\times10^7$ cell-steps per second against $3.3$--$7.7\times10^5$ for Java on two cores, read from the published figure: a speed-up of 15--61, median 34.6. The structure of the figure is reproduced, including the near overlap of the $X=6250$ and $X=7500$ curves, which follows from the lower density encoded in the $X=7500$ models.
+
+\paragraph{Figure 10.} 100,000 spheres and 100,000 rods for 600\,s each: $1.56\times10^7$ and $3.13\times10^6$ cell-steps/s, 9.4 and 6.1 times the Java values. Rods cost 5.0 times more per cell-step than spheres (Java: 3.2), because capsule contacts benefit less from the neighbour-list optimisations.
+
+Hardware differs (2026 cloud vCPUs against the paper's 2016 Xeon E5-2690 v2), so part of the speed-up is hardware; the Java values are read from the published figures to about 5\%.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.94\linewidth]{fig9_reproduction.png}\\[2pt]
+\includegraphics[width=0.5\linewidth]{throughput_vs_paper.png}
+\caption{Figure 9 of \citet{naylor2017} reproduced (top) and throughput against Java on the same core count (bottom).}
+\label{fig:fig9}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.75\linewidth]{fig10_reproduction.png}
+\caption{Figure 10 of \citet{naylor2017}: 100,000 spheres against 100,000 rods, measured (left) and projected to the paper's 20\,h budget (right).}
+\label{fig:fig10}
+\end{figure}
+
+\paragraph{Figure 8f.} The biofilm case study grows three \emph{E.~coli} strains that differ only in cell--cell adhesion (DH5$\alpha$: $K_C=P_C=0.1$; csrA: 0.25; pgaA: 10; all with $K_S=P_S=10$). With the paper's Table 4 parameters on an $80\times50\times80\,\mu$m domain at the paper's cell density, the bottom layer after 4\,h (\cref{fig:fig8f}) reproduces the pgaA phenotype: separate islands covering 14\% of the floor. DH5$\alpha$ and csrA, however, both form an even monolayer covering 43\%, whereas the paper shows sparse dots and a dense mesh. At $K_C\le0.25$ cell--cell bonds are overstretched by Brownian motion almost at once (one and two cell--cell bonds after 30\,min in a test run, against 104 for pgaA), so both weak strains behave as non-adhesive cells. The paper does not give the bond breaking length or the mapping from $P$ to a per-step probability, which decide whether $K_C=0.25$ can hold; we report this as an open discrepancy.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.85\linewidth]{fig8f_bottom_row.png}
+\caption{Figure 8f (bottom row) of \citet{naylor2017}: simulated bottom cell layer of DH5$\alpha$, csrA and pgaA biofilms after 4\,h.}
+\label{fig:fig8f}
+\end{figure}
+
+\FloatBarrier
+\section{Extensions beyond Java Simbiotics}\label{sec:extensions}
+The following are additions of the port, marked as such in the model reference (\code{docs/SPEC.md}); a model that does not use them behaves as in Java.
+\begin{itemize}
+\item \code{wall\_repulsion}: a soft push $s(1-g/R)$ away from non-periodic faces for a node whose surface gap $g$ to the wall is below $R$.
+\item \code{species\_pairs}: a short-range force by species pair, $\vect{F}_i=-s_{ab}(1-g/R)\,\hat{\vect{d}}$ for surface gap $0<g<R$; $s_{ab}>0$ attracts, $<0$ repels. It acts between nodes, so a rod feels it at its end caps only.
+\item \code{rod\_harmonic\_adhesion}: a harmonic attraction field between rods acting through three point pairs along their overlap, scaled by a per-cell matrix level (\cref{sec:rodfield}).
+\item \code{max\_surface\_bonds\_per\_cap} for \code{cell\_adhesion}: a limit on cell--surface bonds per end node of a rod, counted separately from cell--cell bonds.
+\item \code{random\_death}: death at constant rate $r_d$.
+\item Run-time control of growth and death rates (\code{World.set\_growth\_rate}, \code{set\_death\_rate} and the \code{growth\_rates}, \code{death\_rates} ports).
+\item Load-time stability checks for diffusion and rod spines (\cref{sec:stability}).
+\item Trigger conditions and actions given as JSON lists as well as Java's \code{"a AND b"} strings.
+\end{itemize}
+Not ported, by design: the GUI, visualisation, cameras, the distributed runtime, and classes that Simbiotics 1.1 never registered.
+
+\section{Limitations}
+The force model is Simbiotics': rigid spheres with linear springs, no hydrodynamic interactions, and noise that does not depend on crowding. The explicit scheme limits the time step for stiff rods and fast diffusion (\cref{tab:stability}). A constant death rate cannot hold a population steady; that needs density- or nutrient-dependent growth or death, which can be supplied by \code{pressure\_death} or by another Vivarium process through the rate ports. Equivalence with Java is statistical because Java's random numbers cannot be reproduced.
+
+\section{Reproducing this note}\label{sec:reproduce}
+From the repository root:
+{\small
+\begin{verbatim}
+cargo test -p simbiotics-core --release          # 124 Rust tests
+python -m pytest -q                              # 26 Python tests
+python docs/Method/scripts/run_validation.py     # validation (PASS/FAIL)
+cargo run -p simbiotics-core --release \
+      --example validation -- docs/Method/data   # same, Rust
+python docs/Method/scripts/plot_validation.py    # validation figures
+python docs/Method/scripts/make_schematics.py    # schematics (SVG + PDF)
+cd docs/Method && latexmk -pdf viva_simbiotics_methods.tex
+\end{verbatim}}
+The schematics are Inkscape SVG files in \code{docs/Method/figures}; after editing one in Inkscape, export it with \code{inkscape figures/schematic\_X.svg --export-type=pdf}. The Figure 8f, 9 and 10 data and scripts are in \code{playground/fig8f.py} and \code{workspace/studies/}; the two-rod test of \cref{fig:rodfield} is \code{playground/biofilm\_wrinkles/two\_cell\_capture.py} (its summary figure is copied to \code{figures/rod\_harmonic\_two\_rods.png}).
+
+\bibliographystyle{unsrtnat}
+\begin{thebibliography}{9}
+\bibitem[Naylor et~al.(2017)]{naylor2017}
+J.~Naylor, H.~Fellermann, Y.~Ding, W.~K. Mohammed, N.~S. Jakubovics, J.~Mukherjee, C.~A. Biggs, P.~C. Wright and N.~Krasnogor.
+\newblock Simbiotics: a multiscale integrative platform for 3D modeling of bacterial populations.
+\newblock \emph{ACS Synthetic Biology}, 6(7):1194--1210, 2017. doi:10.1021/acssynbio.6b00315.
+
+\bibitem[Agmon et~al.(2022)]{agmon2022}
+E.~Agmon, R.~K. Spangler, C.~J. Skalnik, W.~Poole, S.~M. Peirce, J.~H. Morrison and M.~W. Covert.
+\newblock Vivarium: an interface and engine for integrative multiscale modeling in computational biology.
+\newblock \emph{Bioinformatics}, 38(7):1972--1979, 2022.
+
+\bibitem[Verlet(1967)]{verlet1967}
+L.~Verlet.
+\newblock Computer ``experiments'' on classical fluids. I. Thermodynamical properties of Lennard-Jones molecules.
+\newblock \emph{Physical Review}, 159(1):98--103, 1967.
+\end{thebibliography}
+
+\end{document}

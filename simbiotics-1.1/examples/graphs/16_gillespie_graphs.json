@@ -1,0 +1,1 @@
+{"data": [{"_graph_type": "line_graph", "_graph_id": "chemicals", "_target": "sampler", "_y_ids": "S1_total AND S2_total AND S3_total AND S4_total AND S5_total", "_x_id": "time", "_file": "results/sampler.csv", "_path": "exporters/"}], "id": "examples/graphs/16_gillespie_graphs.json"}

@@ -1,0 +1,1 @@
+{"data": [{"_graph_type": "line_graph", "_graph_id": "gene_prevalence", "_target": "sampler", "_y_ids": "not_infected AND infected ", "_x_id": "time", "_file": "results/sampler.csv", "_path": "exporters/"}], "id": "examples/graphs/22_conjugation_graphs.json"}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="740" height="230" viewBox="0 0 740 230" version="1.1">
+<title>Coupling to Vivarium</title>
+<sodipodi:namedview pagecolor="#ffffff" inkscape:document-units="px"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a8984"/></marker></defs>
+<rect width="740" height="230" fill="#ffffff"/>
+<g inkscape:groupmode="layer" id="layer0" inkscape:label="boxes">
+<rect x="20" y="70" width="170" height="80" rx="6" fill="#fdebe3" stroke="#eb6834" stroke-width="1.5"/>
+<rect x="285" y="40" width="170" height="140" rx="6" fill="#f2f1ee" stroke="#8a8984" stroke-width="1.2"/>
+<rect x="300" y="72" width="140" height="17" rx="3" fill="#ffffff" stroke="#8a8984" stroke-width="0.8"/>
+<rect x="300" y="93" width="140" height="17" rx="3" fill="#ffffff" stroke="#8a8984" stroke-width="0.8"/>
+<rect x="300" y="114" width="140" height="17" rx="3" fill="#ffffff" stroke="#8a8984" stroke-width="0.8"/>
+<rect x="300" y="135" width="140" height="17" rx="3" fill="#ffffff" stroke="#8a8984" stroke-width="0.8"/>
+<rect x="300" y="156" width="140" height="17" rx="3" fill="#ffffff" stroke="#8a8984" stroke-width="0.8"/>
+<rect x="550" y="70" width="170" height="80" rx="6" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.5"/>
+</g>
+<g inkscape:groupmode="layer" id="layer1" inkscape:label="arrows">
+<line x1="190" y1="95" x2="298" y2="82" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="298" y1="166" x2="190" y2="128" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="442" y1="82" x2="548" y2="95" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="548" y1="128" x2="442" y2="166" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+</g>
+<g inkscape:groupmode="layer" id="layer2" inkscape:label="text">
+<text x="105" y="98" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#0b0b0b" >Controller process</text>
+<text x="105" y="116" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >reads mean_speed</text>
+<text x="105" y="130" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >writes force_parameters</text>
+<text x="370" y="62" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#0b0b0b" >Stores</text>
+<text x="370" y="84" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >force_parameters</text>
+<text x="370" y="105" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >growth_rates</text>
+<text x="370" y="126" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >death_rates</text>
+<text x="370" y="147" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >mean_speed</text>
+<text x="370" y="168" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >population, bonds ...</text>
+<text x="635" y="98" font-family="DejaVu Sans, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#0b0b0b" >SimbioticsProcess</text>
+<text x="635" y="116" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >applies inputs, then</text>
+<text x="635" y="130" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >World.run_until(t + dt_V)</text>
+<text x="244" y="76" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >write</text>
+<text x="244" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >read</text>
+<text x="496" y="76" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >read inputs</text>
+<text x="496" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >write outputs</text>
+<text x="370" y="210" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >Each process updates on its own interval dt_V (simulated seconds); inside one update the engine takes dt_V/dt steps.</text>
+</g>
+</svg>

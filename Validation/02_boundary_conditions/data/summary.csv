@@ -1,0 +1,8 @@
+boundary,min_x_um,max_x_um,pop_start,pop_end,msd_end_um2,predicted_plateau_um2,predicted_free_msd_um2,wrap_events
+solid,-19.000,19.000,500,500,731.20,722.00,,
+friction,-19.641,19.778,500,500,740.97,722.00,,
+periodic,-20.000,20.000,500,500,3353.38,,3375.00,13306
+cyclical_counting,-20.000,20.000,500,500,3353.38,,3375.00,13306
+inactive,-126.184,124.720,500,500,3351.74,,3375.00,
+bactostat,-126.184,124.720,500,500,3351.74,,3375.00,
+no_return,-18.981,18.997,500,0,nan,,,

@@ -1,0 +1,115 @@
+{
+  "type": "object",
+  "required": [
+    "type",
+    "required",
+    "properties"
+  ],
+  "properties": {
+    "type": {
+      "type": "string"
+    },
+    "required": {
+      "type": "array",
+      "items": [
+        {
+          "type": "string",
+          "enum": [
+            "id"
+          ]
+        },
+        {
+          "type": "string",
+          "enum": [
+            "data"
+          ]
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "properties": {
+      "type": "object",
+      "required": [
+        "id",
+        "data"
+      ],
+      "properties": {
+        "id": {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "string"
+              ]
+            }
+          }
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "type",
+            "items"
+          ],
+          "propeties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "array"
+              ]
+            },
+            "items": {
+              "type": "object",
+              "required": [
+                "anyOf"
+              ],
+              "properties": {
+                "properties": {
+                  "required": {
+                    "type": "array",
+                    "items": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "id"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "data"
+                        ]
+                      }
+                    ],
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "properties": {
+                    "id": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "string"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="740" height="470" viewBox="0 0 740 470" version="1.1">
+<title>Bodies and forces</title>
+<sodipodi:namedview pagecolor="#ffffff" inkscape:document-units="px"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a8984"/></marker></defs>
+<rect width="740" height="470" fill="#ffffff"/>
+<g inkscape:groupmode="layer" id="layer0" inkscape:label="geometry">
+<circle cx="50" cy="90" r="26" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.5" fill-opacity="1"/>
+<circle cx="50" cy="90" r="2.5" fill="#0b0b0b" stroke="#0b0b0b" stroke-width="1.2" fill-opacity="1"/>
+<path d="M 140 70 H 212 A 20 20 0 0 1 212 110 H 140 A 20 20 0 0 1 140 70 Z" stroke="#2a78d6" stroke-width="1.5" fill="#e3eefb"/>
+<circle cx="140" cy="90" r="20" fill="none" stroke="#2a78d6" stroke-width="0.8" fill-opacity="1" stroke-dasharray="3 2"/>
+<circle cx="212" cy="90" r="20" fill="none" stroke="#2a78d6" stroke-width="0.8" fill-opacity="1" stroke-dasharray="3 2"/>
+<circle cx="140" cy="90" r="2.5" fill="#0b0b0b" stroke="#0b0b0b" stroke-width="1.2" fill-opacity="1"/>
+<circle cx="212" cy="90" r="2.5" fill="#0b0b0b" stroke="#0b0b0b" stroke-width="1.2" fill-opacity="1"/>
+<path d="M 140 90 l 6 -6 l 6 12 l 6 -12 l 6 12 l 6 -12 l 6 12 l 6 -12 l 6 12 l 6 -12 l 6 12 l 6 -6 H 212" stroke="#eb6834" stroke-width="1.3" fill="none"/>
+<circle cx="320" cy="90" r="28" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.5" fill-opacity="0.8"/>
+<circle cx="365" cy="90" r="28" fill="#fdebe3" stroke="#eb6834" stroke-width="1.5" fill-opacity="0.8"/>
+<path d="M 337 62 V 56 M 348 62 V 56 M 337 59 H 348" stroke="#52514e" stroke-width="1" fill="none"/>
+<circle cx="540" cy="90" r="22" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.5" fill-opacity="1"/>
+<circle cx="660" cy="90" r="22" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.5" fill-opacity="1"/>
+<path d="M 562 90 l 8 0 l 6 -8 l 8 16 l 8 -16 l 8 16 l 8 -16 l 8 16 l 8 -8 H 638" stroke="#eb6834" stroke-width="1.4" fill="none"/>
+<path d="M 540 122 V 128 M 660 122 V 128 M 540 125 H 660" stroke="#52514e" stroke-width="1" fill="none"/>
+<rect x="20" y="235" width="14" height="150" fill="#f2f1ee" stroke="#8a8984"/>
+<rect x="34" y="235" width="40" height="150" fill="#ddf4ec" fill-opacity="0.8" stroke="none"/>
+<line x1="74" y1="235" x2="74" y2="385" stroke="#1baf7a" stroke-width="1" stroke-dasharray="4 3"/>
+<circle cx="98" cy="290" r="16" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="51" cy="345" r="16" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="310" cy="280" r="18" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="375" cy="280" r="18" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="310" cy="350" r="18" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="375" cy="350" r="18" fill="#fdebe3" stroke="#eb6834" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="525" cy="270" r="14" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="588" cy="270" r="19.8" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="650" cy="262" r="14" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="668" cy="280" r="14" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<circle cx="700" cy="262" r="10" fill="#ffffff" stroke="#8a8984" stroke-width="1" fill-opacity="1" stroke-dasharray="3 2"/>
+<rect x="505" y="372" width="200" height="10" fill="#ddf4ec" stroke="#1baf7a"/>
+<circle cx="560" cy="358" r="14" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+<path d="M 560 372 V 382" stroke="#eb6834" stroke-width="2" fill="none"/>
+<circle cx="640" cy="340" r="14" fill="#e3eefb" stroke="#2a78d6" stroke-width="1.4" fill-opacity="1"/>
+</g>
+<g inkscape:groupmode="layer" id="layer1" inkscape:label="arrows">
+<line x1="50" y1="90" x2="76" y2="90" stroke="#52514e" stroke-width="1"/>
+<line x1="320" y1="90" x2="286" y2="90" stroke="#0b0b0b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<line x1="365" y1="90" x2="400" y2="90" stroke="#0b0b0b" stroke-width="1.4" marker-end="url(#arrow)"/>
+<line x1="98" y1="290" x2="140" y2="290" stroke="#0b0b0b" stroke-width="1.3" marker-end="url(#arrow)"/>
+<path d="M 112 318 L 72 336" stroke="#0b0b0b" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+<path d="M 72 354 L 112 372" stroke="#0b0b0b" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+<line x1="328" y1="280" x2="342" y2="280" stroke="#0b0b0b" stroke-width="1.3" marker-end="url(#arrow)"/>
+<line x1="357" y1="280" x2="344" y2="280" stroke="#0b0b0b" stroke-width="1.3" marker-end="url(#arrow)"/>
+<line x1="316" y1="350" x2="300" y2="350" stroke="#0b0b0b" stroke-width="1.3" marker-end="url(#arrow)"/>
+<line x1="369" y1="350" x2="385" y2="350" stroke="#0b0b0b" stroke-width="1.3" marker-end="url(#arrow)"/>
+<line x1="541" y1="270" x2="566" y2="270" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="610" y1="270" x2="632" y2="270" stroke="#8a8984" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M 640 356 V 368" stroke="#52514e" stroke-width="1" fill="none" marker-end="url(#arrow)" stroke-dasharray="3 2"/>
+</g>
+<g inkscape:groupmode="layer" id="layer2" inkscape:label="text">
+<text x="15" y="22" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#0b0b0b" >(a) Bodies</text>
+<text x="63" y="85" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="normal" text-anchor="middle" fill="#0b0b0b" >r</text>
+<text x="50" y="135" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >sphere: 1 node</text>
+<text x="50" y="148" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >x, v, m, r</text>
+<text x="176.0" y="135" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >rod: 2 end nodes</text>
+<text x="176.0" y="148" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >+ spine spring (L, k_int)</text>
+<text x="265" y="22" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#0b0b0b" >(b) Contact</text>
+<text x="342.5" y="51" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >overlap d</text>
+<text x="342" y="135" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >F = k_c d along the line</text>
+<text x="342" y="148" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >of centres; |F| &gt;= r_min dt</text>
+<text x="500" y="22" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#0b0b0b" >(c) Bond (spring)</text>
+<text x="600" y="140" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >distance l</text>
+<text x="600" y="158" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >F = k (l - l0(1+offset)); breaks</text>
+<text x="600" y="171" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >if stretched &gt; extension x rest</text>
+<text x="15" y="215" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#0b0b0b" >(d) Walls</text>
+<text x="54" y="400" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >range</text>
+<text x="150" y="294" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >soft push (wall_repulsion)</text>
+<text x="122" y="340" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >solid: clamp at the wall,</text>
+<text x="122" y="353" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="start" fill="#52514e" >v_normal -&gt; -e v_normal</text>
+<text x="122" y="372" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="start" fill="#52514e" >(also periodic, open, remove)</text>
+<text x="265" y="215" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#0b0b0b" >(e) species_pairs (extension)</text>
+<text x="342" y="315" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >same species: attract</text>
+<text x="342" y="385" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >different: repel</text>
+<text x="342" y="404" font-family="DejaVu Sans, Arial, sans-serif" font-size="9.5" font-weight="normal" text-anchor="middle" fill="#52514e" >F = s (1 - gap/range), 0 &lt; gap &lt; range</text>
+<text x="500" y="215" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#0b0b0b" >(f) Life cycle and binding</text>
+<text x="525" y="300" font-family="DejaVu Sans, Arial, sans-serif" font-size="8.5" font-weight="normal" text-anchor="middle" fill="#52514e" >birth V_b</text>
+<text x="585" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="8.5" font-weight="normal" text-anchor="middle" fill="#52514e" >grows: G dt</text>
+<text x="666" y="310" font-family="DejaVu Sans, Arial, sans-serif" font-size="8.5" font-weight="normal" text-anchor="middle" fill="#52514e" >divides at 2 V_b</text>
+<text x="700" y="247" font-family="DejaVu Sans, Arial, sans-serif" font-size="8.5" font-weight="normal" text-anchor="middle" fill="#52514e" >dies: r dt</text>
+<text x="605" y="400" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="normal" text-anchor="middle" fill="#52514e" >touching a sticky face: binds with P dt</text>
+</g>
+</svg>

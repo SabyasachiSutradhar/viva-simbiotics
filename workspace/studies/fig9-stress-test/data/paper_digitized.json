@@ -1,0 +1,12 @@
+{
+  "_source": "Naylor et al. 2017, ACS Synth. Biol. 6:1194, Figure 9. Simulated time (hours) reached at 20 h of execution time on 2 cores, digitised from the published figure's pixels (curve centre at the right edge of each panel; log axis calibrated on the plot frame). In panels (b) and (c) the X=6250 and X=7500 curves overlap and share one reading. Approximate: +/- ~5%.",
+  "execution_hours": 20.0,
+  "simulated_hours_at_20h": {
+    "x2500_c3907": 292.5, "x3750_c13186": 70.4, "x5000_c31250": 30.4, "x6250_c61035": 17.2,
+    "x7500_c74074": 12.7, "x8750_c117627": 8.47, "x10000_c250000": 2.63,
+    "x2500_c7813": 198.2, "x3750_c26372": 42.8, "x5000_c62500": 14.1, "x6250_c122070": 8.37,
+    "x7500_c148148": 8.37, "x8750_c235254": 4.08, "x10000_c500000": 1.78,
+    "x2500_c15625": 57.3, "x3750_c52744": 17.3, "x5000_c125000": 7.71, "x6250_c244140": 3.79,
+    "x7500_c296296": 3.79, "x8750_c470508": 1.76, "x10000_c1000000": 0.86
+  }
+}

@@ -1,0 +1,3 @@
+#!/bin/bash
+
+convert "resources/images/modules/*.png[1280x]" -set filename:base "%[base]" "resources/images/modules/%[filename:base].png"

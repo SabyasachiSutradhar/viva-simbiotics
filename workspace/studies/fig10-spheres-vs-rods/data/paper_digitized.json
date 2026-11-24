@@ -1,0 +1,8 @@
+{
+  "source": "Naylor et al. 2017, Figure 10 (page 1208), digitised from a 300 dpi render; +/- ~5% in log space",
+  "axes": "simulated time (h, log) vs simulation execution time (h); 100 000 cells each; 2 cores of one HPC node",
+  "spheres": {"exec_h": [5, 10, 15, 20], "sim_h": [8.2, 16.4, 25.0, 33.2]},
+  "rods": {"exec_h": [5, 10, 15, 19.5], "sim_h": [2.5, 5.1, 7.6, 10.0]},
+  "time_step_s": 0.1,
+  "cells": 100000
+}

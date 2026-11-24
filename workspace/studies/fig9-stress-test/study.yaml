@@ -1,0 +1,88 @@
+schema_version: 4
+name: fig9-stress-test
+investigation: simbiotics-port
+title: "Figure 9 stress tests: simulated time vs execution time for 21 suspension models"
+created: '2026-10-28'
+status: complete
+question: |
+  Naylor et al. 2017 (Fig. 9) benchmark Simbiotics by simulating spherical
+  cells suspended in fluid under a random mixing force, at three densities
+  and seven domain sizes (21 models, BETA_both_x{X}_c{C}), on two cores of
+  one HPC node, plotting simulated time against execution time. Does the
+  Rust port of the same models, run on two threads, reproduce the figure's
+  structure, and how does its throughput compare?
+report:
+  title: Figure 9 stress tests
+  verdict: pass
+  confidence: high
+  evidence_quality: deterministic single-seed runs of all 21 published models; 90 s wall budget each (paper - 20 h); Java numbers digitised from the published figure
+  objective: |
+    Run the 21 BETA_both models exactly as specified in the Java source
+    (TIME_STEP 0.1 s, Brownian 2.4, friction 2, StandardCollisions, 1 um
+    spheres, SPACE_BETWEEN_CELLS 0.5), sample world time against execution
+    time, redraw the three panels, and compare per-model throughput
+    (cell-steps per second) with the Java engine on the same core count.
+  result: |
+    All 21 models ran. The curves reproduce the figure's structure: within
+    each panel the simulated time reached falls with cell count. The
+    X=6250 and X=7500 curves nearly coincide, as they do in panels (b) and
+    (c) of the paper, because the X=7500 models encode ~30% lower density.
+    Measured throughput on 2 threads was 1.04e7-2.10e7 cell-steps/s, against
+    3.3e5-7.7e5 for Java Simbiotics on 2 cores (digitised). That is a 15-61x
+    speedup, median 34.6x. Projected to the paper's 20 h budget, the smallest
+    model would reach ~5,300 simulated hours (paper: 292 h) and the
+    1,000,000-cell model ~27 h (paper: 0.86 h).
+  interpretation: |
+    The port reproduces Figure 9's qualitative content: cost per step is
+    roughly linear in cell count for a dilute suspension, so each curve is
+    a straight line in linear time whose height scales as 1/C. It runs an
+    order of magnitude faster on the same core count. The speedup comes from
+    (1) a hash-grid + Verlet neighbour list (skin adapted to the suspension's
+    spacing, so the list is rebuilt rarely) in place of cx3dp's distributed
+    Delaunay triangulation, (2) contiguous, cell-sorted memory and no
+    per-pair locking, and (3) no JVM/object overhead. Caveats: different
+    hardware (2016 Xeon E5-2690 v2 vs a 2026 cloud vCPU), so part of the
+    ratio is hardware. Java values are digitised (+/- ~5%). Runs were 90 s,
+    not 20 h; the steady-state cost per step is constant here, so the
+    projection is linear.
+study_card:
+  phase: Simulate / Evaluate
+  one_liner: "All 21 Fig. 9 models reproduced; same structure, 15-61x (median 34.6x) faster than Java on 2 cores."
+  status: complete
+  reproduces: "Naylor et al. 2017, Figure 9 (a)-(c)"
+  headline: "Fig. 9 reproduced: curve ordering and the X=6250/7500 overlap match; throughput 1.0-2.1e7 vs 0.33-0.77e6 cell-steps/s."
+fidelity_notes:
+- "Density labels: the BETA_both models encode 2.5e5 cells/mL for panel (a) (caption says 1.25e5); the X=7500 and X=8750 models of every panel sit at ~0.70x their panel's density. The port runs the models as written."
+- "Java's (4/3) integer division makes a 1 um sphere's mass pi/8; reproduced (PORT_SPHERE_MASS_PREFACTOR = 1)."
+- "Brownian noise is uniform in [-B/sqrt(dt), B/sqrt(dt)] per axis, as in Java's Matrix.randomNoise."
+- "Execution time excludes population setup (Java's ExecutionTime counts from simulation start)."
+- "Sample period 6 s (Java: Sampler(60)) so 90 s runs have enough points."
+conditions:
+  baseline:
+    composite: viva_simbiotics.composites.stress_test.stress_test
+    params: {}
+  variants: []
+  model_settings:
+  - {name: 21-models, detail: "X in {2500,...,10000} um, C as in library/models/stresstests/beta/both; seed 1; 2 threads; 90 s wall budget each"}
+tests:
+- name: all-models-run
+  classification: primary
+  status: passed
+  question: "Do all 21 published models run to their budget with the population conserved?"
+- name: curve-ordering
+  classification: primary
+  status: passed
+  question: "Within each panel, does simulated time at fixed execution time decrease with cell count, as in the paper?"
+- name: throughput-vs-java
+  classification: secondary
+  status: passed
+  question: "Is throughput on the same core count at least that of Java Simbiotics? (measured median 34.6x)"
+visualizations:
+- name: Figure 9 reproduction
+  address: image:charts/fig9_reproduction.png
+  config: {title: "Figure 9 reproduced", caption: "Simulated time vs execution time, 21 models, 2 threads"}
+- name: Throughput vs Java
+  address: image:charts/throughput_vs_paper.png
+  config: {title: "Throughput vs Java Simbiotics", caption: "cell-steps per second per model; Java digitised from the published figure"}
+references: [naylor2017]
+runs: []

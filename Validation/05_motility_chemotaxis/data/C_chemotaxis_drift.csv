@@ -1,0 +1,6 @@
+gradient_per_um,interpolated,mean_x_final_um,drift_um_per_s,drift_over_v_run
+0,True,-0.085,-0.00122,-0.0012
+0.0005,True,54.108,0.36056,0.3606
+0.002,True,54.108,0.36056,0.3606
+0.005,True,54.108,0.36056,0.3606
+0.005,False,0.461,0.00204,0.0020

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "viva-simbiotics"
+version = "0.1.0"
+description = "The Simbiotics bacterial population simulator (Naylor et al. 2017), ported to Rust and wrapped as process-bigraph (Vivarium) processes."
+license = { text = "GPL-3.0-or-later" }
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "process-bigraph>=1.8.5",
+    "bigraph-schema",
+    "viva-emitters>=0.4.2",
+    "pandas-stubs~=3.1.0",
+    "ipykernel>=7.4.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "maturin>=1.5,<2", "numpy", "plotly", "pyyaml", "matplotlib", "vivarium-workbench", "kaleido", "pandas", "pyarrow"]
+
+[tool.maturin]
+manifest-path = "crates/simbiotics-py/Cargo.toml"
+module-name = "viva_simbiotics.simbiotics_core"
+python-source = "."
+include = ["LICENSE"]
+
+# Same source pins as viva-biofilm (vivarium-workbench is not on PyPI).
+[tool.uv.sources]
+vivarium-workbench = { git = "https://github.com/vivarium-collective/vivarium-workbench.git", branch = "main" }
+process-bigraph = { git = "https://github.com/vivarium-collective/process-bigraph.git", branch = "main" }
+bigraph-schema = { git = "https://github.com/vivarium-collective/bigraph-schema.git", branch = "main" }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

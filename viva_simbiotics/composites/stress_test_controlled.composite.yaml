@@ -1,0 +1,72 @@
+name: stress_test_controlled
+description: |
+  Composability demo: a MixingController process drives the Brownian
+  ("random mixing") constant of a SimbioticsProcess on a schedule through a
+  shared force_parameters store - mixing switched off between t = 600 s and
+  t = 1200 s. Neither process knows the other's internals; they only share
+  a store. A small, dense suspension so the effect on mean speed is visible.
+tags: [simbiotics, composability, controller, rust]
+requires:
+  processes: [MixingController, SimbioticsProcess]
+state:
+  controller:
+    _type: process
+    address: "local:MixingController"
+    config:
+      force: brownian
+      schedule:
+      - [0.0, 2.4]
+      - [600.0, 0.0]
+      - [1200.0, 2.4]
+    inputs: {}
+    outputs:
+      force_parameters: [stores, force_parameters]
+    interval: 60.0
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: false
+      spec:
+        domain: {size: [100.0, 100.0, 100.0]}
+        constants: {TIME_STEP: 0.1, SPACE_BETWEEN_CELLS: 0.5}
+        forces:
+        - {type: collisions}
+        - {type: brownian, constant: 2.4}
+        - {type: friction, constant: 2.0}
+        species:
+        - {name: species_a, diameter: 1.0}
+        populations:
+        - {species: species_a, count: 5000}
+        seed: 3
+        threads: 2
+    inputs:
+      force_parameters: [stores, force_parameters]
+      constants: [stores, constants]
+    outputs:
+      time: [stores, time]
+      population: [stores, population]
+      total_mass: [stores, total_mass]
+      mean_speed: [stores, mean_speed]
+      execution_time: [stores, execution_time]
+      bonds: [stores, bonds]
+      chemicals: [stores, chemicals]
+      agent_ids: [stores, agent_ids]
+      agent_species: [stores, agent_species]
+      agent_positions: [stores, agent_positions]
+      agent_radii: [stores, agent_radii]
+    interval: 60.0
+  stores:
+    force_parameters: {}
+    constants: {}
+    time: 0.0
+    population: 0.0
+    total_mass: 0.0
+    mean_speed: 0.0
+    execution_time: 0.0
+    bonds: 0.0
+    chemicals: {}
+    agent_ids: []
+    agent_species: []
+    agent_positions: []
+    agent_radii: []

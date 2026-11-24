@@ -1,0 +1,125 @@
+Simbiotics - a simulation platform for 3D modelling of bacterial populations
+
+Copyright (C) 2016-2018  Jonathan Naylor
+School of Computing Science, Newcastle University
+
+Uses parts of CX3D, a tool for simulating the growth of the cortex
+by Frédéric Zubler, Rodney J. Douglas, Dennis Göhlsdorf, Toby Weston,
+Andreas Hauri, Roman Bauer, Sabina Pfister & Adrian M. Whatley
+(https://www.ini.uzh.ch/~amw/seco/cx3d/).
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details: http://www.gnu.org/licenses/gpl.html
+
+
+DESCRIPTION
+-----------
+
+Simbiotics is a 3D simulation tool offering a range of modelling features to
+model bacterial populations. It runs in multi-threaded and multi-CPU
+environments to ensure the platform can simulate large systems.
+
+Simbiotics can be initialised via common standards experimentalists use
+such as microscopy image data and SBML models, allowing for the rapid
+development of 3D population models. The tool requires minimal
+programming experience to use.
+
+
+THIRD-PARTY SOFTWARE
+--------------------
+
+The following free software libraries are distributed with Simbiotics:
+
+* libSBML Java wrapper - in `jars`, released under GNU Lesser General Public Licence
+  (http://sbml.org/Software/libSBML/LibSBML_License)
+* libSBMLSim Java bindings - in `jars`, released under GNU Lesser General Public Licence
+  (https://github.com/libsbmlsim/libsbmlsim/blob/master/LICENSE.txt)
+* Genson - in `jars`, released under Apache 2.0 license
+  (https://github.com/owlike/genson)
+* exp4j - in `jars`, released under Apache 2.0 license
+  (https://www.objecthunter.net/exp4j/license.html)
+
+
+REQUIREMENTS
+------------
+
+Simbiotics runs on Java virtual machine but uses C/C++ libraries to perform
+the simulations. It requires minimum 1GB+ RAM (depending on simulation size).
+
+To run, it requires the following software installed (doesn't support Java 8 yet):
+
+* Open JDK 7 (GNU General Public Licence + classpath exception)
+  or Oracle Java SE 7 (Oracle Binary Code Licence)
+
+If you wish to use the SBML integration features, you will also need:
+
+* libSBML - http://sbml.org/Software/libSBML (GNU LGPL)
+* libSBMLSim - http://fun.bio.keio.ac.jp/software/libsbmlsim/ (GNU LGPL)
+
+If you wish to use the Easybiotics graphical user interface, you need:
+
+* Python 2.7.x - (https://www.python.org/)
+* Kivy >= 1.8 - (https://kivy.org/#home)
+* Matplotlib >= 1.4.2 - (https://matplotlib.org/index.html)
+* Pandas >= 0.17 - (https://pandas.pydata.org/)
+
+
+INSTALLATION
+------------
+
+For full details on installation please refer to the `simbiotics_guide.pdf` file.
+In short:
+
+* you can run the minimal version of Simbiotics with just Java installed
+  (see REQUIREMENTS),
+* for SMBL integration to work, you need to locate `libsbmlj.so` and
+  `libsbmlsimj.so` files in your system and copy them into the `jars` folder.
+
+
+COMPILATION
+-----------
+
+To compile Simbiotics from source, use the provided `Makefile` that will
+automatically build the `simbiotics.jar` file. To do that, open command line,
+change to the simbiotics directory and run:
+
+	make
+
+If you make changes to the code, sometimes you might need to a clean build:
+
+	make clean
+	make
+
+Notice that **compilation is optional**, as a precompiled `simbiotics.jar`
+file is distributed together with the source code.
+
+
+USAGE
+-----
+
+To start the a Simbiotics simulation with the default configuration and the
+default model, run the following from the main directory:
+
+	java -jar simbiotics.jar
+
+To use a different configuration or a model, use the optional parameters:
+
+	java -jar simbiotics.jar -config examples/configs/default.json -model simbiotics.examples.Model1_Aggregation
+
+For more information on using Simbiotics and detailed tutorial on model
+building, see the `simbiotics_guide.pdf`.
+
+
+EASYBIOTICS
+-----------
+
+Easybiotics is a graphical user interface to Simbiotics that simplifies model
+development and analysis. For information how to install and use it, please
+refer to the `easybiotics_guide.pdf`.

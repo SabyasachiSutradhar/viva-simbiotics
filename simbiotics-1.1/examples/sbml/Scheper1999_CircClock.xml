@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbml level="2" metaid="metaid_000001" version="1" xmlns="http://www.sbml.org/sbml/level2">
+<model id="Scheper1999" metaid="metaid_0000002" name="Scheper1999_CircClock">
+    <annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:vCard="http://www.w3.org/2001/vcard-rdf/3.0#">
+<rdf:Description rdf:about="#metaid_0000002">
+<dc:relation>
+<rdf:Bag>
+
+<rdf:li rdf:resource="http://www.geneontology.org/#GO:0007623"/>
+<rdf:li rdf:resource="http://www.ncbi.nlm.nih.gov/Taxonomy/#10036"/>
+<rdf:li rdf:resource="http://www.ncbi.nlm.nih.gov/Taxonomy/#7227"/>
+
+<rdf:li rdf:resource="http://www.genome.jp/kegg/pathway/#dme04710"/>
+<rdf:li rdf:resource="http://www.ncbi.nlm.nih.gov/PubMed/#9870936"/>
+</rdf:Bag>
+</dc:relation>
+
+<dc:creator rdf:parseType="Resource">
+<rdf:Bag/>
+</dc:creator>
+<dcterms:created rdf:parseType="Resource">
+<dcterms:W3CDTF>2005-06-24T13:13:24</dcterms:W3CDTF>
+</dcterms:created>
+<dcterms:modified rdf:parseType="Resource">
+<dcterms:W3CDTF>2005-06-24T13:13:24</dcterms:W3CDTF>
+</dcterms:modified>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+<listOfUnitDefinitions>
+<unitDefinition id="time" metaid="metaid_0000015">
+<listOfUnits>
+<unit kind="second" multiplier="3600"/>
+</listOfUnits>
+</unitDefinition>
+</listOfUnitDefinitions>
+<listOfCompartments>
+      
+      
+      
+    <compartment constant="true" id="compartment_0000004" metaid="metaid_0000014" name="cytoplasm" size="1e-15" spatialDimensions="3">
+<annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="#metaid_0000014">
+<dc:relation>
+<rdf:Bag>
+
+<rdf:li rdf:resource="http://www.geneontology.org/#GO:0005737"/>
+</rdf:Bag>
+</dc:relation>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+</compartment>
+</listOfCompartments>
+    <listOfSpecies>
+      <species boundaryCondition="true" compartment="compartment_0000004" constant="true" id="EmptySet" initialAmount="0" metaid="metaid_0000007"/>
+      <species compartment="compartment_0000004" id="M" initialAmount="1e-15" metaid="metaid_0000008" name="mRNA">
+<annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="#metaid_0000008">
+<dc:relation>
+<rdf:Bag>
+<rdf:li rdf:resource="http://www.genome.jp/kegg/compound/#C00549"/>
+</rdf:Bag>
+</dc:relation>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+</species>
+      <species compartment="compartment_0000004" id="P" initialAmount="1e-15" metaid="metaid_0000009" name="protein">
+<annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="#metaid_0000009">
+<dc:relation>
+<rdf:Bag>
+<rdf:li rdf:resource="http://www.genome.jp/kegg/compound/#C00017"/>
+</rdf:Bag>
+</dc:relation>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+</species>
+    </listOfSpecies>
+    
+    <listOfReactions>
+      <reaction id="TC" metaid="metaid_0000010" name="mRNA production" reversible="false">
+        <annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="#metaid_0000010">
+<dc:relation>
+<rdf:Bag>
+<rdf:li rdf:resource="http://www.geneontology.org/#GO:0009299"/>
+</rdf:Bag>
+</dc:relation>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+<listOfReactants>
+          <speciesReference species="EmptySet" stoichiometry="0"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="M"/>
+        </listOfProducts>
+        <listOfModifiers>
+          <modifierSpeciesReference species="P"/>
+        </listOfModifiers>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+     <apply>
+        <times/>
+        <ci>compartment_0000004</ci>
+        <apply>
+            <divide/>
+            <ci> rM </ci>
+            <apply>
+                <plus/>
+                <cn type="integer"> 1 </cn>
+                <apply>
+                    <power/>
+                    <apply>
+                        <divide/>
+                        <ci> P </ci>
+                        <ci> k </ci>
+                    </apply>
+                    <ci> n </ci>
+                </apply>
+            </apply>
+        </apply>
+     </apply>
+</math>
+          <listOfParameters>
+            <parameter id="rM" value="1"/>
+            <parameter id="k" value="1"/>
+            <parameter id="n" value="2"/>
+          </listOfParameters>
+        </kineticLaw>
+      </reaction>
+      <reaction id="TL" metaid="metaid_0000011" name="protein production" reversible="false">
+        <annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="#metaid_0000011">
+<dc:relation>
+<rdf:Bag>
+<rdf:li rdf:resource="http://www.geneontology.org/#GO:0043037"/>
+</rdf:Bag>
+</dc:relation>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+<listOfReactants>
+          <speciesReference species="EmptySet" stoichiometry="0"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="P"/>
+        </listOfProducts>
+        <listOfModifiers>
+          <modifierSpeciesReference species="M"/>
+        </listOfModifiers>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+    <apply>
+        <times/>
+        <ci>compartment_0000004</ci>
+        <ci>rP</ci>
+        <apply>
+            <power/>
+            <apply>
+                <csymbol definitionURL="http://www.sbml.org/sbml/symbols/delay" encoding="text">
+                    delay
+                </csymbol>
+                <ci> M </ci>
+                <ci> parameter_0000009 </ci>
+            </apply>
+            <ci>m</ci>
+        </apply> 
+     </apply>
+</math>
+          <listOfParameters>
+            <parameter id="rP" value="1"/>
+            <parameter id="m" value="3"/>
+          <parameter id="parameter_0000009" name="tau" value="4"/>
+</listOfParameters>
+        </kineticLaw>
+      </reaction>
+      <reaction id="Md" metaid="metaid_0000012" name="messenger degradation" reversible="false">
+        <annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="#metaid_0000012">
+<dc:relation>
+<rdf:Bag>
+<rdf:li rdf:resource="http://www.geneontology.org/#GO:0006402"/>
+</rdf:Bag>
+</dc:relation>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+<listOfReactants>
+          <speciesReference species="M"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="EmptySet" stoichiometry="0"/>
+        </listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+                <apply>
+                  <times/>
+                  <ci>compartment_0000004</ci>
+                  <ci> qM </ci>
+                  <ci> M </ci>
+                </apply>
+          </math>
+          <listOfParameters>
+            <parameter id="qM" value="0.21"/>
+          </listOfParameters>
+        </kineticLaw>
+      </reaction>
+      <reaction id="Pd" metaid="metaid_0000013" name="protein degradation" reversible="false">
+        <annotation>
+<rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="#metaid_0000013">
+<dc:relation>
+<rdf:Bag>
+<rdf:li rdf:resource="http://www.geneontology.org/#GO:0030163"/>
+</rdf:Bag>
+</dc:relation>
+</rdf:Description>
+</rdf:RDF>
+</annotation>
+<listOfReactants>
+          <speciesReference species="P"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="EmptySet" stoichiometry="0"/>
+        </listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+                <apply>
+                  <times/>
+                  <ci>compartment_0000004</ci>
+                  <ci> qP </ci>
+                  <ci> P </ci>
+                </apply>
+          </math>
+          <listOfParameters>
+            <parameter id="qP" value="0.21"/>
+          </listOfParameters>
+        </kineticLaw>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>
