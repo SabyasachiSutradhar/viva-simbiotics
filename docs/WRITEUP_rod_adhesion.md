@@ -1,9 +1,141 @@
-# Write-up: rod-rod adhesion (harmonic field) and per-cap substrate bonds
+# Write-up: rod-rod adhesion (site bonds, harmonic field), rod drag and per-cap substrate bonds
 
 Change log for the biofilm-wrinkling work in `playground/biofilm_wrinkles/`
 and the engine changes it needed. Newest entries first. Every engine change
 is opt-in: existing models (including `biofilm_bacillus_3DNutrient.py`) run
 exactly as before.
+
+---
+
+## 2026-11-24: site-to-site bonds (`site_adhesion`) and direction-dependent rod drag
+
+### Why
+
+The harmonic field searches every pair within 5 um every step; even with the
+pair list it cost 8 ms per step at 8,000 rods. For large runs we went back to
+bonds, now between fixed binding sites. The field stays in the engine as an
+option (`rod_harmonic_adhesion`).
+
+### The model (`crates/simbiotics-core/src/sitebonds.rs`)
+
+- **Sites.** A rod has `sites` binding sites evenly spaced along its spine,
+  both ends included (fractions `j / (sites - 1)`; default 3: ends and
+  middle). A sphere has one, at its centre. EPS and solute particles and
+  chains have none.
+- **Slots.** Each site holds at most `slots` bonds (default 4). A bond uses
+  one slot at each of its two sites.
+- **Forming.** Every `form_interval` s, two sites of different cells whose
+  surface gap `g = d - r_a - r_b` is under `range` bond with probability
+  `1 - exp(-rate * e * interval)`; `e` = mean `eps_level` of the two cells.
+  Rod with rod: every pair of their sites; rod with sphere: the rod site
+  closest to the sphere's centre; sphere with sphere: the centres. One bond
+  per pair of sites. The successful draws are committed closest first, each
+  only while both sites have a free slot.
+- **Force.** `F = strength * e * max(d - (r_a + r_b), 0)` along the line
+  between the sites: rest length = the cells touching, tension only, no
+  distance dependence. A rod site's force is split between the end nodes by
+  its fraction along the spine.
+- **Breaking.** When the surface gap exceeds `range`. Bonds form only below
+  `range`, so a new bond never breaks at once.
+- **Division.** The parent keeps the node-1 half, the daughter the node-0
+  half; both new inner ends are site 0. Old site `j` goes to parent site
+  `2j - (sites - 1)` or daughter site `(sites - 1) - 2j`; with odd `sites`
+  the middle site's bonds go to whichever new inner end is nearer the
+  partner. In-between sites start empty. A sphere's bonds stay with the
+  parent; the daughter starts with none.
+- **Determinism.** One random stream per pair of sites and step, commit in a
+  fixed order: results do not depend on the thread count (tested).
+
+JSON: `{"type": "site_adhesion", "range": 0.45, "strength": 1, "rate": 1,
+"sites": 3, "slots": 4, "form_interval": 1}`. `range` is required (> 0),
+`sites` >= 2, `slots` >= 1.
+
+### Choosing the range
+
+Touching parallel rods have diagonal site pairs (site `j` of one, `j +- 1`
+of the other) at gap `sqrt(l^2 + (r_a + r_b)^2) - (r_a + r_b)`, `l` = site
+spacing. If `range` is larger, those pairs bond, can never reach their rest
+length, and squeeze the rods into each other (a test at `range = 0.5` gave
+0.17 um of overlap and spines shortened 2.00 -> 1.97 um). With `r = 0.4`, a
+2 um spine and 3 sites the limit is **0.48 um**; growth only spreads the
+sites apart. Keep `range` below it, or use more sites.
+
+### Direction-dependent rod drag (`rod_drag_anisotropy`)
+
+`{"type": "rod_drag_anisotropy", "perpendicular_factor": 2}` adds
+`-(factor - 1) * gamma * v_perp` to each end node of a rod (`gamma` = the
+friction constant, `v_perp` = velocity across the rod axis): drag `gamma`
+along the rod, `factor * gamma` across it; spheres keep `gamma`. The rod
+stability check at load uses the larger, sideways drag: at `DT = 0.05`, a
+2 um spine and `r = 0.4` it needs `factor * gamma <~ 14`, so the old
+`DRAG = 10` with factor 2 is refused.
+
+### Scripts (`playground/biofilm_wrinkles/`)
+
+- **`two_cell_capture.py`:** `--model site` (default) or `--model field`,
+  and `--range` to override the range (outputs get a `_range<r>` suffix).
+  Site-bond outputs go to `site_bonds/`; it draws the sites and the bonds.
+- **`biofilm_bacillus_ForceField.py`** and **`two_cell_capture.py`:**
+  `DRAG = 10 -> 5` with `ROD_DRAG_FACTOR = 2` (`rod_drag_anisotropy`):
+  drag along a rod halves, sideways stays 10, `DT = 0.05` stays stable. The
+  colony model still uses the harmonic field; it has no site-bond switch yet.
+
+### Two-rod test
+
+3 sites x 4 slots, `K = 1`, `e = 1`, `rate = 0.5 /s`, rods starting 0.4 um
+apart (surface gap at the closest points), `DRAG = 5`, factor 2, 40 s.
+
+| case | range | bonds | first bond | gap at 40 s | angle |
+|---|---|---|---|---|---|
+| parallel | 0.45 | 3 (facing pairs) | 0.4 s | 0.017 um | 0 -> 0 |
+| staggered | 0.45 | 3 (zig-zag, diagonal) | 0.2 s | 0.014 um | 0 -> 0, pair tilted |
+| end_to_end | 0.45 | 1 (tip to tip) | 0.4 s | 0.017 um | 0 -> 0 |
+| T_middle | 0.45 | 1 (b's tip to a's middle) | 0.2 s | 0.017 um | 90 -> 90 |
+| T_end | 0.45 | 1 (a's tip to b's middle) | 1.6 s | 0.017 um | 90 -> 90 |
+| oblique | 0.45 | none | never | 0.40 um | 60 -> 60 |
+| oblique | 0.6 | 2 (b's tip to a's end and middle) | 0.2 s | 0.015 um | 60 -> 66 |
+
+No bond broke; spines stayed at 2.000 um. Notes:
+
+- **Only sites bond.** In `oblique` the closest points lie between sites; the
+  nearest site pairs are 0.50 um apart, so nothing bonds at 0.45.
+- **Single bonds hold a T as it is**; turning needs several bonds between
+  the same pair of rods.
+- **Bonds that cannot all relax** (`staggered`, `oblique` at 0.6) leave the
+  pair strained and slightly turned.
+- **Drag:** rods pulled along their axis reach contact about twice as fast
+  as with `DRAG = 10` (end_to_end ~32 s -> ~16 s); sideways motion is
+  unchanged.
+
+### Benchmark
+
+Packed monolayer, ~5 um^2 of floor per rod, EPS 0.5, 30 s warm-up, 400 steps
+timed, best of three interleaved runs. Site bonds at `range = 0.45`, the
+removed bonds and the field at `range = 5`.
+
+| rods | no adhesion | site bonds | removed bonds | field |
+|---|---|---|---|---|
+| 500 | 0.27 ms/step | 0.44 (1,421 bonds) | 0.63 (9,586) | 0.78 |
+| 2,000 | 0.50 | 0.88 (5,776) | 1.30 (38,304) | 2.07 |
+| 8,000 | 1.27 | 2.43 (23,566) | 5.13 (152,560) | 8.04 |
+
+Most of the gain is the shorter range (about 3 bonds per rod instead of 19).
+
+### Engine changes
+
+| File | Change |
+|---|---|
+| `src/sitebonds.rs` | **New.** `Params`, `SiteBond`, `SiteKey`, `SiteBody` (rod or sphere: site positions, force split), `spring`, `divided_site`. 5 unit tests. |
+| `src/forces.rs` | `Force::SiteAdhesion { range, strength, rate, sites, slots, form_interval }` (`"site_adhesion"`) and `Force::RodDragAnisotropy { perpendicular_factor }` (`"rod_drag_anisotropy"`), with parameter checks. |
+| `src/world.rs` | `site_bonds`, `site_bond_keys`, counters; the `site_adhesion` pass (forces and breaking every step, bonding every `form_interval`, parallel above 4,096 bonds / 1,024 cells); bond hand-over in `divide_with_ratio`; remap in `compact`; the `rod_drag_anisotropy` pass; `site_bond_points()`. |
+| `src/spec.rs` | The rod stability check multiplies the friction by the largest `perpendicular_factor`. |
+| `simbiotics-py/src/lib.rs` | `site_bond_count()`, `site_bond_events()` -> (formed, broken), `site_bond_points()`. |
+| `tests/site_bonds.rs` | **New**, 10 tests: facing site pairs bond and pull into contact; range and breaking; slots; EPS; rod-sphere; division (rod sites and sphere daughter); compaction; thread independence (2,000 rods); drag along vs across; refused parameters and the stability check. |
+
+`cargo test -p simbiotics-core`: 141 passed.
+
+The methods note (`docs/Method/`) has a new section, "Site-to-site bonds and
+rod drag", with the two-rod figure.
 
 ---
 
