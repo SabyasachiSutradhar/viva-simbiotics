@@ -1,21 +1,24 @@
-"""Parameter scan over cell-cell adhesion and substrate-bond extension.
+"""Parameter scan over cell-cell attraction and substrate-bond extension.
 
-Runs biofilm_bacillus_3DNutrient.py once per (ADH_STRENGTH, SUB_EXTENSION)
+Runs biofilm_bacillus_ForceField.py once per (CELL_SPRING_K, SUB_EXTENSION)
 pair, unchanged except for those two parameters, and saves one top-view .mp4
 per run:
 
-  animations/adh_scan/bacillus_top_adh<a>_ext<e>.mp4
+  forcefield/scan/animations/bacillus_top_K<k>_ext<e>.mp4
       rods coloured by height above the agar (alpha ROD_ALPHA) over the
       nutrient heatmap S(x, z)
 
-Every frame is labelled with its ADH_STRENGTH and SUB_EXTENSION. Each run's
-colony.npz and figures go to data/adh_scan/<tag>/ and figures/adh_scan/<tag>/,
-so the main script's own outputs are not overwritten.
+CELL_SPRING_K is the strength of the harmonic rod-rod attraction field
+(`rod_harmonic_adhesion`, k = K * e); SUB_EXTENSION is the breaking stretch of
+the substrate bonds. Every frame is labelled with both values. Each run's
+colony.npz and figures go to forcefield/scan/data/<tag>/ and
+forcefield/scan/figures/<tag>/, so the main script's own outputs are not
+overwritten.
 
-Usage
+Usage (from this folder or the repo root)
     python scan_adhesion.py              # the whole grid, MAX_PARALLEL at a time
-    python scan_adhesion.py 0.2 0.5      # one pair only: ADH_STRENGTH SUB_EXTENSION
-Each run's log goes to logs/adh_scan/<tag>.log.
+    python scan_adhesion.py 0.1 0.5      # one pair only: CELL_SPRING_K SUB_EXTENSION
+Each run's log goes to forcefield/scan/logs/<tag>.log.
 """
 from __future__ import annotations
 
@@ -29,40 +32,39 @@ import time
 import numpy as np
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))            # so the model module imports from here
+SCAN = HERE / "forcefield" / "scan"
 
-ADH_VALUES = [0.02, 0.2, 2.0]
-EXT_VALUES = [0.1, 0.5, 0.9]
+K_VALUES = [0.01, 0.1, 1.0]   # CELL_SPRING_K (the model's default is 0.1)
+EXT_VALUES = [0.1, 0.5, 0.9]  # SUB_EXTENSION
 ROD_ALPHA = 0.8          # rod opacity
 MAX_PARALLEL = 4         # runs at once (each world uses 2 threads; 8 cores)
 
 
-def tag(adh: float, ext: float) -> str:
-    return f"adh{adh:g}_ext{ext:g}"
+def tag(k: float, ext: float) -> str:
+    return f"K{k:g}_ext{ext:g}"
 
 
-def run_one(adh: float, ext: float):
-    import biofilm_bacillus_3DNutrient as sim
+def run_one(k: float, ext: float):
+    import biofilm_bacillus_ForceField as sim
     import matplotlib.pyplot as plt
     from matplotlib import animation
     from matplotlib.collections import LineCollection
 
-    name = tag(adh, ext)
-    label = f"ADH_STRENGTH = {adh:g}    SUB_EXTENSION = {ext:g}"
+    name = tag(k, ext)
+    label = f"CELL_SPRING_K = {k:g}    SUB_EXTENSION = {ext:g}"
     # both are read by model() when the world is built
-    sim.ADH_STRENGTH = adh
+    sim.CELL_SPRING_K = k
     sim.SUB_EXTENSION = ext
-    sim.DATA = HERE / "data" / "adh_scan" / name
-    sim.FIGS = HERE / "figures" / "adh_scan" / name
-    sim.ANIM = HERE / "animations" / "adh_scan"
+    sim.DATA = SCAN / "data" / name
+    sim.FIGS = SCAN / "figures" / name
+    sim.ANIM = SCAN / "animations"
     for d in (sim.DATA, sim.FIGS, sim.ANIM):
         d.mkdir(parents=True, exist_ok=True)
 
-    def animate(frames, y_floor, nut_frames, nut_half, uniform=False):
+    def animate(frames, y_floor, nut_frames, nut_half):
         """Height-coloured top view over the nutrient heatmap, mp4 only,
-        alpha ROD_ALPHA, labelled with the scan parameters. The main script
-        also asks for a uniform-colour view; that call is skipped."""
-        if uniform:
-            return
+        alpha ROD_ALPHA, labelled with the scan parameters."""
         lim = max(np.abs(np.r_[frames[-1][1][:, [0, 2]],
                                frames[-1][2][:, [0, 2]]]).max() * 1.06, 10.0)
         hmax = max(float((0.5 * (a[:, 1] + b[:, 1])).max())
@@ -123,23 +125,23 @@ def main():
         run_one(float(sys.argv[1]), float(sys.argv[2]))
         return
 
-    logs = HERE / "logs" / "adh_scan"
+    logs = SCAN / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     env["PYTHONPATH"] = (str(HERE.parent.parent) + os.pathsep
                          + env.get("PYTHONPATH", ""))
     t0 = time.time()
-    queue = list(itertools.product(ADH_VALUES, EXT_VALUES))
+    queue = list(itertools.product(K_VALUES, EXT_VALUES))
     running = []
 
     def reap(block):
         for item in list(running):
-            (adh, ext), p, log = item
+            (k, ext), p, log = item
             if block or p.poll() is not None:
                 p.wait()
                 log.close()
                 running.remove(item)
-                print(f"finished {tag(adh, ext)}  exit {p.returncode}  "
+                print(f"finished {tag(k, ext)}  exit {p.returncode}  "
                       f"({(time.time()-t0)/60:.0f} min)", flush=True)
                 if not block:
                     return True
@@ -147,15 +149,15 @@ def main():
 
     while queue or running:
         while queue and len(running) < MAX_PARALLEL:
-            adh, ext = queue.pop(0)
-            logf = logs / f"{tag(adh, ext)}.log"
+            k, ext = queue.pop(0)
+            logf = logs / f"{tag(k, ext)}.log"
             log = open(logf, "w")
             p = subprocess.Popen(
-                [sys.executable, "-u", __file__, repr(adh), repr(ext)],
+                [sys.executable, "-u", __file__, repr(k), repr(ext)],
                 stdout=log, stderr=subprocess.STDOUT, env=env, cwd=HERE)
-            print(f"started {tag(adh, ext)}  (pid {p.pid}, log {logf})",
+            print(f"started {tag(k, ext)}  (pid {p.pid}, log {logf})",
                   flush=True)
-            running.append(((adh, ext), p, log))
+            running.append(((k, ext), p, log))
         if not reap(block=False):
             time.sleep(10)
 

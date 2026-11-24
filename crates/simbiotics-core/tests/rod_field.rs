@@ -167,6 +167,81 @@ fn rest_length_is_required() {
     assert!(err.contains("rest_length"), "{err}");
 }
 
+/// A packed monolayer of `n` rods with Brownian motion and gravity, the
+/// field with the given `skin`, run for `steps` steps; returns the world.
+fn colony(n: usize, skin: f64, threads: usize, steps: u64) -> World {
+    let side = (5.0 * n as f64).sqrt();
+    let text = format!(
+        r#"{{
+        "domain": {{"size": [{b}, 10, {b}]}},
+        "seed": 7, "threads": {threads},
+        "constants": {{"TIME_STEP": 0.05}},
+        "boundaries": {{"x": "solid", "y": "solid", "z": "solid"}},
+        "forces": [
+            {{"type": "collisions_complete", "k": 100.0}},
+            {{"type": "rod_harmonic_adhesion", "strength": 0.5, "range": 3.0,
+              "rest_length": {L0}, "skin": {skin}}},
+            {{"type": "friction", "constant": 10.0}},
+            {{"type": "brownian", "constant": 0.15}},
+            {{"type": "gravity", "constant": 0.45}},
+            {{"type": "interactions"}}
+        ],
+        "species": [{{
+            "name": "cell",
+            "morphology": {{"type": "bacillus", "length": 2.0, "radius": {R}}}
+        }}],
+        "populations": []
+    }}"#,
+        b = side + 10.0
+    );
+    let mut w = world_from_json(&text).expect("model loads");
+    // deterministic scatter (no RNG crate in the tests)
+    let mut ids = Vec::new();
+    for i in 0..n {
+        let u = ((i as f64) * 0.618_033_988_75).fract();
+        let v = ((i as f64) * 0.754_877_666_25).fract();
+        let th = ((i as f64) * 0.569_840_290_99).fract() * std::f64::consts::PI;
+        let a = w.spawn_agent_public(
+            0,
+            [(u - 0.5) * side, -5.0 + R, (v - 0.5) * side],
+            Some([th.cos(), 0.0, th.sin()]),
+        );
+        ids.push(w.agents[a].id);
+    }
+    let levels: Vec<f64> = (0..n).map(|i| 0.2 + 0.6 * ((i % 5) as f64) / 4.0).collect();
+    w.set_cell_eps_levels(&ids, &levels);
+    w.run_steps(steps);
+    w
+}
+
+fn positions(w: &World) -> Vec<[f64; 3]> {
+    w.nodes.iter().map(|n| n.body.position).collect()
+}
+
+/// The cached pair list gives exactly the same trajectory as finding the
+/// pairs afresh every step (skin 0), while rebuilding far less often.
+#[test]
+fn cached_pair_list_matches_rebuilding_every_step() {
+    let cached = colony(300, 1.0, 2, 400);
+    let fresh = colony(300, 0.0, 2, 400);
+    assert_eq!(positions(&cached), positions(&fresh), "bit-for-bit identical");
+    assert_eq!(fresh.rod_field_builds, 400, "skin 0 rebuilds every step");
+    assert!(
+        cached.rod_field_builds < 100,
+        "skin 1 rebuilt {} times in 400 steps",
+        cached.rod_field_builds
+    );
+}
+
+/// Large enough to build and evaluate the list on several threads: the
+/// result does not depend on the thread count.
+#[test]
+fn cached_pair_list_is_independent_of_thread_count() {
+    let one = colony(1500, 1.0, 1, 30);
+    let four = colony(1500, 1.0, 4, 30);
+    assert_eq!(positions(&one), positions(&four));
+}
+
 /// Substrate bonds: at most `max_surface_bonds_per_cap` per end cap.
 #[test]
 fn substrate_bonds_are_limited_per_cap() {

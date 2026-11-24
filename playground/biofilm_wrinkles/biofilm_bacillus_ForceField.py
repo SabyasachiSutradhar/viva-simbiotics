@@ -31,17 +31,20 @@ floor at y = y_floor; the top view is the x-z plane.
 
 DT = 0.05 s: the spine spring of this rod is refused by the engine at 0.1 s.
 
-OUTPUT (under spring/)
+OUTPUT (under forcefield/)
 ------
     figures/bacillus_density.svg/.png    final colony density from above
     figures/nutrient_depletion.svg/.png  agar reservoir + radial profiles
-    animations/bacillus_top_spring.mp4   top view, rods coloured by height
-                                         over the nutrient left in the agar
+    animations/bacillus_top_forcefield.mp4  top view, rods coloured by
+                                         height over the nutrient left in
+                                         the agar
     data/colony.npz                      final rod ends, reservoir
 
 RUN
 ---
-    .venv/bin/python playground/biofilm_wrinkles/biofilm_bacillus_3DSpring.py
+    .venv/bin/python playground/biofilm_wrinkles/biofilm_bacillus_ForceField.py
+
+A parameter scan over CELL_SPRING_K and SUB_EXTENSION: scan_adhesion.py.
 """
 
 from __future__ import annotations
@@ -66,7 +69,7 @@ logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
 
 from viva_simbiotics.schema import load_world            # noqa: E402
 
-OUT = HERE / "spring"
+OUT = HERE / "forcefield"
 DATA = OUT / "data"
 FIGS = OUT / "figures"
 ANIM = OUT / "animations"
@@ -92,21 +95,21 @@ EPS_MIN_FRAC = 0.01      # level at saturating nutrient (monod -> 1)
 EPS_HILL = 1.0
 
 # --- cell-cell attraction (rod_harmonic_adhesion) ----------------------------
-ADH_RANGE = 5.0          # um, surface gap under which rods attract
-CELL_SPRING_K = 0.1     # spring constant at e = 1 (k = K * e), shared by the
+ADH_RANGE = 2.0          # um, surface gap under which rods attract
+CELL_SPRING_K = 1.0     # spring constant at e = 1 (k = K * e), shared by the
                          # three point pairs; largest pull K * e * ADH_RANGE
 CELL_REST_LENGTH = 2 * R_ROD  # um, axis to axis = 0.8: rest with rods touching
 
 # --- substrate bonds ---------------------------------------------------------
-SUB_SPRING = 1.0
-SUB_RATE = 1.0           # 1/s
-SUB_EXTENSION = 0.1
+SUB_SPRING = 10.0
+SUB_RATE = 10.0           # 1/s
+SUB_EXTENSION = 0.5
 MAX_SUB_BONDS_PER_CAP = 1
 
 # --- other mechanics ---------------------------------------------------------
 COLLISION_K = 100.0
 DRAG = 10.0
-BROWNIAN = 0.15
+BROWNIAN = 0.5
 GRAVITY = 0.45
 
 # --- run ---------------------------------------------------------------------
@@ -450,7 +453,7 @@ def animate(frames, y_floor, nut_frames, nut_half):
 
     anim = animation.FuncAnimation(fig, update, frames=range(len(frames)),
                                    blit=False, interval=1000 / ANIM_FPS)
-    out = ANIM / "bacillus_top_spring.mp4"
+    out = ANIM / "bacillus_top_forcefield.mp4"
     anim.save(out, writer=animation.FFMpegWriter(
         fps=ANIM_FPS, bitrate=3600,
         extra_args=["-preset", "veryfast", "-pix_fmt", "yuv420p"]))

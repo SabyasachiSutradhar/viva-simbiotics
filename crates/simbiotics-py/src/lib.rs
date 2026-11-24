@@ -454,6 +454,15 @@ impl World {
             .filter(|b| b.kind == ::simbiotics_core::BondKind::CellSurface)
             .count()
     }
+    /// How many times the `rod_harmonic_adhesion` pair list has been
+    /// rebuilt (diagnostics).
+    fn rod_field_builds(&self) -> u64 {
+        self.inner.rod_field_builds
+    }
+    /// Rod pairs in the `rod_harmonic_adhesion` pair list (diagnostics).
+    fn rod_field_pair_count(&self) -> usize {
+        self.inner.rod_field_pair_count()
+    }
     fn bounds(&self) -> (P3, P3) {
         (p3(self.inner.bounds.min), p3(self.inner.bounds.max))
     }

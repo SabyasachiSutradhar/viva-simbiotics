@@ -159,10 +159,16 @@ pub enum Force {
     /// lever rule (so pulls turn the rods). See `crate::rodfield`.
     /// (It replaced the earlier persistent spring bonds, `rod_spring_adhesion`,
     /// which were removed.)
+    ///
+    /// Pairs are found from a cached list of rod pairs whose axes are within
+    /// `range + skin` (surface gap), rebuilt only when a rod end has moved
+    /// more than `skin / 2` since the last build, or cells were added or
+    /// removed; `skin` (um, default 1) only affects speed.
     RodHarmonicAdhesion {
         range: f64,
         strength: f64,
         rest_length: f64,
+        skin: f64,
     },
 }
 
@@ -587,6 +593,7 @@ pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, Strin
                 range: j.f("range", 1.0).max(1e-9),
                 strength: j.f("strength", j.f("k", 1.0)),
                 rest_length,
+                skin: j.f("skin", 1.0).max(0.0),
             })
         }
         "eps_adhesion" => Ok(Force::EpsAdhesion {

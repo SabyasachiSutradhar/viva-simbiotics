@@ -7,6 +7,60 @@ exactly as before.
 
 ---
 
+## 2026-11-24: cached pair list for `rod_harmonic_adhesion` (speed)
+
+### Why
+
+The field searched the rod-centre grid for neighbours every step (cells of
+`L + 2r + range` = 8.6 um at `range = 5`), so it was about 4x slower per
+step than the removed bonds, which kept a bond list and searched only every
+`form_interval` (1 s).
+
+### What changed
+
+- **Pair list.** The engine keeps the list of rod pairs whose axes are
+  within `range + skin` (surface gap) and walks it each step. It is rebuilt
+  only when cells are added, divide or are removed, or some rod end has moved
+  (plus any growth of its radius) by `skin / 2` or more since the last build.
+  The distance between two rod axes changes by at most the largest move of
+  their four ends, so no pair can come within `range` unseen.
+- **`skin`** (um, JSON key, default 1) only affects speed; `skin = 0`
+  rebuilds every step.
+- **Per-pair summing.** The three point-pair forces of a rod pair are summed
+  onto its four end nodes before they are added to the node forces (4 writes
+  per pair instead of up to 12); the contact pressure still sums the
+  magnitudes of the individual point-pair forces. Force evaluation no
+  longer allocates.
+- **Diagnostics:** `World.rod_field_builds` and `rod_field_pair_count()`
+  (Python: `w.rod_field_builds()`, `w.rod_field_pair_count()`).
+
+### Benchmark
+
+A packed monolayer of rods (~5 um^2 of floor per rod, EPS 0.5, `range = 5`,
+`K = 0.1`, the ForceField forces), 30 s warm-up, then 400 steps timed; best
+of three interleaved runs (the machine was busy with PyCharm indexing). The
+bond version is the final bond rules, rebuilt from the old history in a
+separate environment.
+
+| rods | no adhesion | bonds | field, before | field, now | now / bonds |
+|---|---|---|---|---|---|
+| 500 | 0.30 ms/step | 0.62 | 2.71 | 0.80 | 1.3x |
+| 2,000 | 0.54 | 1.33 | 5.23 | 2.06 | 1.6x |
+| 8,000 | 1.26 | 5.09 | 22.3 | 8.10 | 1.6x |
+
+At 8,000 rods the list holds 195,122 pairs (24 per rod; the bonds were
+19 per rod) and was rebuilt 13 times in 400 steps. The remaining gap is the
+three point pairs per rod pair and the slightly longer list.
+
+### Tests
+
+`tests/rod_field.rs` gains two: the cached list gives a bit-for-bit
+identical trajectory to rebuilding every step (`skin = 0`) on a 300-rod
+colony while rebuilding far less often, and a 1,500-rod colony gives the
+same result on 1 and 4 threads. `cargo test -p simbiotics-core`: 126 passed.
+
+---
+
 ## 2026-11-24: harmonic attraction field replaces the rod-rod spring bonds
 
 The persistent spring bonds (`rod_spring_adhesion`) are **removed from the
@@ -68,6 +122,7 @@ the line between the points: momentum and angular momentum are conserved.
   field is slack; the collision force alone pushes overlapping rods apart.
 - **Candidates** come from the rod-centre grid (cell size
   `L_max + 2 r_max + range`), so the node neighbour lists are not widened.
+  (Since the entry above: from a cached pair list, rebuilt with that grid.)
 - **Rods must have `{"type": "interactions"}`** in the force list, or their
   spine spring is not applied and they stretch freely. A load-time check
   was tried and dropped: existing test models place rods without forces.
@@ -119,7 +174,8 @@ For comparison, the removed bonds gave parallel 0 -> 85 (a V) and oblique
 ### Notes and limitations
 
 - **Every pair in range interacts, every step.** With `range = 5 um` a rod
-  feels all neighbours within 5 um; cost grows with density x range^3.
+  feels all neighbours within 5 um; cost grows with density x range^3
+  (see the pair-list entry above for timings).
 - **The field keeps pulling after contact** wherever other sample points are
   still beyond the rest length (e.g. the far end of a T), pressing the rods
   against the collision force.

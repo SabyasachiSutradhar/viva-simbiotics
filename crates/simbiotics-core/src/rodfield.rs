@@ -97,10 +97,29 @@ pub fn pair_forces(
     rb: f64,
     e: f64,
 ) -> Vec<(f64, f64, V3)> {
+    let (f, n) = pair_forces_fixed(p, a0, da, ra, b0, db, rb, e);
+    f[..n].to_vec()
+}
+
+/// [`pair_forces`] without allocating: the first `n` entries of the array
+/// are the contributions (used by the world-level pass, once per pair per
+/// step).
+#[allow(clippy::too_many_arguments)]
+pub fn pair_forces_fixed(
+    p: &Params,
+    a0: V3,
+    da: V3,
+    ra: f64,
+    b0: V3,
+    db: V3,
+    rb: f64,
+    e: f64,
+) -> ([(f64, f64, V3); SAMPLES], usize) {
+    let mut out = [(0.0, 0.0, [0.0; 3]); SAMPLES];
+    let mut n = 0;
     let k = p.strength * e.clamp(0.0, 1.0) / SAMPLES as f64;
-    let mut out = Vec::new();
     if k == 0.0 {
-        return out;
+        return (out, 0);
     }
     for (s, t) in samples(a0, da, b0, db) {
         let line = vec3::sub(at(b0, db, t), at(a0, da, s));
@@ -108,9 +127,10 @@ pub fn pair_forces(
         if d - ra - rb >= p.range || d <= p.rest_length {
             continue;
         }
-        out.push((s, t, vec3::scale(k * (d - p.rest_length) / d, line)));
+        out[n] = (s, t, vec3::scale(k * (d - p.rest_length) / d, line));
+        n += 1;
     }
-    out
+    (out, n)
 }
 
 /// Mean EPS level of a rod pair's two cells.
