@@ -109,8 +109,8 @@ SITE_RANGE = 2.0         # um, surface gap: attach below it, break beyond it
 CELL_SPRING_K = 0.50     # spring constant of each bond at e = 1 (k = K * e)
 BOND_RATE = 1.0          # 1/s per free pair of sites at e = 1
 BOND_CHECK_DT = 1.0      # s between searches for new bonds
-K0 = 0.1                 # 1/s, detachment rate of an unloaded bond (~10 s)
-F0 = 0.1                 # characteristic detachment force. Compare with the
+K0 = 0.01                 # 1/s, detachment rate of an unloaded bond (~10 s)
+F0 = 0.01                 # characteristic detachment force. Compare with the
                          # bond force per um of stretch, K * e = 0.08 (well
                          # fed, e ~ 0.16) to 0.5 (starved): F0 / (K e) of
                          # 0.2-1.25 um, the lenient side of the two-cell

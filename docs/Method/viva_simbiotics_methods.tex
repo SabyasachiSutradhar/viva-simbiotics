@@ -31,14 +31,14 @@
 \newcommand{\um}{\,\mu\mathrm{m}}
 
 \title{Simbiotics in Rust and Vivarium:\\ algorithm, physics and validation of an individual-based bacterial simulator}
-\author{Sabyasachi Sutradhar\thanks{Draft methods note for the \texttt{Viva\_Simbiotics} repository, prepared with AI assistance (Claude). All numbers in this note come from runs of the code in the repository; see \cref{sec:reproduce}.}}
+\author{Sabyasachi Sutradhar\thanks{Draft methods note for the \texttt{viva-simbiotics} repository, prepared with AI assistance (Claude). All numbers in this note come from runs of the code in the repository; see \cref{sec:reproduce}.}}
 \date{31 October 2026; rod--rod attraction, site bonds and rod drag added 24--25 November 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We describe \code{Viva\_Simbiotics}, a port of the Simbiotics individual-based simulator of bacterial populations \citep{naylor2017} from Java to Rust, wrapped as a process for the Vivarium / process-bigraph framework \citep{agmon2022}. Cells are rigid spheres or two-node rods that move under Brownian, friction, gravity, contact and bond forces, grow, divide and die, bind to each other and to surfaces, and exchange chemicals with a diffusing field. We give the time-stepping algorithm step by step, the force laws and their discretisation, and the numerical stability limits of the explicit scheme, including a corrected stability criterion for rod-shaped cells that accounts for friction. The engine is validated against eleven analytic results, from the exact geometric decay of velocity under friction to the binding kinetics of cells on a sticky surface, and reproduces Figures 8f, 9 and 10 of the original paper while running 6--61 times faster than the Java code on the same number of cores.
+We describe \code{viva-simbiotics}, a port of the Simbiotics individual-based simulator of bacterial populations \citep{naylor2017} from Java to Rust, wrapped as a process for the Vivarium / process-bigraph framework \citep{agmon2022}. Cells are rigid spheres or two-node rods that move under Brownian, friction, gravity, contact and bond forces, grow, divide and die, bind to each other and to surfaces, and exchange chemicals with a diffusing field. We give the time-stepping algorithm step by step, the force laws and their discretisation, and the numerical stability limits of the explicit scheme, including a corrected stability criterion for rod-shaped cells that accounts for friction. The engine is validated against eleven analytic results, from the exact geometric decay of velocity under friction to the binding kinetics of cells on a sticky surface, and reproduces Figures 8f, 9 and 10 of the original paper while running 6--61 times faster than the Java code on the same number of cores. For rod-shaped biofilm cells the port adds three clearly marked extensions: persistent bonds between binding sites along the spine, attaching at a rate set by each cell's EPS level and detaching at a force-dependent (Bell) rate, so that strained bonds turn over and the network relaxes; a harmonic attraction field between rods; and a drag that is larger across a rod than along it.
 \end{abstract}
 
 \section{Introduction}
@@ -59,7 +59,7 @@ The port reproduces Simbiotics' update rules including several of its quirks, wh
 \section{Model state}\label{sec:model}
 \paragraph{Units.} Lengths in $\mu$m, time in s, mass in the arbitrary unit $\mu$g of Simbiotics; forces in $\mu$g\,$\mu$m\,s$^{-2}$. The domain is an axis-aligned box centred on the origin. The vertical axis is $y$: gravity acts along $-y$.
 
-\paragraph{Agents, nodes and bonds.} An \emph{agent} (cell) belongs to a \emph{species} and carries its behaviours, Boolean or numeric \emph{states}, \emph{links} that tie states to behaviours, and intracellular chemical quantities. Its body consists of one or more \emph{nodes}, spheres with position $\vect{x}$, velocity $\vect{v}$, mass $m$ and radius $r$ (\cref{fig:bodies}a). A spherical cell is one node; a rod (Simbiotics' \code{BacillusMorphology}) is two end nodes joined by a \emph{spine} bond; chains and branches are longer node trees. \emph{Bonds} are springs between two nodes or between a node and a point on a wall (cell--surface bonds), with kinds spine, cell--cell, cell--surface and EPS.
+\paragraph{Agents, nodes and bonds.} An \emph{agent} (cell) belongs to a \emph{species} and carries its behaviours, Boolean or numeric \emph{states}, \emph{links} that tie states to behaviours, and intracellular chemical quantities. Its body consists of one or more \emph{nodes}, spheres with position $\vect{x}$, velocity $\vect{v}$, mass $m$ and radius $r$ (\cref{fig:bodies}a). A spherical cell is one node; a rod (Simbiotics' \code{BacillusMorphology}) is two end nodes joined by a \emph{spine} bond; chains and branches are longer node trees. \emph{Bonds} are springs between two nodes or between a node and a point on a wall (cell--surface bonds), with kinds spine, cell--cell, cell--surface and EPS. The site bonds of \cref{sec:sitebonds} are kept in a separate list, because they attach to points along a rod's spine rather than to nodes. A cell may also carry an EPS level in $[0,1]$ (\code{eps\_level}, set at run time), which the rod adhesion extensions read.
 
 \paragraph{Mass.} A sphere is created with mass $m=\pi r^3$, not $\frac43\pi r^3$: Java evaluates \code{4/3} in integer arithmetic. The port keeps this (constant \code{PORT\_SPHERE\_MASS\_PREFACTOR}=1; 4/3 restores the physical value). After the first change of mass the diameter is recomputed from $V=m/\rho$ with density $\rho=1$, so the quirk affects only a cell's first cycle (\cref{sec:growth}). A rod's mass is $\rho\pi r^2(r+L)$, split equally between its two nodes, where $L$ is the distance between the end-cap centres.
 
@@ -326,7 +326,7 @@ Port & Type & Meaning \\
 \end{table}
 
 \section{Validation}\label{sec:validation}
-\Cref{tab:validation} and \cref{fig:valmech,fig:valstoch,fig:valbio} compare the engine with analytic results. Each case is a short function in \code{docs/Method/scripts/run\_validation.py}, which drives the engine through the Python API and prints PASS/FAIL, and also in the Rust program \code{examples/validation.rs}; the two give the same numbers to round-off. Deterministic cases are compared with the exact solution of the \emph{discrete} scheme, stochastic ones with the continuum expectation. In addition the test suite holds 105 Rust and 26 Python tests, including ports of Simbiotics' own verification models and loading of the 22 runnable example models of Simbiotics 1.1.
+\Cref{tab:validation} and \cref{fig:valmech,fig:valstoch,fig:valbio} compare the engine with analytic results. Each case is a short function in \code{docs/Method/scripts/run\_validation.py}, which drives the engine through the Python API and prints PASS/FAIL, and also in the Rust program \code{examples/validation.rs}; the two give the same numbers to round-off. Deterministic cases are compared with the exact solution of the \emph{discrete} scheme, stochastic ones with the continuum expectation. In addition the test suite holds 144 Rust and 43 Python tests, including ports of Simbiotics' own verification models and loading of the 22 runnable example models of Simbiotics 1.1.
 
 \begin{table}[tbp]
 \centering\small
@@ -426,12 +426,14 @@ Not ported, by design: the GUI, visualisation, cameras, the distributed runtime,
 \section{Limitations}
 The force model is Simbiotics': rigid spheres with linear springs, no hydrodynamic interactions, and noise that does not depend on crowding. The explicit scheme limits the time step for stiff rods and fast diffusion (\cref{tab:stability}). A constant death rate cannot hold a population steady; that needs density- or nutrient-dependent growth or death, which can be supplied by \code{pressure\_death} or by another Vivarium process through the rate ports. Equivalence with Java is statistical because Java's random numbers cannot be reproduced.
 
+The rod adhesion extensions have limits of their own. EPS is a level per cell, set from the cell's local nutrient, not a field: it does not fall off with distance from the cell, and a bond uses the mean level of its two cells. Site bonds attach only at sites, so rods that touch between sites (an oblique contact) bond only if a pair of sites lies within the range. Whether strained bonds are released or pull cells into line depends on $F_0$ relative to the bond force $Ke$ (\cref{sec:sitebonds}); in a colony $e$ varies from cell to cell, so a single $F_0$ sits at different points of that range. The harmonic field acts only where the rods overlap along their axes and costs more than bonds at large range. The sideways rod drag acts on the two end nodes, an approximation to the drag on a slender body.
+
 \section{Reproducing this note}\label{sec:reproduce}
 From the repository root:
 {\small
 \begin{verbatim}
 cargo test -p simbiotics-core --release          # 144 Rust tests
-python -m pytest -q                              # 26 Python tests
+python -m pytest -q                              # 43 Python tests
 python docs/Method/scripts/run_validation.py     # validation (PASS/FAIL)
 cargo run -p simbiotics-core --release \
       --example validation -- docs/Method/data   # same, Rust
