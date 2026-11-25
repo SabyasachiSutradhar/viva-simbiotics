@@ -202,12 +202,12 @@ The field of \cref{sec:rodfield} searches pairs every step; for large colonies t
 \end{equation}
 with $K$ = \code{strength}: rest length = the cells touching, tension only (the contact force handles overlap). A rod site's force is split between the end nodes in proportions $1-s_j$ and $s_j$.
 
-\paragraph{Detachment.} Every step a bond detaches with the Bell (slip-bond) rate \citep{bell1978}
+\paragraph{Detachment.} A bond detaches with the Bell (slip-bond) rate \citep{bell1978}
 \begin{equation}
 k_{\rm off} = k_0\,\exp\!\bigl(|\vect{F}|/F_0\bigr),
 \label{eq:bell}
 \end{equation}
-with probability $1-e^{-k_{\rm off}\dt}$; $k_0$ (\code{k0}) and $F_0$ (\code{f0}) are parameters. A relaxed bond lives $1/k_0$ on average, a strained one $e^{|F|/F_0}$ times shorter. Bonds that cannot reach their rest length (diagonal site pairs of touching rods, neighbours of different lengths, awkward angles) therefore turn over, and the bond network settles towards relaxed bonds without any geometric rule. A bond whose gap exceeds $R$ breaks at once.
+with $k_0$ (\code{k0}) and $F_0$ (\code{f0}) parameters. It is simulated with a hazard budget: at attachment a bond draws a unit-exponential budget $B=-\ln u$; every step it adds $k_{\rm off}\dt$ to its accumulated hazard and detaches once the hazard reaches $B$, which is exact for a rate that changes in time and needs no random numbers per step. A relaxed bond lives $1/k_0$ on average, a strained one $e^{|F|/F_0}$ times shorter. Bonds that cannot reach their rest length (diagonal site pairs of touching rods, neighbours of different lengths, awkward angles) therefore turn over, and the bond network settles towards relaxed bonds without any geometric rule. A bond whose gap exceeds $R$ breaks at once.
 
 \paragraph{Division.} Each bond of a dividing rod moves to the nearest site of the two new cells; a tie, such as the old middle site and the two new inner ends, goes to the site nearer the partner. If that site is full or already bonded to the same partner, the bond is dropped. A sphere's bonds stay with the parent and its daughter starts with none. Bonds of removed cells are dropped at compaction.
 
@@ -222,7 +222,7 @@ with $\gamma$ the friction constant, $\hat{\vect{u}}$ the rod axis and $f_\perp$
 
 $F_0$ only matters relative to the bond force per $\mu$m of stretch, $Ke$. For the oblique pair at $R=2\,\mu$m: with $F_0=0.1$ strained bonds let go before they can turn the rods, which stay a single-bond hinge at $66^\circ$ (396 attachments, 395 detachments in 300\,s); with $F_0=0.25$ they pull the rods parallel ($60^\circ\to0^\circ$) within 3\,s and are then replaced by relaxed bonds, leaving two bonds and spines at exactly $2.000\,\mu$m; with $F_0=1$ or 10 the rods align as fast but diagonal bonds keep some strain (spines $1.9991\,\mu$m). A working rule is $F_0\approx Ke\times0.25\,\mu$m, about half the force of a diagonal bond between touching rods.
 
-\paragraph{Cost.} In the packed monolayer used for \cref{sec:rodfield} (8,000 rods, $\dt=0.05$\,s), site bonds with $R=0.45\,\mu$m ($k_0=0.01$\,s$^{-1}$, $F_0=0.05$) hold about 2 bonds per rod and cost 2.65\,ms per step, against 1.40\,ms without adhesion and 8.0\,ms for the field with $R=5\,\mu$m. Bond forces and detachment are evaluated every step from the bond list; new bonds are searched only every \code{form\_interval}, from a grid over cell centres.
+\paragraph{Cost.} In the packed monolayer used for \cref{sec:rodfield} (8,000 rods, $\dt=0.05$\,s), site bonds with $R=0.45\,\mu$m ($k_0=0.01$\,s$^{-1}$, $F_0=0.05$) hold about 2 bonds per rod and add 0.73\,ms per step to the 1.28\,ms without adhesion (1.43\,ms at $R=2\,\mu$m with about 5 bonds per rod), against 8.0\,ms in total for the field with $R=5\,\mu$m. Bond forces and hazards are evaluated every step from the bond list, with each cell's geometry and EPS level computed once per step, distances compared squared and one square root and at most one exponential per stretched bond; new bonds are searched only every \code{form\_interval}, from a grid over cell centres.
 
 \begin{figure}[tbp]
 \centering

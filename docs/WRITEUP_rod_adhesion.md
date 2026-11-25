@@ -40,8 +40,12 @@ bonds every `form_interval`.
   between the sites: rest length = the cells touching, tension only (the
   collision force handles overlap). A rod site's force is split between the
   rod's end nodes by its fraction along the spine (lever rule).
-- **Detachment (Bell / slip bond).** Every step a bond detaches with rate
-  `k0 * exp(|F| / f0)`, probability `1 - exp(-rate * dt)`. A relaxed bond
+- **Detachment (Bell / slip bond).** A bond detaches with rate
+  `k0 * exp(|F| / f0)`. It is simulated with a hazard budget: at attachment
+  the bond draws `budget = -ln(u)` (unit exponential); every step it adds
+  `rate * dt` to its accumulated hazard and detaches once the hazard
+  reaches the budget. This is exact for a rate that changes in time and
+  needs no random numbers per step. A relaxed bond
   (F = 0) lives `1/k0` on average; a strained one detaches `exp(F/f0)`
   times faster. Bonds that cannot relax (diagonal site pairs, rods of
   different lengths, awkward angles) therefore turn over, and the bond
@@ -52,9 +56,9 @@ bonds every `form_interval`.
   the one nearer the partner site. If that site is full or already bonded
   to the same partner, the bond is dropped. A sphere's bonds stay with the
   parent; its daughter starts with none. Compaction remaps or drops bonds.
-- **Determinism.** One random stream per pair of sites and step for
-  attachment, another for detachment; fixed commit order. Results do not
-  depend on the thread count (tested).
+- **Determinism.** One random stream per pair of sites and step for the
+  attachment draw and the bond's budget; fixed commit order. Results do
+  not depend on the thread count (tested).
 
 JSON: `{"type": "site_adhesion", "range": 2, "strength": 0.5, "rate": 1,
 "sites": 3, "slots": 4, "k0": 0.1, "f0": 0.1, "form_interval": 1}`
@@ -141,6 +145,35 @@ timed, best of three. Site bonds at range 0.45, `k0 = 0.01`, `f0 = 0.05`.
 
 For comparison (earlier runs, range 5): the harmonic field 8.0 ms, the
 removed `rod_spring_adhesion` bonds 5.1 ms at 8,000 rods.
+
+### Speed-ups (profiled with macOS `sample`)
+
+At 8,000 packed rods the site-bond pass was dominated by rebuilding each
+cell's geometry per bond (`site_body`, 2,131 samples in 10 s), two `exp`
+per bond per step (1,090), a fresh random stream per bond per step, and
+hash maps for slots and partners (~530). Changes:
+
+- each cell's geometry and EPS level are computed once per step (flat
+  arrays, no string lookups per bond);
+- distances are compared squared: slack and out-of-range bonds and the
+  attachment search need no `sqrt`; a stretched bond takes one, reused for
+  force, load and contact pressure (was up to 6);
+- hazard-budget detachment: one `exp` per stretched bond, none for slack
+  ones, no random numbers per step;
+- flat per-site arrays instead of hash maps for slots and partners.
+
+After: `site_body` 157 samples, `exp` 289, hashing gone. Site-bond cost per
+step (total minus no adhesion), best of three:
+
+| rods | range 0.45 (bonds) | range 2 (bonds) |
+|---|---|---|
+| 2,000 | 0.39 -> 0.26 ms (3,722) | 0.61 -> 0.44 ms (10,468) |
+| 8,000 | 1.13 -> 0.73 ms (15,072) | 2.42 -> 1.43 ms (42,026) |
+
+i.e. 1.4-1.7x faster; bond counts unchanged. What remains outside the bonds
+is mostly collisions and thread start-up: every parallel pass of the engine
+spawns fresh threads each step (~4,700 samples), which a persistent thread
+pool would remove for all forces.
 
 ### How we got here (earlier site-bond rules, all removed)
 

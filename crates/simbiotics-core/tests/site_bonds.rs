@@ -292,14 +292,7 @@ fn division_moves_bonds_to_the_nearest_new_site() {
     let pm = rod(&mut w, [0.6, 0.0, -1.5], [0.0, 0.0, 1.0], 0.7);
     let id = |w: &World, a: usize| w.agents[a].id;
     for (partner, site_m, site_p) in [(p1, 2u16, 0u16), (p0, 0, 2), (pm, 1, 2)] {
-        let bd = SiteBond {
-            a: m as u32,
-            b: partner as u32,
-            id_a: id(&w, m),
-            id_b: id(&w, partner),
-            sa: site_m,
-            sb: site_p,
-        };
+        let bd = SiteBond::new(m as u32, partner as u32, id(&w, m), id(&w, partner), site_m, site_p, f64::INFINITY);
         w.site_bond_keys.insert(bd.key());
         w.site_bonds.push(bd);
     }
@@ -316,14 +309,7 @@ fn division_moves_bonds_to_the_nearest_new_site() {
     let mut w = world(0.5, 0.0, "");
     let s = ball(&mut w, [0.0, 0.0, 0.0], 0.7);
     let q = ball(&mut w, [0.0, 0.0, 1.0], 0.7);
-    let bd = SiteBond {
-        a: s as u32,
-        b: q as u32,
-        id_a: id(&w, s),
-        id_b: id(&w, q),
-        sa: 0,
-        sb: 0,
-    };
+    let bd = SiteBond::new(s as u32, q as u32, id(&w, s), id(&w, q), 0, 0, f64::INFINITY);
     w.site_bond_keys.insert(bd.key());
     w.site_bonds.push(bd);
     let d = w.divide(s).expect("sphere divides");

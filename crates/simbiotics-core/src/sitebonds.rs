@@ -16,8 +16,13 @@
 //!   between the sites: rest length = the cells touching, tension only (the
 //!   collision force handles overlap). A rod site's force is split between
 //!   the rod's end nodes by its fraction along the spine.
-//! - **Detachment.** Every step a bond detaches with the Bell (slip-bond)
-//!   rate `k0 * exp(|F| / f0)`: probability `1 - exp(-rate * dt)`. Bonds
+//! - **Detachment.** A bond detaches with the Bell (slip-bond) rate
+//!   `k0 * exp(|F| / f0)`. It is simulated with a hazard budget: at
+//!   attachment the bond draws `budget = -ln(u)` (unit exponential); every
+//!   step it adds `rate * dt` to its accumulated `hazard` and detaches once
+//!   `hazard >= budget`, which is exact for a rate that changes in time and
+//!   needs no random numbers per step (an unloaded bond adds the constant
+//!   `k0 * dt`, no `exp`). Bonds
 //!   that cannot relax (diagonals, rods of different lengths, awkward
 //!   angles) carry force and turn over faster, relaxed ones live ~`1 / k0`,
 //!   so the bond network settles towards relaxed bonds. A bond whose surface
@@ -111,7 +116,9 @@ pub fn site_key(x: Site, y: Site) -> SiteKey {
 
 /// One bond between site `sa` of agent `a` and site `sb` of agent `b`.
 /// `a`, `b` are agent INDICES (remapped on compaction); `id_a`, `id_b` the
-/// agents' stable ids (used in the key).
+/// agents' stable ids (used in the key). `hazard` is the detachment hazard
+/// accumulated since attachment, `budget` the unit-exponential draw it must
+/// reach for the bond to detach.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SiteBond {
     pub a: u32,
@@ -120,9 +127,26 @@ pub struct SiteBond {
     pub id_b: u64,
     pub sa: u16,
     pub sb: u16,
+    pub hazard: f64,
+    pub budget: f64,
 }
 
 impl SiteBond {
+    /// A new bond with no accumulated hazard and the given budget
+    /// (`f64::INFINITY`: never detaches by the Bell rate).
+    pub fn new(a: u32, b: u32, id_a: u64, id_b: u64, sa: u16, sb: u16, budget: f64) -> Self {
+        SiteBond {
+            a,
+            b,
+            id_a,
+            id_b,
+            sa,
+            sb,
+            hazard: 0.0,
+            budget,
+        }
+    }
+
     pub fn key(&self) -> SiteKey {
         site_key((self.id_a, self.sa), (self.id_b, self.sb))
     }
@@ -309,14 +333,7 @@ mod tests {
 
     #[test]
     fn keys_are_order_independent() {
-        let b = SiteBond {
-            a: 0,
-            b: 1,
-            id_a: 9,
-            id_b: 4,
-            sa: 2,
-            sb: 0,
-        };
+        let b = SiteBond::new(0, 1, 9, 4, 2, 0, f64::INFINITY);
         assert_eq!(b.key(), site_key((4, 0), (9, 2)));
     }
 }

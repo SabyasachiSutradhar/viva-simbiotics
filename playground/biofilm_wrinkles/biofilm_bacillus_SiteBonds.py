@@ -104,13 +104,13 @@ EPS_HILL = 1.0
 
 # --- cell-cell bonds (site_adhesion) -------------------------------------------
 SITES = 3                # binding sites along a spine (ends + middle)
-SLOTS = 4                # bonds per site
+SLOTS = 3                # bonds per site
 SITE_RANGE = 2.0         # um, surface gap: attach below it, break beyond it
-CELL_SPRING_K = 0.50     # spring constant of each bond at e = 1 (k = K * e)
-BOND_RATE = 1.0          # 1/s per free pair of sites at e = 1
+CELL_SPRING_K = 1.0      # spring constant of each bond at e = 1 (k = K * e)
+BOND_RATE = 0.0          # 1/s per free pair of sites at e = 1
 BOND_CHECK_DT = 1.0      # s between searches for new bonds
-K0 = 0.01                 # 1/s, detachment rate of an unloaded bond (~10 s)
-F0 = 0.01                 # characteristic detachment force. Compare with the
+K0 = 0.0                # 1/s, detachment rate of an unloaded bond (~10 s)
+F0 = 1.0                 # characteristic detachment force. Compare with the
                          # bond force per um of stretch, K * e = 0.08 (well
                          # fed, e ~ 0.16) to 0.5 (starved): F0 / (K e) of
                          # 0.2-1.25 um, the lenient side of the two-cell
@@ -126,7 +126,7 @@ MAX_SUB_BONDS_PER_CAP = 1
 COLLISION_K = 100.0
 DRAG = 5.0               # friction along a rod (and on spheres)
 ROD_DRAG_FACTOR = 2.0    # rods: drag across the axis = this * DRAG (10)
-BROWNIAN = 0.5
+BROWNIAN = 0.0
 GRAVITY = 0.45
 
 # --- run ---------------------------------------------------------------------
