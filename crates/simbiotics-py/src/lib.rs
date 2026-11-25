@@ -458,7 +458,9 @@ impl World {
     fn site_bond_count(&self) -> usize {
         self.inner.site_bonds.len()
     }
-    /// (formed, broken) `site_adhesion` bonds since the start.
+    /// (formed, ended) `site_adhesion` bonds since the start; ended =
+    /// detached (force-dependent rate), broken beyond the range, dropped at
+    /// division, or lost with a removed cell.
     fn site_bond_events(&self) -> (u64, u64) {
         (self.inner.site_bonds_formed, self.inner.site_bonds_broken)
     }

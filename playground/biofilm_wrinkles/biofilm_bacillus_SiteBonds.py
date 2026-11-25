@@ -20,16 +20,18 @@ floor at y = y_floor; the top view is the x-z plane.
               Starved cells (depleted core, upper layers) carry the most.
   Cell-cell   Engine force `site_adhesion` (sitebonds.rs). Each rod has
   bonds       SITES binding sites along its spine (ends included), each
-              holding up to SLOTS bonds. Every BOND_CHECK_DT, two sites of
-              different rods whose surface gap is under SITE_RANGE bond at
-              rate BOND_RATE * e (e = mean EPS of the two cells), closest
-              first while slots are free. A bond pulls with
+              holding up to SLOTS bonds and at most one bond to a given
+              partner. Every BOND_CHECK_DT, free pairs of sites of different
+              rods whose surface gap is under SITE_RANGE attach at rate
+              BOND_RATE * e (e = mean EPS of the two cells). A bond pulls with
                   CELL_SPRING_K * e * max(d - 2 R_ROD, 0)
               (rest length = rods touching; tension only, so overlap is left
-              to the collision force) and breaks once its surface gap
-              exceeds SITE_RANGE. At division the end-site bonds stay on
-              their side, middle-site bonds go to the nearer new inner end,
-              and the new middle sites start empty.
+              to the collision force), detaches at the Bell rate
+                  K0 * exp(F / F0)
+              (strained bonds turn over faster, so the network settles to
+              relaxed bonds) and breaks once its surface gap exceeds
+              SITE_RANGE. At division each bond moves to the nearest site of
+              the two new cells.
   Substrate   Up to MAX_SUB_BONDS_PER_CAP springs per end cap to the agar
   bonds       (SUB_SPRING, SUB_RATE, breaking stretch SUB_EXTENSION).
 
@@ -103,15 +105,17 @@ EPS_HILL = 1.0
 # --- cell-cell bonds (site_adhesion) -------------------------------------------
 SITES = 3                # binding sites along a spine (ends + middle)
 SLOTS = 4                # bonds per site
-SITE_RANGE = 0.45        # um, surface gap: bond below it, break beyond it.
-                         # Keep it under sqrt(s^2 + (2R)^2) - 2R = 0.48 um
-                         # (s = 1 um between sites at birth): beyond that,
-                         # diagonal site pairs of touching rods bond and
-                         # squeeze them together
+SITE_RANGE = 2.0         # um, surface gap: attach below it, break beyond it
 CELL_SPRING_K = 0.50     # spring constant of each bond at e = 1 (k = K * e)
-BOND_RATE = 1.0          # 1/s per pair of sites at e = 1
+BOND_RATE = 1.0          # 1/s per free pair of sites at e = 1
 BOND_CHECK_DT = 1.0      # s between searches for new bonds
-
+K0 = 0.1                 # 1/s, detachment rate of an unloaded bond (~10 s)
+F0 = 0.1                 # characteristic detachment force. Compare with the
+                         # bond force per um of stretch, K * e = 0.08 (well
+                         # fed, e ~ 0.16) to 0.5 (starved): F0 / (K e) of
+                         # 0.2-1.25 um, the lenient side of the two-cell
+                         # tests (strained bonds survive long enough to pull
+                         # cells together and align them)
 # --- substrate bonds ---------------------------------------------------------
 SUB_SPRING = 10.0
 SUB_RATE = 10.0           # 1/s
@@ -131,7 +135,7 @@ BOX_Y = 50.0             # um, box height
 SEED_N = 5               # rods at t = 0 ...
 SEED_RADIUS = 10.0       # ... in a disc of this radius (um)
 SEED = 1
-T_END = 6 * 3600.0       # s
+T_END = 4 * 3600.0       # s
 MAX_RODS = 30000
 MAX_WALL_S = 28800       # s of wall-clock time
 CONTROL_DT = 20.0        # s between nutrient / growth / EPS updates
@@ -213,7 +217,8 @@ def model():
             {"type": "collisions_complete", "k": COLLISION_K},
             {"type": "site_adhesion", "range": SITE_RANGE,
              "strength": CELL_SPRING_K, "rate": BOND_RATE,
-             "sites": SITES, "slots": SLOTS, "form_interval": BOND_CHECK_DT},
+             "sites": SITES, "slots": SLOTS, "k0": K0, "f0": F0,
+             "form_interval": BOND_CHECK_DT},
             {"type": "friction", "constant": DRAG},
             {"type": "rod_drag_anisotropy", "perpendicular_factor": ROD_DRAG_FACTOR},
             {"type": "brownian", "constant": BROWNIAN},
@@ -340,8 +345,8 @@ def run_colony():
     cx = 0.5 * (p0 + p1)
     print(f"\nstopped ({stop or 'T_END'}): {w.population()} rods, "
           f"{w.time()/3600:.2f} h in {time.time()-t0:.0f} s wall")
-    formed, broken = w.site_bond_events()
-    print(f"cell bonds {w.site_bond_count()} ({formed} formed, {broken} broken); "
+    formed, ended = w.site_bond_events()
+    print(f"cell bonds {w.site_bond_count()} ({formed} formed, {ended} ended); "
           f"substrate bonds {w.surface_bond_count()}")
     bonds = np.array(w.site_bond_points(), dtype=float).reshape(-1, 2, 3)
     np.savez_compressed(DATA / "colony.npz", p0=p0, p1=p1, t=w.time(),
@@ -449,7 +454,8 @@ def animate(frames, y_floor, nut_frames, nut_half):
     fig.colorbar(lc, ax=ax, label=r"height above agar ($\mu$m)", pad=0.02)
     fig.colorbar(nut, ax=ax, label="nutrient left in the agar, $S$", pad=0.02)
     label = (f"site bonds: {SITES} sites x {SLOTS} slots, K = {CELL_SPRING_K:g},"
-             f" range = {SITE_RANGE:g} um, rate = {BOND_RATE:g}/s")
+             f" range = {SITE_RANGE:g} um, rate = {BOND_RATE:g}/s,"
+             f" k0 = {K0:g}/s, F0 = {F0:g}")
     title = ax.set_title(f"{label}\nt = 0.00 h    0 rods    0 bonds")
     fig.tight_layout()
 

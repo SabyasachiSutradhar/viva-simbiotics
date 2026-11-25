@@ -32,7 +32,7 @@
 
 \title{Simbiotics in Rust and Vivarium:\\ algorithm, physics and validation of an individual-based bacterial simulator}
 \author{Sabyasachi Sutradhar\thanks{Draft methods note for the \texttt{Viva\_Simbiotics} repository, prepared with AI assistance (Claude). All numbers in this note come from runs of the code in the repository; see \cref{sec:reproduce}.}}
-\date{31 October 2026; rod--rod attraction, site bonds and rod drag added 24 November 2026}
+\date{31 October 2026; rod--rod attraction, site bonds and rod drag added 24--25 November 2026}
 
 \begin{document}
 \maketitle
@@ -189,22 +189,27 @@ the gradient of $U=\sum_i \frac{Ke}{6}(d_i-\ell_0)^2$. $K$ is \code{strength}, $
 \end{figure}
 
 \subsection{Site-to-site bonds and rod drag (extensions)}\label{sec:sitebonds}
-The field of \cref{sec:rodfield} searches pairs every step; for large colonies the port also offers persistent bonds between fixed binding \emph{sites}, \code{site\_adhesion} (\code{sitebonds.rs}).
+The field of \cref{sec:rodfield} searches pairs every step; for large colonies the port also offers persistent bonds between fixed binding \emph{sites}, \code{site\_adhesion} (\code{sitebonds.rs}), whose bonds attach at an EPS-dependent rate and detach at a force-dependent (Bell) rate.
 
-\paragraph{Sites and slots.} A rod carries $n_s$ sites (\code{sites}, default 3) evenly spaced along its spine, both end-node centres included, at fractions $s_j=j/(n_s-1)$; a sphere carries one, its centre. Each site holds at most $n_b$ bonds (\code{slots}, default 4). EPS and solute particles and chains carry none.
+\paragraph{Sites and slots.} A rod carries $n_s$ sites (\code{sites}): one site is the middle of the spine, two are its end-node centres, and $n_s\ge2$ sites are evenly spaced at fractions $s_j=j/(n_s-1)$; a sphere carries one, its centre. Each site holds at most $n_b$ bonds (\code{slots}) and at most one bond to any given partner cell, so two $n_s$-site rods share at most $n_s$ bonds. EPS and solute particles and chains carry none.
 
-\paragraph{Forming.} Every \code{form\_interval} seconds, two sites of different cells with surface gap $g=d-r_a-r_b<R$ (\code{range}) and no bond between them bond with probability $1-e^{-\lambda e\,\Delta}$, where $\lambda$ is \code{rate}, $\Delta$ the interval and $e=\frac12(e_a+e_b)$ the mean \code{eps\_level}. Between two rods every pair of sites is tested; between a rod and a sphere only the rod site closest to the sphere's centre; between two spheres their centres. Draws come from a stream per pair of sites and step. The successful draws are committed in order of increasing gap, each only while both of its sites have a free slot, so the result does not depend on the order of the search or on the number of threads.
+\paragraph{Attachment.} Every \code{form\_interval} seconds, every free pair of sites of two different cells with surface gap $g=d-r_a-r_b<R$ (\code{range}) attaches with probability $1-e^{-\lambda e\,\Delta}$, where $\lambda$ is \code{rate}, $\Delta$ the interval and $e=\frac12(e_a+e_b)$ the mean \code{eps\_level}, so attachment scales with EPS. Which sites attach is not chosen: attempts that compete for a slot are committed in a fixed pseudo-random order drawn from a stream per pair of sites and step, so the result does not depend on the order of the search or on the number of threads.
 
-\paragraph{Force and breaking.} A bond between sites at $\vect{p}_a$ and $\vect{p}_b$, $d=|\vect{p}_b-\vect{p}_a|$, pulls with
+\paragraph{Force.} A bond between sites at $\vect{p}_a$ and $\vect{p}_b$, $d=|\vect{p}_b-\vect{p}_a|$, pulls with
 \begin{equation}
 \vect{F}_a = K e\,\max\bigl(d-(r_a+r_b),\,0\bigr)\,\hat{\vect{n}}_{a\to b},\qquad \vect{F}_b=-\vect{F}_a,
 \label{eq:sitebond}
 \end{equation}
-with $K$ = \code{strength}: rest length = the cells touching, tension only (the contact force handles overlap), stiffness independent of distance. A rod site's force is split between the end nodes in proportions $1-s_j$ and $s_j$. The bond breaks once $g>R$; because bonds form only for $g<R$, a new bond never breaks at once.
+with $K$ = \code{strength}: rest length = the cells touching, tension only (the contact force handles overlap). A rod site's force is split between the end nodes in proportions $1-s_j$ and $s_j$.
 
-\paragraph{Choice of range.} Two touching parallel rods have diagonal site pairs (site $j$ of one, $j\pm1$ of the other) at gap $\sqrt{\ell^2+(r_a+r_b)^2}-(r_a+r_b)$, with $\ell$ the spacing of the sites. If $R$ exceeds it, these pairs bond, can never reach their rest length, and squeeze the rods together against the contact force (in a test, 0.17\,$\mu$m of overlap). With $r=0.4\,\mu$m, a 2\,$\mu$m spine and three sites ($\ell=1\,\mu$m) the limit is $0.48\,\mu$m; growth only spreads the sites further apart.
+\paragraph{Detachment.} Every step a bond detaches with the Bell (slip-bond) rate \citep{bell1978}
+\begin{equation}
+k_{\rm off} = k_0\,\exp\!\bigl(|\vect{F}|/F_0\bigr),
+\label{eq:bell}
+\end{equation}
+with probability $1-e^{-k_{\rm off}\dt}$; $k_0$ (\code{k0}) and $F_0$ (\code{f0}) are parameters. A relaxed bond lives $1/k_0$ on average, a strained one $e^{|F|/F_0}$ times shorter. Bonds that cannot reach their rest length (diagonal site pairs of touching rods, neighbours of different lengths, awkward angles) therefore turn over, and the bond network settles towards relaxed bonds without any geometric rule. A bond whose gap exceeds $R$ breaks at once.
 
-\paragraph{Division.} A rod divides into a parent that keeps the half on its node-1 side and a daughter with the node-0 half, each with its new node 0 at the division plane (the inner end). An old site $j$ goes to site $2j-(n_s-1)$ of the parent if that is positive, to site $(n_s-1)-2j$ of the daughter if $2j<n_s-1$; with odd $n_s$ the middle site becomes both inner ends, and each of its bonds goes to the one nearer its partner site. Sites in between start empty; slots always suffice because each new site receives the bonds of at most one old site. A sphere's bonds stay with the parent; its daughter starts with none. Bonds of removed cells are dropped at compaction.
+\paragraph{Division.} Each bond of a dividing rod moves to the nearest site of the two new cells; a tie, such as the old middle site and the two new inner ends, goes to the site nearer the partner. If that site is full or already bonded to the same partner, the bond is dropped. A sphere's bonds stay with the parent and its daughter starts with none. Bonds of removed cells are dropped at compaction.
 
 \paragraph{Rod drag.} A slender rod moving through a viscous medium is resisted about twice as strongly across its axis as along it. \code{rod\_drag\_anisotropy} adds to each end node of a rod
 \begin{equation}
@@ -213,14 +218,16 @@ with $K$ = \code{strength}: rest length = the cells touching, tension only (the 
 \end{equation}
 with $\gamma$ the friction constant, $\hat{\vect{u}}$ the rod axis and $f_\perp$ = \code{perpendicular\_factor} ($\ge1$, default 2): drag $\gamma$ along the rod and $f_\perp\gamma$ across it, while spheres keep $\gamma$. Rotation is resisted through the sideways drag on the two end nodes.
 
-\paragraph{Two-rod test.} \Cref{fig:sitebonds} repeats the six orientations of \cref{fig:rodfield} with site bonds ($n_s=3$, $n_b=4$, $K=1$, $e=1$, $R=0.45\,\mu$m, $\lambda=0.5$\,s$^{-1}$), the rods starting $0.4\,\mu$m apart, friction $\gamma=5$ and $f_\perp=2$. Five pairs bond within 2\,s and are pulled into contact (final gap 0.014--0.017\,$\mu$m); no bond breaks and the spines stay at 2.000\,$\mu$m. Parallel rods bond at all three facing site pairs. Single bonds hold a T as it is, without turning. The staggered pair, offset by half a site spacing, bonds through diagonal pairs and settles tilted. The oblique pair never bonds: its closest points lie between sites, and no pair of sites is within $R$; with $R=0.6\,\mu$m it bonds through two sites (b's tip to a's end and middle site) and settles turned slightly away from parallel ($60^\circ\to66^\circ$), its two bonds unable to relax together. Rods pulled along their axis close about twice as fast as with $\gamma=10$, sideways motion as fast as before.
+\paragraph{Two-rod test.} \Cref{fig:sitebonds} repeats the six orientations of \cref{fig:rodfield} with site bonds ($n_s=3$, $n_b=4$, $K=1$, $e=1$, $R=1\,\mu$m, $\lambda=0.5$\,s$^{-1}$, $k_0=0.01$\,s$^{-1}$, $F_0=0.1$), the rods starting $0.4\,\mu$m apart, friction $\gamma=5$ and $f_\perp=2$. All six pairs are captured and pulled into contact (final gap $0.017\,\mu$m) with spines at $2.000\,\mu$m. Parallel rods end with the three facing bonds, after 16 attachments and 13 detachments: the strained diagonal bonds that form on the way are released. Capture from a distance is slowed, because a bond formed $0.4\,\mu$m apart is itself loaded ($k_{\rm off}\approx0.55$\,s$^{-1}$), so the parallel and T-end pairs hesitate 6--10\,s before pulling in.
 
-\paragraph{Cost.} In the packed monolayer used for \cref{sec:rodfield} (8,000 rods, $\dt=0.05$\,s), site bonds with $R=0.45\,\mu$m hold about 3 bonds per rod and cost 2.4\,ms per step, against 1.3\,ms without adhesion and 8.0\,ms for the field with $R=5\,\mu$m. Bond forces are evaluated every step from the bond list and new bonds are searched only every \code{form\_interval}, from a grid over cell centres.
+$F_0$ only matters relative to the bond force per $\mu$m of stretch, $Ke$. For the oblique pair at $R=2\,\mu$m: with $F_0=0.1$ strained bonds let go before they can turn the rods, which stay a single-bond hinge at $66^\circ$ (396 attachments, 395 detachments in 300\,s); with $F_0=0.25$ they pull the rods parallel ($60^\circ\to0^\circ$) within 3\,s and are then replaced by relaxed bonds, leaving two bonds and spines at exactly $2.000\,\mu$m; with $F_0=1$ or 10 the rods align as fast but diagonal bonds keep some strain (spines $1.9991\,\mu$m). A working rule is $F_0\approx Ke\times0.25\,\mu$m, about half the force of a diagonal bond between touching rods.
+
+\paragraph{Cost.} In the packed monolayer used for \cref{sec:rodfield} (8,000 rods, $\dt=0.05$\,s), site bonds with $R=0.45\,\mu$m ($k_0=0.01$\,s$^{-1}$, $F_0=0.05$) hold about 2 bonds per rod and cost 2.65\,ms per step, against 1.40\,ms without adhesion and 8.0\,ms for the field with $R=5\,\mu$m. Bond forces and detachment are evaluated every step from the bond list; new bonds are searched only every \code{form\_interval}, from a grid over cell centres.
 
 \begin{figure}[tbp]
 \centering
 \includegraphics[width=0.86\linewidth]{site_bonds_two_rods.png}
-\caption{Two rods under \code{site\_adhesion} (\cref{eq:sitebond}), top view, $R=0.45\,\mu$m, with sideways rod drag (\cref{eq:roddrag}). Start (dashed, faint) and position after 40\,s (solid); red lines are the bonds at the end. Bottom: surface gap against time. Produced by \code{playground/biofilm\_wrinkles/two\_cell\_capture.py} (default \code{--model site}).}
+\caption{Two rods under \code{site\_adhesion} (\cref{eq:sitebond,eq:bell}), top view, $R=1\,\mu$m, $F_0=0.1$, with sideways rod drag (\cref{eq:roddrag}). Start (dashed, faint) and position after 40\,s (solid); red lines are the bonds at the end. Bottom: surface gap against time. Produced by \code{playground/biofilm\_wrinkles/two\_cell\_capture.py --range 1} (outputs under \code{two\_cell/site\_bonds/}).}
 \label{fig:sitebonds}
 \end{figure}
 
@@ -406,7 +413,7 @@ The following are additions of the port, marked as such in the model reference (
 \item \code{wall\_repulsion}: a soft push $s(1-g/R)$ away from non-periodic faces for a node whose surface gap $g$ to the wall is below $R$.
 \item \code{species\_pairs}: a short-range force by species pair, $\vect{F}_i=-s_{ab}(1-g/R)\,\hat{\vect{d}}$ for surface gap $0<g<R$; $s_{ab}>0$ attracts, $<0$ repels. It acts between nodes, so a rod feels it at its end caps only.
 \item \code{rod\_harmonic\_adhesion}: a harmonic attraction field between rods acting through three point pairs along their overlap, scaled by a per-cell matrix level (\cref{sec:rodfield}).
-\item \code{site\_adhesion}: persistent spring bonds between binding sites, several along a rod's spine and one at a sphere's centre, with a limited number of bonds per site (\cref{sec:sitebonds}).
+\item \code{site\_adhesion}: persistent spring bonds between binding sites, several along a rod's spine and one at a sphere's centre, with a limited number of bonds per site, EPS-dependent attachment and force-dependent (Bell) detachment (\cref{sec:sitebonds}).
 \item \code{rod\_drag\_anisotropy}: drag across a rod's axis larger than along it (\cref{eq:roddrag}).
 \item \code{max\_surface\_bonds\_per\_cap} for \code{cell\_adhesion}: a limit on cell--surface bonds per end node of a rod, counted separately from cell--cell bonds.
 \item \code{random\_death}: death at constant rate $r_d$.
@@ -423,7 +430,7 @@ The force model is Simbiotics': rigid spheres with linear springs, no hydrodynam
 From the repository root:
 {\small
 \begin{verbatim}
-cargo test -p simbiotics-core --release          # 141 Rust tests
+cargo test -p simbiotics-core --release          # 144 Rust tests
 python -m pytest -q                              # 26 Python tests
 python docs/Method/scripts/run_validation.py     # validation (PASS/FAIL)
 cargo run -p simbiotics-core --release \
@@ -432,7 +439,7 @@ python docs/Method/scripts/plot_validation.py    # validation figures
 python docs/Method/scripts/make_schematics.py    # schematics (SVG + PDF)
 cd docs/Method && latexmk -pdf viva_simbiotics_methods.tex
 \end{verbatim}}
-The schematics are Inkscape SVG files in \code{docs/Method/figures}; after editing one in Inkscape, export it with \code{inkscape figures/schematic\_X.svg --export-type=pdf}. The Figure 8f, 9 and 10 data and scripts are in \code{playground/fig8f.py} and \code{workspace/studies/}; the two-rod tests of \cref{fig:rodfield,fig:sitebonds} are \code{playground/biofilm\_wrinkles/two\_cell\_capture.py} with \code{--model field} and \code{--model site} (their summary figures are copied to \code{figures/rod\_harmonic\_two\_rods.png} and \code{figures/site\_bonds\_two\_rods.png}).
+The schematics are Inkscape SVG files in \code{docs/Method/figures}; after editing one in Inkscape, export it with \code{inkscape figures/schematic\_X.svg --export-type=pdf}. The Figure 8f, 9 and 10 data and scripts are in \code{playground/fig8f.py} and \code{workspace/studies/}; the two-rod tests of \cref{fig:rodfield,fig:sitebonds} are \code{playground/biofilm\_wrinkles/two\_cell\_capture.py} with \code{--model field} and \code{--model site} (outputs under \code{two\_cell/}; their summary figures are copied to \code{figures/rod\_harmonic\_two\_rods.png} and \code{figures/site\_bonds\_two\_rods.png}).
 
 \bibliographystyle{unsrtnat}
 \begin{thebibliography}{9}
@@ -450,6 +457,10 @@ E.~Agmon, R.~K. Spangler, C.~J. Skalnik, W.~Poole, S.~M. Peirce, J.~H. Morrison 
 L.~Verlet.
 \newblock Computer ``experiments'' on classical fluids. I. Thermodynamical properties of Lennard-Jones molecules.
 \newblock \emph{Physical Review}, 159(1):98--103, 1967.
+\bibitem[Bell(1978)]{bell1978}
+G.~I. Bell.
+\newblock Models for the specific adhesion of cells to cells.
+\newblock \emph{Science}, 200(4342):618--627, 1978. doi:10.1126/science.347575.
 \end{thebibliography}
 
 \end{document}

@@ -7,58 +7,76 @@ exactly as before.
 
 ---
 
-## 2026-11-24: site-to-site bonds (`site_adhesion`) and direction-dependent rod drag
+## 2026-11-25: site bonds with force-dependent detachment (`site_adhesion`) and rod drag
 
-### Why
+This is the current cell-cell bond model. It replaces the earlier versions
+of `site_adhesion` (see "How we got here" below); the harmonic field
+(`rod_harmonic_adhesion`, entries further down) stays in the engine as an
+alternative.
 
-The harmonic field searches every pair within 5 um every step; even with the
-pair list it cost 8 ms per step at 8,000 rods. For large runs we went back to
-bonds, now between fixed binding sites. The field stays in the engine as an
-option (`rod_harmonic_adhesion`).
+### Why bonds again
+
+The harmonic field searches every pair within range every step; even with
+the pair list it cost 8 ms per step at 8,000 rods (range 5 um). Persistent
+bonds need only a walk over the bond list each step and a search for new
+bonds every `form_interval`.
 
 ### The model (`crates/simbiotics-core/src/sitebonds.rs`)
 
-- **Sites.** A rod has `sites` binding sites evenly spaced along its spine,
-  both ends included (fractions `j / (sites - 1)`; default 3: ends and
-  middle). A sphere has one, at its centre. EPS and solute particles and
-  chains have none.
-- **Slots.** Each site holds at most `slots` bonds (default 4). A bond uses
-  one slot at each of its two sites.
-- **Forming.** Every `form_interval` s, two sites of different cells whose
-  surface gap `g = d - r_a - r_b` is under `range` bond with probability
-  `1 - exp(-rate * e * interval)`; `e` = mean `eps_level` of the two cells.
-  Rod with rod: every pair of their sites; rod with sphere: the rod site
-  closest to the sphere's centre; sphere with sphere: the centres. One bond
-  per pair of sites. The successful draws are committed closest first, each
-  only while both sites have a free slot.
+- **Sites.** A rod has `sites` binding sites along its spine: 1 = the
+  middle, 2 = the two ends, n >= 2 = evenly spaced with both ends included
+  (fractions `j / (n - 1)`). A sphere has one, its centre. EPS and solute
+  particles and chains have none.
+- **Slots.** Each site holds at most `slots` bonds, and **at most one bond
+  to any given partner cell**. Two n-site rods therefore share at most n
+  bonds.
+- **Attachment.** Every `form_interval` s, every free pair of sites of two
+  cells whose surface gap `g = d - r_a - r_b` is under `range` attaches
+  with probability `1 - exp(-rate * e * interval)`, `e` = mean `eps_level`
+  of the two cells: attachment scales with EPS. It does not matter which
+  sites attach; attempts competing for slots are committed in a fixed
+  pseudo-random order.
 - **Force.** `F = strength * e * max(d - (r_a + r_b), 0)` along the line
-  between the sites: rest length = the cells touching, tension only, no
-  distance dependence. A rod site's force is split between the end nodes by
-  its fraction along the spine.
-- **Breaking.** When the surface gap exceeds `range`. Bonds form only below
-  `range`, so a new bond never breaks at once.
-- **Division.** The parent keeps the node-1 half, the daughter the node-0
-  half; both new inner ends are site 0. Old site `j` goes to parent site
-  `2j - (sites - 1)` or daughter site `(sites - 1) - 2j`; with odd `sites`
-  the middle site's bonds go to whichever new inner end is nearer the
-  partner. In-between sites start empty. A sphere's bonds stay with the
-  parent; the daughter starts with none.
-- **Determinism.** One random stream per pair of sites and step, commit in a
-  fixed order: results do not depend on the thread count (tested).
+  between the sites: rest length = the cells touching, tension only (the
+  collision force handles overlap). A rod site's force is split between the
+  rod's end nodes by its fraction along the spine (lever rule).
+- **Detachment (Bell / slip bond).** Every step a bond detaches with rate
+  `k0 * exp(|F| / f0)`, probability `1 - exp(-rate * dt)`. A relaxed bond
+  (F = 0) lives `1/k0` on average; a strained one detaches `exp(F/f0)`
+  times faster. Bonds that cannot relax (diagonal site pairs, rods of
+  different lengths, awkward angles) therefore turn over, and the bond
+  network settles towards relaxed bonds with no geometric rule.
+- **Breaking.** A bond whose surface gap exceeds `range` breaks at once.
+- **Division.** Each bond of a dividing rod moves to the nearest site of
+  the two new cells; ties (the old middle site's two new inner ends) go to
+  the one nearer the partner site. If that site is full or already bonded
+  to the same partner, the bond is dropped. A sphere's bonds stay with the
+  parent; its daughter starts with none. Compaction remaps or drops bonds.
+- **Determinism.** One random stream per pair of sites and step for
+  attachment, another for detachment; fixed commit order. Results do not
+  depend on the thread count (tested).
 
-JSON: `{"type": "site_adhesion", "range": 0.45, "strength": 1, "rate": 1,
-"sites": 3, "slots": 4, "form_interval": 1}`. `range` is required (> 0),
-`sites` >= 2, `slots` >= 1.
+JSON: `{"type": "site_adhesion", "range": 2, "strength": 0.5, "rate": 1,
+"sites": 3, "slots": 4, "k0": 0.1, "f0": 0.1, "form_interval": 1}`
+(the colony settings).
+`range` is required (> 0); `sites` >= 1, `slots` >= 1, `k0` >= 0 (default 0:
+no force-dependent detachment), `f0` > 0 (default 1).
 
-### Choosing the range
+### Choosing f0
 
-Touching parallel rods have diagonal site pairs (site `j` of one, `j +- 1`
-of the other) at gap `sqrt(l^2 + (r_a + r_b)^2) - (r_a + r_b)`, `l` = site
-spacing. If `range` is larger, those pairs bond, can never reach their rest
-length, and squeeze the rods into each other (a test at `range = 0.5` gave
-0.17 um of overlap and spines shortened 2.00 -> 1.97 um). With `r = 0.4`, a
-2 um spine and 3 sites the limit is **0.48 um**; growth only spreads the
-sites apart. Keep `range` below it, or use more sites.
+`f0` only matters relative to the bond force per um of stretch, `K * e`.
+Two-rod `oblique` test, `K = 1`, `e = 1`, range 2 um, 3 sites:
+
+| f0 | result |
+|---|---|
+| 0.1 | strained bonds let go before they can turn the rods: one bond, a hinge at 66 deg (396 formed, 395 ended in 300 s) |
+| 0.25 | strained bonds pull the rods parallel (60 -> 0 deg) in ~3 s, then are replaced by relaxed ones: 2 bonds, spines exactly 2.000 um, settled by ~22 s |
+| 1 or 10 | zips parallel in ~2 s, but diagonal bonds keep some strain (spines 1.9991 um) |
+
+Rule of thumb: `f0` ~ half the force of a diagonal bond between touching
+rods, about `K * e * 0.25 um`. In the colony `K * e` ranges from ~0.08
+(well fed, e ~ 0.16) to 0.5 (starved), so one `f0` sits at different points
+of this range for different cells.
 
 ### Direction-dependent rod drag (`rod_drag_anisotropy`)
 
@@ -66,76 +84,93 @@ sites apart. Keep `range` below it, or use more sites.
 `-(factor - 1) * gamma * v_perp` to each end node of a rod (`gamma` = the
 friction constant, `v_perp` = velocity across the rod axis): drag `gamma`
 along the rod, `factor * gamma` across it; spheres keep `gamma`. The rod
-stability check at load uses the larger, sideways drag: at `DT = 0.05`, a
-2 um spine and `r = 0.4` it needs `factor * gamma <~ 14`, so the old
-`DRAG = 10` with factor 2 is refused.
+stability check at load uses the larger drag: at `DT = 0.05`, a 2 um spine
+and `r = 0.4` it needs `factor * gamma <~ 14`. The scripts use `DRAG = 5`
+with factor 2 (sideways drag 10, as before; along the rod halved).
 
 ### Scripts (`playground/biofilm_wrinkles/`)
 
-- **`two_cell_capture.py`:** `--model site` (default) or `--model field`,
-  and `--range` to override the range (outputs get a `_range<r>` suffix).
-  Site-bond outputs go to `site_bonds/`; it draws the sites and the bonds.
-- **`biofilm_bacillus_ForceField.py`** and **`two_cell_capture.py`:**
-  `DRAG = 10 -> 5` with `ROD_DRAG_FACTOR = 2` (`rod_drag_anisotropy`):
-  drag along a rod halves, sideways stays 10, `DT = 0.05` stays stable. The
-  colony model still uses the harmonic field; it has no site-bond switch yet.
-
-### Two-rod test
-
-3 sites x 4 slots, `K = 1`, `e = 1`, `rate = 0.5 /s`, rods starting 0.4 um
-apart (surface gap at the closest points), `DRAG = 5`, factor 2, 40 s.
-
-| case | range | bonds | first bond | gap at 40 s | angle |
-|---|---|---|---|---|---|
-| parallel | 0.45 | 3 (facing pairs) | 0.4 s | 0.017 um | 0 -> 0 |
-| staggered | 0.45 | 3 (zig-zag, diagonal) | 0.2 s | 0.014 um | 0 -> 0, pair tilted |
-| end_to_end | 0.45 | 1 (tip to tip) | 0.4 s | 0.017 um | 0 -> 0 |
-| T_middle | 0.45 | 1 (b's tip to a's middle) | 0.2 s | 0.017 um | 90 -> 90 |
-| T_end | 0.45 | 1 (a's tip to b's middle) | 1.6 s | 0.017 um | 90 -> 90 |
-| oblique | 0.45 | none | never | 0.40 um | 60 -> 60 |
-| oblique | 0.6 | 2 (b's tip to a's end and middle) | 0.2 s | 0.015 um | 60 -> 66 |
-
-No bond broke; spines stayed at 2.000 um. Notes:
-
-- **Only sites bond.** In `oblique` the closest points lie between sites; the
-  nearest site pairs are 0.50 um apart, so nothing bonds at 0.45.
-- **Single bonds hold a T as it is**; turning needs several bonds between
-  the same pair of rods.
-- **Bonds that cannot all relax** (`staggered`, `oblique` at 0.6) leave the
-  pair strained and slightly turned.
-- **Drag:** rods pulled along their axis reach contact about twice as fast
-  as with `DRAG = 10` (end_to_end ~32 s -> ~16 s); sideways motion is
+- **`two_cell_capture.py`:** two rods, no growth, six orientations.
+  `--model site` (default) or `field`; `--range`, `--t-end` and `--f0`
+  override the range, run length and `f0` (outputs get `_range<r>`,
+  `_t<T>`, `_F0<f>` suffixes). Outputs now go to **`two_cell/`**:
+  `two_cell/site_bonds/` and `two_cell/field/` (moved from `spring/`).
+  Defaults: `K = 1`, `rate = 0.5 /s`, `k0 = 0.01 /s`, `f0 = 0.1`, range
+  0.45 um, rods starting 0.4 um apart, 40 s.
+- **`biofilm_bacillus_SiteBonds.py`:** the colony model with site bonds
+  (`SITES = 3`, `SLOTS = 4`, `SITE_RANGE = 2`, `CELL_SPRING_K = 0.5`,
+  `BOND_RATE = 1`, `K0 = 0.1`, `F0 = 0.1`, `T_END = 4 h`); logs and animates
+  the bond count; `colony.npz` stores the bond positions; outputs under
+  `sitebonds/`. With these values `f0 / (K e)` is ~1.25 um for well-fed
+  cells (e ~ 0.16) and 0.2 um for starved ones, i.e. on the lenient side of
+  the table above (strained bonds survive long enough to pull cells
+  together and align them), and unloaded bonds live ~10 s. An earlier 2 h
+  test with `K0 = F0 = 0.01` and range 0.45 had high turnover (15,855
+  formed, 15,662 ended, 193 alive with 80 rods); the full run with the
+  current values has not been made yet.
+- **`biofilm_bacillus_ForceField.py`** (harmonic field) and
+  **`scan_adhesion.py`** (scans `CELL_SPRING_K` x `SUB_EXTENSION` on it) are
   unchanged.
+
+### Two-rod test (defaults above)
+
+| case | range 0.45 | range 1.0 |
+|---|---|---|
+| parallel | 3 facing bonds, 0 deg | 3 facing bonds (16 formed, 13 ended), 0 deg |
+| staggered | 2 bonds, 0 deg | 2 bonds, 0 deg |
+| end_to_end | 1 bond, tip to tip | same |
+| T_middle | 1 bond, tip to middle, 90 deg | same |
+| T_end | 1 bond, tip to middle, 90 deg | same |
+| oblique | no site pair in range | 1 bond, tip to middle, 60 -> 66 deg |
+
+All captured pairs end touching (gap 0.017 um) with spines at 2.000 um.
+Capture from a distance is slowed by detachment: a bond formed 0.4 um apart
+is itself loaded (`0.01 * e^4 ~ 0.55 /s` at f0 = 0.1), so `parallel` and
+`T_end` hesitated 6-10 s before pulling in.
 
 ### Benchmark
 
 Packed monolayer, ~5 um^2 of floor per rod, EPS 0.5, 30 s warm-up, 400 steps
-timed, best of three interleaved runs. Site bonds at `range = 0.45`, the
-removed bonds and the field at `range = 5`.
+timed, best of three. Site bonds at range 0.45, `k0 = 0.01`, `f0 = 0.05`.
 
-| rods | no adhesion | site bonds | removed bonds | field |
-|---|---|---|---|---|
-| 500 | 0.27 ms/step | 0.44 (1,421 bonds) | 0.63 (9,586) | 0.78 |
-| 2,000 | 0.50 | 0.88 (5,776) | 1.30 (38,304) | 2.07 |
-| 8,000 | 1.27 | 2.43 (23,566) | 5.13 (152,560) | 8.04 |
+| rods | no adhesion | site bonds | bonds alive |
+|---|---|---|---|
+| 500 | 0.37 ms/step | 0.51 | 911 |
+| 2,000 | 0.59 | 1.02 | 3,716 |
+| 8,000 | 1.40 | 2.65 | 15,078 |
 
-Most of the gain is the shorter range (about 3 bonds per rod instead of 19).
+For comparison (earlier runs, range 5): the harmonic field 8.0 ms, the
+removed `rod_spring_adhesion` bonds 5.1 ms at 8,000 rods.
+
+### How we got here (earlier site-bond rules, all removed)
+
+1. **Any pair of sites in range, closest first** (3 sites, 4 slots): fast,
+   but with `range` above `sqrt(s^2 + (2R)^2) - 2R` (0.48 um for a 2 um
+   spine) diagonal site pairs of touching rods bonded, could never relax,
+   and squeezed rods into each other (0.17 um of overlap at range 0.5).
+2. **Mutually nearest sites only:** fixed parallel rods, but not universal:
+   it ignores orientation, and some angled pairs still bond awkwardly.
+3. **One bond per pair of cells**, at the closest free pair of sites, ties
+   (within 0.05 um) to the middle: strain-free at any range, but a single
+   bond is a hinge: pairs pivot and nothing keeps them aligned.
+4. **Current:** several bonds per pair (one per site per partner), any
+   sites, force-dependent detachment. Strain is removed by turnover instead
+   of by geometric rules.
 
 ### Engine changes
 
 | File | Change |
 |---|---|
-| `src/sitebonds.rs` | **New.** `Params`, `SiteBond`, `SiteKey`, `SiteBody` (rod or sphere: site positions, force split), `spring`, `divided_site`. 5 unit tests. |
-| `src/forces.rs` | `Force::SiteAdhesion { range, strength, rate, sites, slots, form_interval }` (`"site_adhesion"`) and `Force::RodDragAnisotropy { perpendicular_factor }` (`"rod_drag_anisotropy"`), with parameter checks. |
-| `src/world.rs` | `site_bonds`, `site_bond_keys`, counters; the `site_adhesion` pass (forces and breaking every step, bonding every `form_interval`, parallel above 4,096 bonds / 1,024 cells); bond hand-over in `divide_with_ratio`; remap in `compact`; the `rod_drag_anisotropy` pass; `site_bond_points()`. |
+| `src/sitebonds.rs` | `Params { range, strength, rate, sites, slots, k0, f0 }` with `detach_rate` / `detach_probability`; `SiteBond`, `SiteKey`, `SiteBody` (rod or sphere: site positions, 1 site = middle, force split), `spring`, `division_order`. 5 unit tests. |
+| `src/forces.rs` | `Force::SiteAdhesion { range, strength, rate, sites, slots, k0, f0, form_interval }` (`"site_adhesion"`) and `Force::RodDragAnisotropy { perpendicular_factor }` (`"rod_drag_anisotropy"`), with parameter checks. |
+| `src/world.rs` | `site_bonds`, `site_bond_keys`, counters; the `site_adhesion` pass (force, Bell detachment and breaking every step; attachment every `form_interval`; parallel above 4,096 bonds / 1,024 cells); nearest-site hand-over in `divide_with_ratio`; remap in `compact`; the `rod_drag_anisotropy` pass; `site_bond_points()`. |
 | `src/spec.rs` | The rod stability check multiplies the friction by the largest `perpendicular_factor`. |
-| `simbiotics-py/src/lib.rs` | `site_bond_count()`, `site_bond_events()` -> (formed, broken), `site_bond_points()`. |
-| `tests/site_bonds.rs` | **New**, 10 tests: facing site pairs bond and pull into contact; range and breaking; slots; EPS; rod-sphere; division (rod sites and sphere daughter); compaction; thread independence (2,000 rods); drag along vs across; refused parameters and the stability check. |
+| `simbiotics-py/src/lib.rs` | `site_bond_count()`, `site_bond_events()` -> (formed, ended), `site_bond_points()`. |
+| `tests/site_bonds.rs` | 13 tests: facing sites attach and pull into contact; Bell detachment relaxes strained diagonals (with `k0 = 0` they squeeze the rods); unloaded bonds live `1/k0`; range and breaking; slots; EPS; 1 and 2 sites per rod; rod-sphere; division to the nearest new site (rod grown to 4.8 um) and sphere daughter; compaction; thread independence (2,500 rods, detachment on); drag; refused parameters and the stability check. |
 
-`cargo test -p simbiotics-core`: 141 passed.
-
-The methods note (`docs/Method/`) has a new section, "Site-to-site bonds and
-rod drag", with the two-rod figure.
+`cargo test -p simbiotics-core`: 144 passed. `docs/SPEC.md` documents the
+three forces and per-cell EPS levels; the methods note (`docs/Method/`)
+section "Site-to-site bonds and rod drag" describes the current model.
 
 ---
 

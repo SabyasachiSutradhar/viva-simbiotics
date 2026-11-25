@@ -171,19 +171,23 @@ pub enum Force {
         skin: f64,
     },
     /// Port extension (not in Java): site-to-site spring bonds between cells
-    /// (`site_adhesion`). A rod has `sites` binding sites evenly spaced along
-    /// its spine (ends included), a sphere one at its centre; each site holds
-    /// at most `slots` bonds. Two sites of different cells whose surface gap
-    /// is under `range` bond at rate `rate * e` (checked every
-    /// `form_interval` s; `e` = mean `eps_level`); a bond pulls with
-    /// `strength * e * max(d - (r_a + r_b), 0)` and breaks once its surface
-    /// gap exceeds `range`. See `crate::sitebonds`.
+    /// (`site_adhesion`). A rod has `sites` binding sites along its spine
+    /// (1: middle; 2: ends; more: evenly spaced, ends included), a sphere
+    /// one at its centre; each site holds at most `slots` bonds and at most
+    /// one bond to a given partner cell. Free pairs of sites of different
+    /// cells within `range` (surface gap) attach at rate `rate * e` (checked
+    /// every `form_interval` s; `e` = mean `eps_level`); a bond pulls with
+    /// `strength * e * max(d - (r_a + r_b), 0)`, detaches at the Bell rate
+    /// `k0 * exp(|F| / f0)` and breaks at once beyond `range`. See
+    /// `crate::sitebonds`.
     SiteAdhesion {
         range: f64,
         strength: f64,
         rate: f64,
         sites: usize,
         slots: usize,
+        k0: f64,
+        f0: f64,
         form_interval: f64,
     },
     /// Port extension (not in Java): direction-dependent drag on rods
@@ -623,8 +627,8 @@ pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, Strin
         }
         "site_adhesion" => {
             let sites = j.f("sites", 3.0);
-            if sites < 2.0 || sites.fract() != 0.0 {
-                return Err("site_adhesion: 'sites' must be a whole number >= 2 (sites along a rod's spine, ends included)".into());
+            if sites < 1.0 || sites.fract() != 0.0 {
+                return Err("site_adhesion: 'sites' must be a whole number >= 1 (sites along a rod's spine: 1 middle, 2 ends, more evenly spaced)".into());
             }
             let slots = j.f("slots", 4.0);
             if slots < 1.0 || slots.fract() != 0.0 {
@@ -634,12 +638,22 @@ pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, Strin
             if range <= 0.0 {
                 return Err("site_adhesion: needs 'range' > 0 (um, surface gap)".into());
             }
+            let k0 = j.f("k0", 0.0);
+            if k0 < 0.0 {
+                return Err("site_adhesion: 'k0' (detachment rate at zero force, 1/s) must be >= 0".into());
+            }
+            let f0 = j.f("f0", 1.0);
+            if f0 <= 0.0 {
+                return Err("site_adhesion: 'f0' (characteristic detachment force) must be > 0".into());
+            }
             Ok(Force::SiteAdhesion {
                 range,
                 strength: j.f("strength", j.f("k", 1.0)),
                 rate: j.f("rate", 1.0).max(0.0),
                 sites: sites as usize,
                 slots: slots as usize,
+                k0,
+                f0,
                 form_interval: j.f("form_interval", 0.0).max(0.0),
             })
         }

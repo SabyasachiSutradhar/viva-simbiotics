@@ -19,6 +19,7 @@ Everything in Simbiotics' science layer:
 * **Physics**: spheres, rods, chains and branches; Brownian motion, friction, gravity, Stokes drag, collisions (sphere, capsule and mixed), DLVO, non-specific and Hertzian contact; springs and bonds; solid, cyclical, friction and no-return walls; 2D and 3D.
 * **Chemistry**: diffusion and degradation on a grid; sources, sinks and pools; membranes (passive, active, Poisson); secretion and toxicity.
 * **Adhesion**: specific site-to-site interactions with cells, surfaces and EPS.
+* **Port extensions for rod-shaped cells** (see `docs/SPEC.md` and `docs/WRITEUP_rod_adhesion.md`): `site_adhesion`, persistent bonds between binding sites along the spine with an EPS-scaled attachment rate and force-dependent (Bell) detachment; `rod_harmonic_adhesion`, a harmonic attraction field between rods; `rod_drag_anisotropy`, larger drag across a rod than along it; per-cell EPS levels; per-cap substrate-bond limits.
 * **Intracellular dynamics**: Gillespie reactions, ODE networks (exp4j-style equations), Boolean GRNs, SBML core, reporters, states and links.
 * **Triggers**: all of Java's conditions and actions.
 * **Behaviours**: motility (run-and-tumble, chemotaxis, random walk), conjugation, pressure death, EPS.

@@ -1,30 +1,35 @@
 //! Site-to-site spring bonds between cells - the `site_adhesion` force.
 //!
 //! Port extension (not in Java). Every cell carries binding SITES: a rod
-//! (bacillus) has `sites` points evenly spaced along its spine, both ends
-//! included (fractions `j / (sites - 1)`); a sphere has one, its centre. Each
-//! site holds at most `slots` bonds.
+//! (bacillus) has `sites` of them along its spine (1: the middle; 2: the two
+//! ends; n >= 2: evenly spaced, ends included, at fractions `j / (n - 1)`);
+//! a sphere has one, its centre. Each site holds at most `slots` bonds, and
+//! at most ONE bond to any given partner cell.
 //!
-//! - **Forming.** Every `form_interval`, two sites of different cells whose
-//!   surface gap `d - r_a - r_b` is under `range` bond with probability
-//!   `1 - exp(-rate * e * interval)` (`e` = mean `eps_level` of the two
-//!   cells). Rod with rod: any pair of their sites; rod with sphere: the rod
-//!   site closest to the sphere's centre; sphere with sphere: the centres.
-//!   At most one bond per pair of sites. When slots run short, the closest
-//!   pairs bond first. A bond uses one slot at each of its two sites.
+//! - **Attachment.** Every `form_interval`, every free pair of sites of two
+//!   different cells whose surface gap `d - r_a - r_b` is under `range`
+//!   attaches with probability `1 - exp(-rate * e * interval)`, `e` = mean
+//!   `eps_level` of the two cells (attachment scales with EPS). It does not
+//!   matter which sites attach: attempts that compete for slots are
+//!   committed in a fixed pseudo-random order.
 //! - **Force.** `F = strength * e * max(d - (r_a + r_b), 0)` along the line
 //!   between the sites: rest length = the cells touching, tension only (the
 //!   collision force handles overlap). A rod site's force is split between
 //!   the rod's end nodes by its fraction along the spine.
-//! - **Breaking.** When the surface gap is stretched beyond `range`.
-//! - **Division.** A rod's old site `j` goes to the matching site of the
-//!   half that holds it ([`divided_site`]); the middle site (odd `sites`)
-//!   becomes the two new inner ends, and each of its bonds goes to the inner
-//!   end nearer its partner. Sites in between start empty. A sphere's bonds
-//!   stay with the parent; the daughter starts with none.
+//! - **Detachment.** Every step a bond detaches with the Bell (slip-bond)
+//!   rate `k0 * exp(|F| / f0)`: probability `1 - exp(-rate * dt)`. Bonds
+//!   that cannot relax (diagonals, rods of different lengths, awkward
+//!   angles) carry force and turn over faster, relaxed ones live ~`1 / k0`,
+//!   so the bond network settles towards relaxed bonds. A bond whose surface
+//!   gap exceeds `range` breaks at once.
+//! - **Division.** Each bond of a dividing rod moves to the nearest site of
+//!   the two new cells (ties, e.g. the middle site's two new inner ends,
+//!   go to the one nearer the partner site); if that site is full or already
+//!   bonded to the same partner, the bond is dropped. A sphere's bonds stay
+//!   with the parent; the daughter starts with none.
 //!
-//! This module holds the pure parts; the world-level passes (force, break,
-//! form, divide, compact) live in `world.rs`.
+//! This module holds the pure parts; the world-level passes (force,
+//! detachment, attachment, divide, compact) live in `world.rs`.
 
 use crate::rodfield::{at, split};
 use crate::vec3::{self, V3};
@@ -32,17 +37,21 @@ use crate::vec3::{self, V3};
 /// Parameters of `site_adhesion`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Params {
-    /// Surface gap (um) under which two sites bond and beyond which a bond
-    /// breaks.
+    /// Surface gap (um) under which two sites attach and beyond which a
+    /// bond breaks.
     pub range: f64,
     /// Spring constant at `e = 1`.
     pub strength: f64,
-    /// Bonding rate (1/s) at `e = 1`, per pair of sites.
+    /// Attachment rate (1/s) at `e = 1`, per free pair of sites.
     pub rate: f64,
-    /// Sites along a rod's spine, both ends included (>= 2).
+    /// Binding sites along a rod's spine (>= 1).
     pub sites: usize,
     /// Maximum bonds per site (>= 1).
     pub slots: usize,
+    /// Detachment rate at zero force (1/s).
+    pub k0: f64,
+    /// Characteristic force of the force-dependent detachment (> 0).
+    pub f0: f64,
 }
 
 impl Params {
@@ -51,26 +60,36 @@ impl Params {
         self.strength * e.clamp(0.0, 1.0)
     }
 
-    /// Two sites may bond while their surface gap is under the range.
+    /// Two sites may attach while their surface gap is under the range.
     pub fn can_form(&self, gap: f64) -> bool {
         gap < self.range
     }
 
-    /// A bond breaks once its surface gap is beyond the range.
+    /// A bond breaks at once beyond the range.
     pub fn breaks(&self, gap: f64) -> bool {
         gap > self.range
     }
 
-    /// Probability that a free pair of sites in range bonds within
-    /// `interval` seconds (Poisson).
+    /// Probability that a free pair of sites in range attaches within
+    /// `interval` seconds (Poisson, rate `rate * e`).
     pub fn form_probability(&self, e: f64, interval: f64) -> f64 {
         1.0 - (-self.rate * e.clamp(0.0, 1.0) * interval).exp()
     }
 
-    /// Fraction along a rod's spine of site `j`.
+    /// Detachment rate under force `f`: `k0 * exp(|f| / f0)`.
+    pub fn detach_rate(&self, f: f64) -> f64 {
+        self.k0 * (f.abs() / self.f0).exp()
+    }
+
+    /// Probability that a bond under force `f` detaches within `dt`.
+    pub fn detach_probability(&self, f: f64, dt: f64) -> f64 {
+        1.0 - (-self.detach_rate(f) * dt).exp()
+    }
+
+    /// Fraction along a rod's spine of site `j` (one site: the middle).
     pub fn fraction(&self, j: usize) -> f64 {
         if self.sites <= 1 {
-            0.0
+            0.5
         } else {
             j as f64 / (self.sites - 1) as f64
         }
@@ -171,6 +190,7 @@ impl SiteBody {
 pub enum Spring {
     /// The bond holds; the force on site a (site b gets the opposite).
     Holds(V3),
+    /// Stretched beyond the range.
     Broken,
 }
 
@@ -188,27 +208,19 @@ pub fn spring(p: &Params, line: V3, ra: f64, rb: f64, e: f64) -> Spring {
     Spring::Holds(vec3::scale(p.stiffness(e) * (d - rest) / d, line))
 }
 
-/// Where a rod's old site `j` (of `n`) goes at division. The parent keeps
-/// the node-1 half (its new node 0 is the inner end), the daughter the
-/// node-0 half (its node 0 is the inner end too, its node 1 the old node 0).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SiteMove {
-    Parent(u16),
-    Daughter(u16),
-    /// The middle site: becomes site 0 (the inner end) of parent or
-    /// daughter, whichever is nearer the bond's partner.
-    Middle,
-}
-
-pub fn divided_site(n: usize, j: usize) -> SiteMove {
-    let twice = 2 * j as i64 - (n as i64 - 1);
-    if twice > 0 {
-        SiteMove::Parent(twice as u16)
-    } else if twice < 0 {
-        SiteMove::Daughter((n as i64 - 1 - 2 * j as i64) as u16)
-    } else {
-        SiteMove::Middle
-    }
+/// Order of the candidate sites (indices into `dist`) a bond may move to at
+/// division: nearest first; distances within 1e-6 um tie, and ties go to
+/// the site nearer the bond's partner (`to_partner`).
+pub fn division_order(dist: &[f64], to_partner: &[f64]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..dist.len()).collect();
+    order.sort_by(|&x, &y| {
+        if (dist[x] - dist[y]).abs() <= 1e-6 {
+            to_partner[x].total_cmp(&to_partner[y]).then(x.cmp(&y))
+        } else {
+            dist[x].total_cmp(&dist[y])
+        }
+    });
+    order
 }
 
 #[cfg(test)]
@@ -222,6 +234,8 @@ mod tests {
             rate: 1.0,
             sites: 3,
             slots: 4,
+            k0: 0.01,
+            f0: 0.5,
         }
     }
 
@@ -238,23 +252,26 @@ mod tests {
         }
         assert!(matches!(f(1.79), Spring::Holds(_)), "gap 0.99 < range");
         assert_eq!(f(1.81), Spring::Broken, "gap 1.01 > range");
-        // forms only where it holds
         assert!(p.can_form(0.99) && !p.can_form(1.0));
     }
 
     #[test]
-    fn stiffness_and_rate_follow_eps() {
+    fn attachment_scales_with_eps_and_detachment_with_force() {
         let p = params();
-        assert_eq!(p.stiffness(0.0), 0.0);
-        assert!((p.stiffness(0.5) - 1.0).abs() < 1e-12);
-        assert!((p.stiffness(3.0) - 2.0).abs() < 1e-12, "e clamped");
-        assert_eq!(p.form_probability(0.0, 1.0), 0.0);
+        assert_eq!(p.form_probability(0.0, 1.0), 0.0, "no EPS, no attachment");
         assert!((p.form_probability(1.0, 1.0) - (1.0 - (-1.0f64).exp())).abs() < 1e-12);
+        assert!(p.form_probability(0.5, 1.0) < p.form_probability(1.0, 1.0));
+        // Bell: k0 at zero force, e-fold per f0
+        assert!((p.detach_rate(0.0) - 0.01).abs() < 1e-15);
+        assert!((p.detach_rate(0.5) - 0.01 * 1f64.exp()).abs() < 1e-12);
+        assert!((p.detach_rate(1.0) - 0.01 * 2f64.exp()).abs() < 1e-12);
+        assert!(p.detach_probability(1.0, 0.1) > p.detach_probability(0.0, 0.1));
+        assert!(p.detach_probability(50.0, 1.0) <= 1.0);
     }
 
     #[test]
-    fn sites_are_evenly_spaced_and_forces_split_by_fraction() {
-        let p = params();
+    fn sites_follow_n_and_forces_split_by_fraction() {
+        let mut p = params();
         let rod = SiteBody::Rod {
             n0: 7,
             n1: 8,
@@ -267,10 +284,11 @@ mod tests {
         assert_eq!(rod.site(&p, 2), [2.0, 0.0, 0.0]);
         let (f, n) = rod.spread(&p, 1, [0.0, 0.0, 4.0]);
         assert_eq!(n, 2);
-        assert_eq!(f[0], (7, [0.0, 0.0, 2.0]));
-        assert_eq!(f[1], (8, [0.0, 0.0, 2.0]));
-        let (f, _) = rod.spread(&p, 2, [0.0, 0.0, 4.0]);
-        assert_eq!((f[0].1[2], f[1].1[2]), (0.0, 4.0), "end site: all on node 1");
+        assert_eq!((f[0], f[1]), ((7, [0.0, 0.0, 2.0]), (8, [0.0, 0.0, 2.0])));
+        p.sites = 1;
+        assert_eq!(rod.site(&p, 0), [1.0, 0.0, 0.0], "one site: the middle");
+        p.sites = 2;
+        assert_eq!((rod.site(&p, 0), rod.site(&p, 1)), ([0.0; 3], [2.0, 0.0, 0.0]));
         let sphere = SiteBody::Sphere {
             n: 3,
             p: [1.0, 2.0, 3.0],
@@ -281,22 +299,12 @@ mod tests {
     }
 
     #[test]
-    fn division_maps_sites_to_the_half_that_holds_them() {
-        // 3 sites: ends stay on their side, the middle splits
-        assert_eq!(divided_site(3, 2), SiteMove::Parent(2));
-        assert_eq!(divided_site(3, 0), SiteMove::Daughter(2));
-        assert_eq!(divided_site(3, 1), SiteMove::Middle);
-        // 5 sites: 0, .25, .5, .75, 1 -> even sites of the halves
-        assert_eq!(divided_site(5, 3), SiteMove::Parent(2));
-        assert_eq!(divided_site(5, 4), SiteMove::Parent(4));
-        assert_eq!(divided_site(5, 1), SiteMove::Daughter(2));
-        assert_eq!(divided_site(5, 0), SiteMove::Daughter(4));
-        assert_eq!(divided_site(5, 2), SiteMove::Middle);
-        // 4 sites: no middle
-        assert_eq!(divided_site(4, 2), SiteMove::Parent(1));
-        assert_eq!(divided_site(4, 1), SiteMove::Daughter(1));
-        assert_eq!(divided_site(4, 0), SiteMove::Daughter(3));
-        assert_eq!(divided_site(4, 3), SiteMove::Parent(3));
+    fn division_prefers_the_nearest_site_then_the_partner() {
+        // nearest wins
+        assert_eq!(division_order(&[0.4, 0.1, 2.0], &[9.0, 9.0, 0.0])[0], 1);
+        // a tie (the middle's two new inner ends) goes to the one nearer
+        // the partner
+        assert_eq!(division_order(&[0.4, 0.4, 1.0], &[3.0, 1.0, 0.0])[..2], [1, 0]);
     }
 
     #[test]

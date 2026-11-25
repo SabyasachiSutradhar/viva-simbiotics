@@ -6,11 +6,12 @@ the range), in one of the CASES orientations. Two models (--model):
 
   site   (default) engine force `site_adhesion` (sitebonds.rs). Each rod has
          SITES binding sites along its spine (ends and middle), each with up
-         to SLOTS bonds. Two sites of different rods whose surface gap is
-         under SITE_RANGE bond at rate BOND_RATE * e (checked every
-         BOND_CHECK_DT); a bond pulls with K e max(d - 2R, 0) and breaks
-         beyond SITE_RANGE. Only SITES are tested: a case is captured only if
-         a pair of sites is within range.
+         to SLOTS bonds and at most one bond to a given partner. Free pairs
+         of sites of different rods whose surface gap is under SITE_RANGE
+         attach at rate BOND_RATE * e (checked every BOND_CHECK_DT). A bond
+         pulls with K e max(d - 2R, 0), detaches at the Bell rate
+         K0 exp(F / F0) (strained bonds turn over faster) and breaks beyond
+         SITE_RANGE. A case is captured only if a pair of SITES is in range.
   field  engine force `rod_harmonic_adhesion` (rodfield.rs): three point
          pairs along the rods' overlap pull with (K e / 3) max(d - 2R, 0)
          while their gap is under FIELD_RANGE. No bonds.
@@ -21,17 +22,19 @@ two end caps held by the spine spring (applied by `interactions`).
 Drag: DRAG along a rod, ROD_DRAG_FACTOR * DRAG across it
 (`rod_drag_anisotropy`).
 
-OUTPUT
+OUTPUT (under two_cell/)
     site_bonds/animations/two_cell_capture_<case>.mp4   (site)
     site_bonds/figures/two_cell_capture_cases.png
-    spring/animations/two_cell_capture_<case>.mp4       (field)
-    spring/figures/two_cell_capture_cases.png
+    field/animations/two_cell_capture_<case>.mp4        (field)
+    field/figures/two_cell_capture_cases.png
 
 RUN (from the repo root)
     .venv/bin/python playground/biofilm_wrinkles/two_cell_capture.py                 # site bonds, all cases
     .venv/bin/python playground/biofilm_wrinkles/two_cell_capture.py --model field   # harmonic field
     .venv/bin/python playground/biofilm_wrinkles/two_cell_capture.py T_middle        # some cases
     .venv/bin/python playground/biofilm_wrinkles/two_cell_capture.py oblique --range 0.6   # other range
+    .venv/bin/python playground/biofilm_wrinkles/two_cell_capture.py oblique --t-end 300   # longer run
+    .venv/bin/python playground/biofilm_wrinkles/two_cell_capture.py oblique --f0 10       # other F0
 """
 
 from __future__ import annotations
@@ -69,12 +72,11 @@ REST_LENGTH = 2 * R_ROD  # um, axis to axis: rest with the rods touching
 # --- site bonds (--model site) -------------------------------------------------
 SITES = 3                # binding sites along a spine (ends + middle)
 SLOTS = 4                # bonds per site
-SITE_RANGE = 0.45        # um, surface gap: bond below it, break beyond it.
-                         # Kept under sqrt(s^2 + (2R)^2) - 2R = 0.48 um (s =
-                         # 1 um between sites), so diagonal site pairs of
-                         # touching rods cannot bond and squeeze them
-BOND_RATE = 0.5          # 1/s per pair of sites at e = 1
-BOND_CHECK_DT = 0.2      # s between bonding checks
+SITE_RANGE = 0.45        # um, surface gap: attach below it, break beyond it
+BOND_RATE = 0.5          # 1/s per free pair of sites at e = 1
+BOND_CHECK_DT = 0.2      # s between attachment checks
+K0 = 0.01                # 1/s, detachment rate of an unloaded bond (~100 s)
+F0 = 0.1                 # characteristic force: detachment e-folds per F0
 SITE_GAP0 = 0.4          # um, initial surface gap (< SITE_RANGE)
 
 # --- harmonic field (--model field) --------------------------------------------
@@ -124,21 +126,22 @@ def configure(model_name, range_override=None):
         TAG = f"_range{range_override:g}"
     if MODEL == "site":
         ADH_RANGE, GAP0, folder = SITE_RANGE, SITE_GAP0, "site_bonds"
-        DESCRIPTION = (f"site bonds: {SITES} sites x {SLOTS} slots, K = {SPRING_K:g}, "
-                       f"e = {EPS:g}, range = {SITE_RANGE:g} µm, rate = {BOND_RATE:g}/s")
+        DESCRIPTION = (f"site bonds: {SITES} sites x {SLOTS} slots, K = {SPRING_K:g}, e = {EPS:g}, "
+                       f"range = {SITE_RANGE:g} µm, rate = {BOND_RATE:g}/s, "
+                       f"k0 = {K0:g}/s, F0 = {F0:g}")
     else:
-        ADH_RANGE, GAP0, folder = FIELD_RANGE, FIELD_GAP0, "spring"
+        ADH_RANGE, GAP0, folder = FIELD_RANGE, FIELD_GAP0, "field"
         DESCRIPTION = (f"harmonic field: K = {SPRING_K:g}, e = {EPS:g}, "
                        f"range = {FIELD_RANGE:g} µm, rest length = {REST_LENGTH:g} µm")
-    OUT = HERE / folder / "animations"
-    FIGS = HERE / folder / "figures"
+    OUT = HERE / "two_cell" / folder / "animations"
+    FIGS = HERE / "two_cell" / folder / "figures"
 
 
 def adhesion_force():
     if MODEL == "site":
         return {"type": "site_adhesion", "range": SITE_RANGE, "strength": SPRING_K,
                 "rate": BOND_RATE, "sites": SITES, "slots": SLOTS,
-                "form_interval": BOND_CHECK_DT}
+                "k0": K0, "f0": F0, "form_interval": BOND_CHECK_DT}
     return {"type": "rod_harmonic_adhesion", "range": FIELD_RANGE,
             "strength": SPRING_K, "rest_length": REST_LENGTH}
 
@@ -281,9 +284,9 @@ def run(case):
     L = np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1)
     extra = ""
     if MODEL == "site":
-        formed, broken = w.site_bond_events()
+        formed, ended = w.site_bond_events()
         cap = f"first bond by t = {t_bond:.1f} s" if t_bond is not None else "never bonded"
-        extra = f", {cap}, bonds {w.site_bond_count()} ({formed} formed, {broken} broken)"
+        extra = f", {cap}, bonds {w.site_bond_count()} ({formed} formed, {ended} ended)"
     print(f"[{case}] end t = {w.time():.1f} s: gap {frames[-1][3]:.3f} um, "
           f"angle {angle_between(ends):.1f} deg, spine lengths {L.round(4)}{extra}")
     return frames
@@ -414,8 +417,19 @@ if __name__ == "__main__":
     ap.add_argument("--model", choices=["site", "field"], default="site")
     ap.add_argument("--range", type=float, default=None,
                     help="override the model's range (um); outputs get a _range<r> suffix")
+    ap.add_argument("--t-end", type=float, default=None,
+                    help="override the run length T_END (s); outputs get a _t<T> suffix")
+    ap.add_argument("--f0", type=float, default=None,
+                    help="override F0 of the site bonds; outputs get a _F0<F> suffix")
     args = ap.parse_args()
+    if args.f0 is not None:
+        F0 = args.f0                    # read by configure() and adhesion_force()
     configure(args.model, args.range)
+    if args.f0 is not None:
+        TAG += f"_F0{args.f0:g}"
+    if args.t_end is not None:
+        T_END = args.t_end
+        TAG += f"_t{args.t_end:g}"
     cases = args.cases or list(CASES)
     unknown = [c for c in cases if c not in CASES]
     if unknown:
