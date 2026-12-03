@@ -1,0 +1,42 @@
+# F11 `eps_adhesion` - base condition (run_eps_adhesion.py places the probe
+# cells and sets the per-cell eps levels). A 200 um periodic box; spheres
+# r = 0.5 at rest; only eps_adhesion acts: strength 1.5, lambda 2 (K = 1),
+# hill 1, range 3 um, default eps 0.3 for cells without an eps_level,
+# max_bonds 0 (every partner in range pulls).
+name: F11_eps_adhesion
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      initial_eps_levels: [1.0, 0.5]
+      spec:
+        domain: {size: [200.0, 200.0, 200.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: eps_adhesion, strength: 1.5, lambda: 2.0, hill: 1.0, range: 3.0, eps: 0.3, max_bonds: 0}
+        - {type: interactions}
+        species:
+        - {name: ball, diameter: 1.0}
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        cells:
+        - {species: ball, position: [0.0, 0.0, 0.0]}
+        - {species: ball, position: [1.5, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
