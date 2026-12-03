@@ -6,7 +6,7 @@
 |---|---|
 | `figures/schematic_*.svg` | Schematics as Inkscape SVG (layers, editable text); `.pdf` / `.png` are exports |
 | `figures/validation_*.pdf` | Validation figures, drawn from `data/` |
-| `figures/fig*_*.png` | Paper-figure reproductions (from `workspace/studies` and `playground/fig8f.py`) |
+| `figures/fig*_*.png` | Paper-figure reproductions (from `workspace/studies`; the Figure 8f script was archived) |
 | `data/*.csv` | Output of the validation program |
 | `scripts/` | `make_schematics.py`, `plot_validation.py` |
 

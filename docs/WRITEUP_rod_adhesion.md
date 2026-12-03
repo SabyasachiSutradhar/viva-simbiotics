@@ -7,6 +7,24 @@ exactly as before.
 
 ---
 
+## 2026-12-03: playground cleanup (branch `validation-v2`)
+
+Only `biofilm_bacillus_SiteBonds_Ridges.py` (and its outputs in
+`sitebonds_ridges/`) stays in `playground/`. Everything else, including the
+other SiteBonds variants (`SiteBonds.py`, `_BondColor`, `_EPSColor`), the
+`scan_sites_slots` and `scan_adhesion` scans, `ForceField.py`,
+`two_cell_capture.py`, the `step1-7` and `tutorial/` scripts, `fig8f.py`,
+`quorum_model.py`, `nutrient_colony.py`, `biofilm_model.py` and
+`wholecell_colony.py`, moved to the git-ignored
+`_to_delete/playground_2026-12-03/`. The guides that walked through those
+scripts (`docs/GUIDE.md`/`.pdf`, `docs/guide/`, `docs/TUTORIAL_VIVARIUM_EPS.md`)
+moved to `_to_delete/docs_2026-12-03/`, and `adhesion_simple.*` and
+`Plot_Adhesion.py` from the repository root to `_to_delete/root_2026-12-03/`.
+All of them are still in git history (last at commit `9841c0c`). Script paths
+mentioned in the entries below may therefore no longer exist.
+
+---
+
 ## 2026-11-25: site bonds with force-dependent detachment (`site_adhesion`) and rod drag
 
 This is the current cell-cell bond model. It replaces the earlier versions

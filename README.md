@@ -7,7 +7,8 @@ mirrors [viva-biofilm](../viva-biofilm): a pure-Rust engine, pyo3 bindings,
 Python `Process` classes, YAML composites, and a vivarium-workbench workspace of
 studies.
 
-- Hands-on guide (Vivarium, visualisation, investigations, Figure 8f): [`docs/GUIDE.md`](docs/GUIDE.md) (also as PDF); scripts in `playground/`
+- Engine validation, one composite per process and force: [`Validation/`](Validation/)
+- Current biofilm model: [`playground/biofilm_wrinkles/biofilm_bacillus_SiteBonds_Ridges.py`](playground/biofilm_wrinkles/biofilm_bacillus_SiteBonds_Ridges.py)
 - How it was built and how to run it: [`docs/TUTORIAL.md`](docs/TUTORIAL.md)
 - What is ported, module by module: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - Model format (spec) reference: [`docs/SPEC.md`](docs/SPEC.md)

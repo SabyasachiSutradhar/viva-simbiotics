@@ -68,4 +68,4 @@ Write a subclass of `CellPool` and point the bridge at it with
 `"model": "mypackage.mymodule:MyPool"`. Each `step` must return the dry mass,
 the uptake per nutrient and a divide flag per cell.
 
-Example: `playground/wholecell_colony.py`.
+Example: `tests/test_wholecell.py` (the earlier `playground/wholecell_colony.py` demo was archived).
