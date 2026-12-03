@@ -573,7 +573,7 @@ impl World {
             direction: [1.0, 0.0, 0.0],
             wrapped: [0; 3],
             escaped: false,
-            crossed: None,
+            crossed: 0,
         });
         self.grid_valid = false;
         self.rod_field_valid = false;

@@ -860,7 +860,7 @@ mod tests {
             direction: [1.0, 0.0, 0.0],
             wrapped: [0; 3],
             escaped: false,
-            crossed: None,
+            crossed: 0,
             species: 0,
             multi: false,
         }

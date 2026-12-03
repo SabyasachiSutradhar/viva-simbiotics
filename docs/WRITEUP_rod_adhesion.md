@@ -7,6 +7,26 @@ exactly as before.
 
 ---
 
+## 2026-12-03: boundary crossing counters count every face (branch `validation-v2`)
+
+**Not opt-in; affects only the `cyclical_counting` and `bactostat` counters**
+(no positions or forces change).
+
+Validation A02 found that a node crossing counting faces on two axes in the
+same step was counted on only one of them: `CollideResult.crossed` held a
+single `(axis, face)`, so the later axis overwrote the earlier. Java counts
+each axis in its own boundary object. In a 40 um periodic box with 500 walkers
+12 of ~18 000 crossings were lost over 1500 s (8 on x, 4 on y); for `bactostat`, which counts every
+step a centre is beyond a face, cells far outside the box are usually beyond
+two or three faces at once, and the counter read 37 % low. `crossed` is now a
+per-face bit mask (`agent.rs`, `boundary.rs`), counted face by face in
+`apply_surface_effects`. New Python binding `World.boundary_crossings()`
+returns the counters as `[[x_min, x_max], [y_min, y_max], [z_min, z_max]]`.
+Test: `boundary.rs::crossing_two_axes_in_one_step_counts_both`; validation:
+`Validation/A_core/A02_boundaries/`.
+
+---
+
 ## 2026-12-03: substrate bonds form by distance in the per-cap mode (branch `validation-v2`)
 
 **Not opt-in for models that set `max_surface_bonds_per_cap` > 0, including

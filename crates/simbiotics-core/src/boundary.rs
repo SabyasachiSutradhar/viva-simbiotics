@@ -63,8 +63,8 @@ pub struct CollideResult {
     pub contact: Option<BoundaryContact>,
     /// Touched a `NoReturn` face: the agent must be removed.
     pub escaped: bool,
-    /// Crossed a counting face (axis, face).
-    pub crossed: Option<(u8, u8)>,
+    /// Counting faces crossed: bit `2 * axis + face`.
+    pub crossed: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -193,14 +193,14 @@ impl Bounds {
                             s.position[i] = self.max[i] - (self.min[i] - x) - 0.01;
                             wrapped[i] -= 1;
                             if self.kinds[i][0] == BoundaryKind::CyclicalCounting {
-                                res.crossed = Some((i as u8, 0));
+                                res.crossed |= 1 << (2 * i);
                             }
                         }
                     }
                     BoundaryKind::NoReturn => res.escaped = true,
                     BoundaryKind::Bactostat => {
                         if self.min[i] > x {
-                            res.crossed = Some((i as u8, 0));
+                            res.crossed |= 1 << (2 * i);
                         }
                     }
                     BoundaryKind::Inactive => {}
@@ -225,14 +225,14 @@ impl Bounds {
                             s.position[i] = self.min[i] + (x - self.max[i]) + 0.01;
                             wrapped[i] += 1;
                             if self.kinds[i][1] == BoundaryKind::CyclicalCounting {
-                                res.crossed = Some((i as u8, 1));
+                                res.crossed |= 1 << (2 * i + 1);
                             }
                         }
                     }
                     BoundaryKind::NoReturn => res.escaped = true,
                     BoundaryKind::Bactostat => {
                         if self.max[i] < x {
-                            res.crossed = Some((i as u8, 1));
+                            res.crossed |= 1 << (2 * i + 1);
                         }
                     }
                     BoundaryKind::Inactive => {}
@@ -260,8 +260,11 @@ pub fn apply_surface_effects(w: &mut crate::world::World) {
             kill.push(nd.agent as usize);
             nd.escaped = false;
         }
-        if let Some((a, f)) = nd.crossed.take() {
-            w.bounds.escapees[a as usize][f as usize] += 1;
+        let mask = std::mem::take(&mut nd.crossed);
+        for bit in 0..6 {
+            if mask & (1 << bit) != 0 {
+                w.bounds.escapees[bit / 2][bit % 2] += 1;
+            }
         }
     }
     if !kill.is_empty() {
@@ -318,6 +321,21 @@ mod tests {
         s.position = [0.0, -8.0, 0.0]; // deeper than 3 - r: clamped
         b.collide(&mut s, 1.0, &mut [0; 3]);
         assert_eq!(s.position[1], -4.5);
+    }
+
+    #[test]
+    fn crossing_two_axes_in_one_step_counts_both() {
+        // a corner crossing: x MAX and y MIN in the same step
+        let mut b = Bounds::centred([10.0, 10.0, 10.0]);
+        b.kinds = [[BoundaryKind::CyclicalCounting; 2]; 3];
+        let mut s = Sphere::new(1.0, 1.0);
+        s.position = [5.2, -5.1, 0.0];
+        let r = b.collide(&mut s, 1.0, &mut [0; 3]);
+        assert_eq!(r.crossed, (1 << 1) | (1 << 2));
+        b.kinds = [[BoundaryKind::Bactostat; 2]; 3];
+        s.position = [5.2, -5.1, 6.0];
+        let r = b.collide(&mut s, 1.0, &mut [0; 3]);
+        assert_eq!(r.crossed, (1 << 1) | (1 << 2) | (1 << 5));
     }
 
     #[test]

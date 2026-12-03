@@ -44,8 +44,10 @@ pub struct Node {
     pub wrapped: [i32; 3],
     /// Set when the node touched a `NoReturn` face this step.
     pub escaped: bool,
-    /// Set when the node crossed a counting face this step (axis, face).
-    pub crossed: Option<(u8, u8)>,
+    /// Counting faces crossed this step: bit `2 * axis + face` (face 0 =
+    /// MIN, 1 = MAX). A mask, so a node crossing faces on two axes in one
+    /// step counts on both (as Java, which counts per axis).
+    pub crossed: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

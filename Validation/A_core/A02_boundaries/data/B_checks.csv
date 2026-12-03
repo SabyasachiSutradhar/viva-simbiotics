@@ -1,0 +1,15 @@
+check,result,verdict
+solid: |x| <= L/2,max |x| 19.000000 (L/2 = 19.0),PASS
+"solid: final x,y,z uniform (KS)",p = 0.663,PASS
+solid: MSD over 500-1500 s,654.1 vs 650.7 um^2 (+0.24 s.e.),PASS
+friction: L/2 < max|x| <= L/2 + 3,max |x| 19.7287,PASS
+periodic: |x| <= box/2,max |x| 19.999989,PASS
+"periodic: final x,y,z uniform (KS)",p = 0.537,PASS
+periodic: D from unwrapped MSD,0.3576 +- 0.0148 vs 0.3750 (-1.18 s.e.),PASS
+cyclical_counting: |x| <= box/2,max |x| 19.999989,PASS
+cyclical_counting: max-min = net wraps,"net [-6, 23, -6] vs [-6, 23, -6]; total [6188, 5811, 6228] >= [4590, 4301, 4494]",PASS
+inactive: D from MSD,0.3574 +- 0.0148 vs 0.3750 (-1.19 s.e.),PASS
+bactostat: counter = coordinate-steps outside,"counter 18041171, estimate from 5 s samples 18086600 (-0.25 %, tolerance 2 %)",PASS
+no_return: exit times vs exact discrete scheme (KS),p = 0.124; mean exit 252.6 +- 6.8 s; reference 245.8 s; continuum series 216.5 s,PASS
+periodic == cyclical_counting trajectories,identical,PASS
+inactive == bactostat trajectories,identical,PASS

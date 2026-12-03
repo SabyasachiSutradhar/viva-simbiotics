@@ -446,6 +446,11 @@ impl World {
     fn bond_count(&self) -> usize {
         self.inner.bonds.len()
     }
+    /// Crossings counted by `cyclical_counting` / `bactostat` faces:
+    /// `[[x_min, x_max], [y_min, y_max], [z_min, z_max]]`.
+    fn boundary_crossings(&self) -> [[u64; 2]; 3] {
+        self.inner.bounds.escapees
+    }
     /// Substrate (cell-surface) bonds only.
     fn surface_bond_count(&self) -> usize {
         self.inner

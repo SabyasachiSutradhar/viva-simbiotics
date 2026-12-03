@@ -1,0 +1,36 @@
+# A02 boundary conditions - base condition (run_boundaries.py sets the
+# boundary kind and replaces the population with 500 explicit positions,
+# uniform over the region a cell centre may occupy).
+# 500 spheres, r = 1 um, NO contact force (independent random walkers) in a
+# 40 um cube; forces brownian B = 3 and friction c = 2 (D = B^2/6c^2 = 0.375
+# um^2/s). TIME_STEP 0.05 s, recorded every 5 s.
+name: A02_boundaries
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [40.0, 40.0, 40.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.05}
+        forces:
+        - {type: brownian, constant: 3.0}
+        - {type: friction, constant: 2.0}
+        species:
+        - {name: cell, diameter: 2.0}
+        populations:
+        - {species: cell, count: 500}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 5.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
