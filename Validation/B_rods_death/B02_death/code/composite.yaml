@@ -1,0 +1,39 @@
+# B02 death - base condition (run_death.py edits it per part).
+# 2000 spheres r = 0.5 um on a 2 um grid in a
+# 200 um box, friction only, no contacts; `random_death` at 0.01 /s.
+# TIME_STEP 1/64 s (binary-exact, so the composite clock never skips a
+# step). The `death_rates` input of SimbioticsProcess is wired to a store,
+# so another process can set the rate at run time (empty here).
+name: B02_death
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [200.0, 200.0, 200.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.015625}
+        forces:
+        - {type: friction, constant: 2.0}
+        species:
+        - name: cell
+          diameter: 1.0
+          behaviours:
+          - {type: random_death, rate: 0.01}
+        cells: []
+        seed: 1
+        threads: 1
+    inputs:
+      death_rates: [stores, death_rates]
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 1.0
+  stores:
+    time: 0.0
+    death_rates: {}
+    agent_ids: []
+    agent_positions: []
