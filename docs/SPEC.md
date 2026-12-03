@@ -92,7 +92,7 @@ Port-only constants (they never change the science):
 "interactions": [{"interaction_id": "i1", "partner_a": "adhesin_a", "partner_b": "adhesin_b", "mechanism_id": "m1"}]
 ```
 
-`cell_adhesion` also takes `max_surface_bonds_per_cap` (alias `max_surface_bonds_per_node`; port extension, default 0 = Java behaviour): at most this many cell-surface bonds per end node of a rod, counted separately from cell-cell bonds.
+`cell_adhesion` also takes `max_surface_bonds_per_cap` (alias `max_surface_bonds_per_node`; port extension, default 0 = Java behaviour): at most this many cell-surface bonds per end node of a rod, counted separately from cell-cell bonds. In this mode a node may bond to a surface while its centre is within `surface_range` um of the face (default: the node's radius, i.e. touching), with probability `rate * dt` per step, and the bond is anchored on the face below the node. (Java's per-cell mode bonds only on steps in which the node was pushed into the face, anchored 0.01 um inside the box.)
 
 ## Triggers: conditions and actions
 

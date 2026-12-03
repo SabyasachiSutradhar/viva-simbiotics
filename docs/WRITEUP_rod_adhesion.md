@@ -7,6 +7,35 @@ exactly as before.
 
 ---
 
+## 2026-12-03: substrate bonds form by distance in the per-cap mode (branch `validation-v2`)
+
+**Not opt-in for models that set `max_surface_bonds_per_cap` > 0, including
+`biofilm_bacillus_SiteBonds_Ridges.py`.** Java's per-cell mode
+(`max_surface_bonds_per_cap` 0) is unchanged.
+
+Validation F14 found that substrate bonds followed Java's contact rule: a node
+could bond only on a step in which its move ended inside the face (before the
+solid face clamped it back). A cell lying on the floor with nothing pressing
+it got one chance and never bonded again; in Ridges, gravity 0.1 supplied the
+press.
+
+Now (`adhesion.rs::run_adhesion_per_node`) a node may bond to every face that
+carries a matching surface structure while its CENTRE is within the new
+`cell_adhesion` parameter `surface_range` (um) of that face - default: the
+node's radius, i.e. touching (10^-9 um tolerance for a node clamped onto the
+face) - with probability `rate * dt` per step, the mechanism's existing rate.
+The bond is anchored on the face directly below the node instead of 0.01 um
+inside the box: with Java's offset the bond of a resting cap was compressed
+and pushed the cap 0.01 um up, out of the default range. A cap resting on the
+floor now feels no force from its bond (spring_offset 0).
+
+Effect on Ridges: the bottom layer bonds whenever it touches the agar, not
+only while gravity presses it; substrate-bond anchors sit 0.01 um lower.
+Tests: `crates/simbiotics-core/tests/substrate_bonds.rs`; validation:
+`Validation/F_forces/F14_substrate_bonds/`.
+
+---
+
 ## 2026-12-03: `eps_adhesion` `max_bonds` uses the mutual-nearest rule (branch `validation-v2`)
 
 **Not opt-in: models using `eps_adhesion` with `max_bonds` > 0 behave

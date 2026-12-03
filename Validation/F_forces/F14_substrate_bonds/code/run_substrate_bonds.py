@@ -2,7 +2,9 @@
 
 GOAL
     Check the substrate (cell-surface) bonds that hold the Ridges colony to
-    the agar: when a node counts as touching the floor, the formation
+    the agar: when a node may bond (per-cap mode: its centre within
+    `surface_range` of the face, default its radius; Java per-cell mode: only
+    on a step in which it was pushed into the face), the formation
     probability per step, the per-cap limit (port extension
     `max_surface_bonds_per_cap`) against the Java per-cell limit, the spring
     force of a bond and the extension at which it breaks - by lifting cells
@@ -13,11 +15,12 @@ SYSTEM (composite.yaml = the Ridges substrate set-up; edited per part)
     carries "agar"; cells carry an "adhesin" site; mechanism k, extension
     percentage p, spring offset o, rate. Rods radius 0.4, spine 2.0, equal
     caps; spheres r = 0.5. Forces: friction, gravity, interactions. dt 0.01 s.
-      A. kinetics and contact: 300 rods lying on the floor, embedded 0.001 um,
-         rate 1/s, per-cap limit 1: (i) gravity 0.1 presses them down every
-         step; (ii) gravity 0: the floor is touched on the first step only.
-      B. limits, rate 100/s (a contact bonds with certainty): 20 rods with
-         max_surface_bonds_per_cap 1, 2, 3; Java per-cell mode
+      A. kinetics and the range rule: 300 rods lying on the floor, rate 1/s:
+         per cap with gravity 0.1; per cap with gravity 0; per cap 0.1 um
+         above the floor with the default range and with surface_range 0.6;
+         Java per-cell mode resting on the floor with gravity 0.
+      B. limits, rate 100/s (a node in range bonds with certainty): 20 rods
+         with max_surface_bonds_per_cap 1, 2, 3; Java per-cell mode
          (max_surface_bonds_per_cap 0, max_surface_bonds 3) for 20 rods and
          20 spheres. 0.5 s.
       C. lift-off: one sphere, rate 100/s, friction 2, gravity -G (upwards)
@@ -26,23 +29,23 @@ SYSTEM (composite.yaml = the Ridges substrate set-up; edited per part)
       D. the Ridges rod (k 1, p 0.5, o 0, 1 bond per cap) lifted with
          G = 0.8 G* and 1.2 G*.
 
-PREDICTION (adhesion.rs, boundary.rs collide, interactions.rs update_bonds)
-    Contact: a node counts as touching a face in a step when it ends that
-    step's move within one radius of it (before the solid face clamps it);
-    the next step its cell_adhesion behaviour bonds with probability
-    rate * dt per surface structure. So after N steps, with contact every
-    step, P(cap bonded) = 1 - (1 - rate dt)^(N - 1). A cell resting exactly
-    at the floor with nothing pushing it down is not in contact.
-    The bond is anchored at the node's (x, z) at y = floor + 0.01, rest
-    length R = r (1 + o); force k (d - R) along the bond (it also pushes when
-    compressed); it breaks once d - R > p R.
+PREDICTION (adhesion.rs run_adhesion_per_node; interactions.rs update_bonds)
+    Per-cap mode: a node whose centre is within surface_range (default its
+    radius r) of a face carrying a matching structure bonds with
+    probability rate * dt per step, from the first step: after N steps
+    P(cap bonded) = 1 - (1 - rate dt)^N. A node beyond the range never does.
+    Java per-cell mode: only on steps in which the node was pushed into the
+    face, so a cell resting on the floor with no force on it never bonds.
+    The per-cap bond is anchored on the face below the node; rest length
+    R = r (1 + o); force k (d - R) along the bond (two-sided); it breaks once
+    d - R > p R.
     Lift-off: in equilibrium k (d - R) = m_node G, so the bond holds iff
     G < G* = k p R / m_node, and the node then sits at
-    y = floor + 0.01 + R + m_node G / k.
+    y = floor + R + m_node G / k.
 
 MEASUREMENT / PASS
-    A. bonded fraction of caps vs step within 4 binomial s.e.; (ii) all
-       bonds form on step 2 (one attempt).
+    A. bonded fraction of caps vs step within 4 binomial s.e. (exactly 0
+       where no bond is predicted).
     B. bonds per rod = 2 x limit; Java mode: 3 per cell.
     C, D. bond alive iff G < G*; where it holds, final height within 1e-6 um.
 
@@ -111,29 +114,30 @@ def surface_bonds_per_cell(w):
 # ---------------------------------------------------------------- part A
 def part_a(rows):
     n_rods, rate, n_steps = 300, 1.0, 300
+    p = rate * DT
+    steps = np.arange(1, n_steps + 1)
+    ramp = 1 - (1 - p) ** steps                    # an attempt every step from step 1
+    conds = [  # label, gravity, rest height above touching, limits, prediction
+        ("per cap, gravity 0.1", 0.1, 0.0, {}, ramp),
+        ("per cap, gravity 0", 0.0, 0.0, {}, ramp),
+        ("per cap, 0.1 um above, default range", 0.0, 0.1, {}, 0 * ramp),
+        ("per cap, 0.1 um above, range 0.6", 0.0, 0.1, {"surface_range": 0.6}, ramp),
+        ("Java per cell, gravity 0", 0.0, 0.0,
+         {"max_surface_bonds_per_cap": 0, "max_surface_bonds": 3}, 0 * ramp),
+    ]
     out, ok_all = {}, True
-    for label, g in [("gravity 0.1", 0.1), ("gravity 0", 0.0)]:
-        comp, w = make(rod_grid(n_rods), g, mech={"rate": rate})
-        frac, first = [], {}
-        for n in range(1, n_steps + 1):
+    for label, g, lift_h, lim, pred in conds:
+        comp, w = make(rod_grid(n_rods, embed=-lift_h), g, mech={"rate": rate}, limits=lim)
+        frac = []
+        for n in steps:
             step_to(comp, w, n)
-            nb = w.surface_bond_count()
-            frac.append(nb / (2 * n_rods))
-            if nb and not first:
-                first = {"step": n}
+            frac.append(w.surface_bond_count() / (2 * n_rods))
         frac = np.array(frac)
-        steps = np.arange(1, n_steps + 1)
-        p = rate * DT
-        if g > 0:
-            pred = 1 - (1 - p) ** (steps - 1)
-        else:
-            pred = np.where(steps >= 2, p, 0.0)          # one attempt, on step 2
         z = (frac - pred) / np.sqrt(np.maximum(pred * (1 - pred), 1e-12) / (2 * n_rods))
-        ok = np.abs(z).max() < 4 and (g > 0 or np.all(frac[1:] == frac[1]))
+        ok = np.abs(z).max() < 4 if pred[-1] > 0 else bool(np.all(frac == 0))
         ok_all &= ok
-        print(f"A. {label:<12} caps bonded after {n_steps * DT:g} s: {frac[-1]:.3f} "
-              f"(predicted {pred[-1]:.3f}); first bond on step {first.get('step')}; "
-              f"max |z| {np.abs(z).max():.2f}  {vk.verdict(ok)}")
+        print(f"A. {label:<38} caps bonded after {n_steps * DT:g} s: {frac[-1]:.3f} "
+              f"(predicted {pred[-1]:.3f}); max |z| {np.abs(z).max():.2f}  {vk.verdict(ok)}")
         out[label] = (steps * DT, frac, pred)
         for t, f_, p_ in zip(steps * DT, frac, pred):
             rows.append(("A", label, round(t, 4), f_, p_, ""))
@@ -199,7 +203,7 @@ def part_cd(rows):
             G = fG * gstar
             nb, y_end, ts, ys, _w = lift("ball", mech, G)
             holds = fG < 1
-            y_pred = FLOOR + 0.01 + R + mass_ball * G / k
+            y_pred = FLOOR + R + mass_ball * G / k
             ok = (nb == 1) == holds and (not holds or abs(y_end - y_pred) < 1e-6)
             ok_all &= ok
             print(f"C. sphere {label:<18} G = {fG:<4} G* ({G:.4f}): bond {'held' if nb else 'broke'}"
@@ -217,7 +221,7 @@ def part_cd(rows):
         G = fG * gstar
         nb, y_end, _t, _y, _w = lift("rod", mech, G)
         holds = fG < 1
-        y_pred = FLOOR + 0.01 + R_ROD + (m_rod / 2) * G / 1.0
+        y_pred = FLOOR + R_ROD + (m_rod / 2) * G / 1.0
         ok = (nb == 2) == holds and (holds or nb == 0) and (not holds or abs(y_end - y_pred) < 1e-6)
         ok_all &= ok
         print(f"D. Ridges rod (mass {m_rod:.4f}), G = {fG} G* ({G:.4f}): "
@@ -248,13 +252,18 @@ def main():
 
     plt = vk.plt
     fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.9))
+    # the three bonding conditions draw identical numbers (same seed), so
+    # their curves coincide: wide-to-narrow lines keep each one visible
+    styles = [("-", 5.0), ("-", 3.0), ("-", 3.0), ("-", 1.2), ("--", 1.2)]
     for k, (label, (t, f, p)) in enumerate(kin.items()):
-        a.plot(t, f, "-", color=vk.COLORS[k], lw=1.2, label=label)
-        a.plot(t, p, "--", color="k", lw=0.8)
+        ls, lw = styles[k % len(styles)]
+        a.plot(t, f, ls, color=vk.COLORS[k], lw=lw, label=label, alpha=0.85)
+    for label, (t, f, p) in kin.items():
+        a.plot(t, p, ":", color="k", lw=1.0)
     a.set_xlabel("time (s)")
     a.set_ylabel("fraction of caps bonded to the floor")
-    a.set_title("A. formation, rate 1/s (dashed: 1-(1-rate dt)$^{N-1}$)")
-    a.legend(frameon=False, fontsize=9)
+    a.set_title("A. formation, rate 1/s (dotted: 1-(1-rate dt)$^N$)")
+    a.legend(frameon=False, fontsize=7)
     for k, (label, t, y, yp) in enumerate(traces):
         b.plot(t, y, "-", color=vk.COLORS[k % len(vk.COLORS)], lw=1.2, label=label)
         if yp is not None:
@@ -262,7 +271,7 @@ def main():
     b.set_ylim(0.45, 0.9)
     b.set_xlabel("time (s)")
     b.set_ylabel("sphere centre above the floor (um)")
-    b.set_title("C. lift-off, k 1, p 0.5 (dotted: 0.01 + r + mG/k)")
+    b.set_title("C. lift-off, k 1, p 0.5 (dotted: r + mG/k)")
     b.legend(frameon=False, fontsize=8, ncol=2)
     fig.tight_layout()
     vk.save(fig, FIGS / "substrate_bonds.svg")

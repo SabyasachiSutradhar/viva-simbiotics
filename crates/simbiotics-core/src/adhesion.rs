@@ -32,6 +32,14 @@ pub struct Adhesion {
     /// `max_surface_bonds`, and they no longer use up cell-bond slots.
     /// 0 keeps the Java behaviour.
     pub max_surface_bonds_per_node: i64,
+    /// Port extension, used with `max_surface_bonds_per_node` > 0: a node
+    /// may bond to a surface while its CENTRE is within this distance (um)
+    /// of the face; `None` = the node's own radius (the node touching the
+    /// face). The bond is anchored on the face, below the node's centre.
+    /// Java's rule - bond only on a step in which the node was pushed into
+    /// the face, anchored 0.01 um inside the box - is kept for the per-cell
+    /// mode.
+    pub surface_range: Option<f64>,
     pub local_factor: f64,
     pub can_bond_to_self: bool,
     pub surface_bonds: i64,
@@ -45,6 +53,7 @@ impl Adhesion {
             max_surface_bonds: 3,
             max_cell_bonds: 10,
             max_surface_bonds_per_node: 0,
+            surface_range: None,
             local_factor: 1.0,
             can_bond_to_self: false,
             surface_bonds: 0,
@@ -228,6 +237,9 @@ pub fn run_adhesion(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratch, rn
 /// * substrate bonds are counted per node (per rod end cap) against
 ///   `max_surface_bonds_per_node`, not per cell;
 /// * they do not use up cell-bond slots;
+/// * a node may bond to a surface while its centre is within
+///   `surface_range` of the face (default: its radius), not only on steps
+///   in which it was pushed into the face (Java's contact rule);
 /// * every node gets its substrate step first, so a cap touching another
 ///   cell no longer makes the other cap skip substrate binding (the Java
 ///   `return` on a missing cell-cell interaction ended the whole cell's
@@ -235,56 +247,79 @@ pub fn run_adhesion(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratch, rn
 fn run_adhesion_per_node(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratch, rng: &mut Rng) {
     let dt = ctx.dt;
     let agent = &ctx.agents[me];
-    // ---- surface adhesion, every node
+    // ---- surface adhesion, every node: every face that carries surface
+    // structures and whose distance from the node's CENTRE is within
+    // `surface_range` (default: the node's radius, i.e. touching). Unlike
+    // Java, the node need not have been pushed into the face this step.
     for &n in &agent.nodes {
         let n = n as usize;
         let node = &ctx.nodes[n];
-        let Some(contact) = &node.boundary else {
-            continue;
-        };
-        let Some(structures) = &ctx.surfaces[contact.axis as usize][contact.face as usize] else {
-            continue;
-        };
+        let p = node.body.position;
+        let reach = ad.surface_range.unwrap_or_else(|| node.body.radius());
         let mut have = ctx
             .bonds_of(n)
             .filter(|b| b.kind == BondKind::CellSurface && b.a as usize == n)
             .count() as i64;
-        if have >= ad.max_surface_bonds_per_node {
-            continue;
-        }
-        let mut others: Vec<&str> = structures
-            .split(" AND ")
-            .filter(|x| !x.is_empty())
-            .collect();
-        for i in (1..others.len()).rev() {
-            let k = (rng.next_f64() * (i + 1) as f64) as usize;
-            others.swap(i, k.min(i));
-        }
-        for other in others {
-            if have >= ad.max_surface_bonds_per_node {
-                break;
+        for axis in 0..3 {
+            for face in 0..2 {
+                if have >= ad.max_surface_bonds_per_node {
+                    break;
+                }
+                let Some(structures) = &ctx.surfaces[axis][face] else {
+                    continue;
+                };
+                let (plane, inward) = if face == 0 {
+                    (ctx.bounds.min[axis], 1.0)
+                } else {
+                    (ctx.bounds.max[axis], -1.0)
+                };
+                // centre-to-face distance; 1e-9 um absorbs the rounding of a
+                // node clamped exactly onto the face (at plane +- radius)
+                let dist = inward * (p[axis] - plane);
+                if dist > reach + 1e-9 {
+                    continue;
+                }
+                // anchor: the node's foot ON the face. (Java anchors 0.01 um
+                // inside the box; with rest length = radius that compresses
+                // the bond of a node resting on the face and pushes it out
+                // of range. On the face, a resting node feels no force.)
+                let mut anchor = p;
+                anchor[axis] = plane;
+                let mut others: Vec<&str> = structures
+                    .split(" AND ")
+                    .filter(|x| !x.is_empty())
+                    .collect();
+                for i in (1..others.len()).rev() {
+                    let k = (rng.next_f64() * (i + 1) as f64) as usize;
+                    others.swap(i, k.min(i));
+                }
+                for other in others {
+                    if have >= ad.max_surface_bonds_per_node {
+                        break;
+                    }
+                    let Some(inter) = ad
+                        .sites
+                        .iter()
+                        .find_map(|site| ctx.interactions.find(site, other))
+                    else {
+                        continue;
+                    };
+                    let m = ctx.interactions.mechanism(inter);
+                    if rng.next_f64() > m.rate * dt {
+                        continue;
+                    }
+                    s.fx.push(Effect::AddBond(spring_bond(
+                        BondKind::CellSurface,
+                        n,
+                        None,
+                        anchor,
+                        m,
+                        &inter.id,
+                    )));
+                    ad.surface_bonds += 1;
+                    have += 1;
+                }
             }
-            let Some(inter) = ad
-                .sites
-                .iter()
-                .find_map(|site| ctx.interactions.find(site, other))
-            else {
-                continue;
-            };
-            let m = ctx.interactions.mechanism(inter);
-            if rng.next_f64() > m.rate * dt {
-                continue;
-            }
-            s.fx.push(Effect::AddBond(spring_bond(
-                BondKind::CellSurface,
-                n,
-                None,
-                contact.point,
-                m,
-                &inter.id,
-            )));
-            ad.surface_bonds += 1;
-            have += 1;
         }
     }
     // ---- cell adhesion, every node
@@ -497,6 +532,7 @@ pub fn from_json(t: &str, j: &Json, w: &World) -> Result<Kind, String> {
                     "max_surface_bonds_per_cap",
                     j.f("max_surface_bonds_per_node", 0.0),
                 ) as i64,
+                surface_range: j.get("surface_range").and_then(Json::as_f64),
                 local_factor: j.f("local_factor", 1.0),
                 can_bond_to_self: j.b("can_bond_to_self", false),
                 surface_bonds: 0,
