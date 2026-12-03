@@ -1,0 +1,48 @@
+# F09 `species_pairs` - base condition (run_species_pairs.py places the
+# probe pairs). Species A, B, C (spheres r = 0.5) and R (rod, radius 0.4,
+# spine 2.0, equal caps). Table: A-A +1 (attract), A-B -2 (repel),
+# B-C +0.5, R-A +1; every other pair 0. range 1.5 um. One A-B pair at rest,
+# surface gap 0.5 um, in a 400 um periodic box. Only species_pairs acts.
+name: F09_species_pairs
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - type: species_pairs
+          range: 1.5
+          pairs:
+          - {a: A, b: A, strength: 1.0}
+          - {a: A, b: B, strength: -2.0}
+          - {a: B, b: C, strength: 0.5}
+          - {a: R, b: A, strength: 1.0}
+        species:
+        - {name: A, diameter: 1.0}
+        - {name: B, diameter: 1.0}
+        - {name: C, diameter: 1.0}
+        - name: R
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        cells:
+        - {species: A, position: [0.0, 0.0, 0.0]}
+        - {species: B, position: [1.5, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
