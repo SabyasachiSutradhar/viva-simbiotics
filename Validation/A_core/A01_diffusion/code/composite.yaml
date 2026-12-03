@@ -1,0 +1,35 @@
+# A01 diffusion - base condition (run_diffusion.py sweeps radius, seed and drag law).
+# One sphere (r = 1 um) at the centre of a 1000 um box with open walls; the
+# RMS displacement over the whole run is ~30 um, so no wall is ever felt.
+# Forces: brownian (B = 1) and friction (c = 2). TIME_STEP 0.05 s, centre
+# position recorded every 2 s.
+name: A01_diffusion
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [1000.0, 1000.0, 1000.0]}
+        boundaries: {x: inactive, y: inactive, z: inactive}
+        constants: {TIME_STEP: 0.05}
+        forces:
+        - {type: brownian, constant: 1.0}
+        - {type: friction, constant: 2.0}
+        species:
+        - {name: cell, diameter: 2.0}
+        cells:
+        - {species: cell, position: [0.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 2.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
