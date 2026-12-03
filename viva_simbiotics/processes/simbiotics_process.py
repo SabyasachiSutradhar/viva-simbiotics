@@ -19,7 +19,14 @@ Configuration
 * ``spec`` - a spec dict (``docs/SPEC.md``) or a Simbiotics GUI model dict;
 * ``model_file`` - or a path to either kind of ``.json`` model;
 * ``emit_agents`` - emit per-cell arrays (expensive for 10^5+ cells);
-* ``output_dir`` - where the model's exporters write CSVs (optional).
+* ``output_dir`` - where the model's exporters write CSVs (optional);
+* ``initial_velocities`` - ``[[vx, vy, vz], ...]`` in the order the spec's
+  ``cells`` are listed (= ``cell_ids()`` order at t = 0), set on every node of
+  each cell before the first step (validation cases start from a known state);
+* ``initial_eps_levels`` - ``[e, ...]`` in the same order, the per-cell
+  ``eps_level`` read by ``eps_adhesion`` / ``site_adhesion``;
+* ``emit_detail`` - also emit ``agent_velocities``, ``agent_ends`` and
+  ``bond_counts`` (off by default: they cost a pass over every cell and bond).
 
 Port semantics
 --------------
@@ -53,6 +60,11 @@ Port semantics
   reports ``{daughter_id: mother_id}`` for the divisions made this update.
 * ``chemicals`` reports total quantity per chemical; ``bonds`` the number of
   bonds (adhesion, rod spines...).
+* With ``emit_detail``: ``agent_velocities`` is each cell's velocity (um/s;
+  for a rod, its first end node - use ``agent_ends`` over time for both caps),
+  ``agent_ends`` each rod's two end-node positions (``None`` for spheres),
+  ``bond_counts`` the stored bonds by kind (``spine``, ``surface``, ...) plus
+  ``site`` (live ``site_adhesion`` bonds), ``site_formed`` and ``site_ended``.
 """
 from __future__ import annotations
 
@@ -69,14 +81,30 @@ class SimbioticsProcess(Process):
         "output_dir": {"_type": "string", "_default": ""},
         # which chemical the `cell_secretion_rates` input drives
         "secreted_chemical": {"_type": "string", "_default": "eps"},
+        "initial_velocities": {"_type": "list", "_default": []},
+        "initial_eps_levels": {"_type": "list", "_default": []},
+        "emit_detail": {"_type": "boolean", "_default": False},
     }
 
     def initialize(self, config):
         model_file = config.get("model_file") or ""
         self.world = load_world(model_file if model_file else config["spec"])
         self.emit_agents = bool(config.get("emit_agents", True))
+        self.emit_detail = bool(config.get("emit_detail", False))
         if config.get("output_dir"):
             self.world.set_output_dir(config["output_dir"])
+        ids = list(self.world.cell_ids())
+        velocities = config.get("initial_velocities") or []
+        if len(velocities) > len(ids):
+            raise ValueError(f"initial_velocities has {len(velocities)} entries "
+                             f"for {len(ids)} cells")
+        for cid, v in zip(ids, velocities):
+            self.world.set_velocity(int(cid), tuple(float(x) for x in v))
+        eps = config.get("initial_eps_levels") or []
+        if len(eps) > len(ids):
+            raise ValueError(f"initial_eps_levels has {len(eps)} entries for {len(ids)} cells")
+        if eps:
+            self.world.set_cell_eps_levels([int(c) for c in ids[:len(eps)]], [float(e) for e in eps])
 
     def inputs(self):
         return {
@@ -110,6 +138,9 @@ class SimbioticsProcess(Process):
             "agent_growth_rates": "overwrite[map[float]]",
             "divisions": "overwrite[map[string]]",
             "eps_count": "overwrite[float]",
+            "agent_velocities": "overwrite[list]",
+            "agent_ends": "overwrite[list]",
+            "bond_counts": "overwrite[map[float]]",
         }
 
     def initial_state(self):
@@ -146,6 +177,24 @@ class SimbioticsProcess(Process):
             "agent_growth_rates": self._specific_growth_rates() if agents else {},
             "divisions": dict(getattr(self, "_divisions", {})),
             "eps_count": float(w.eps_count()),
+            **self._detail(),
+        }
+
+    def _detail(self):
+        if not self.emit_detail:
+            return {"agent_velocities": [], "agent_ends": [], "bond_counts": {}}
+        w = self.world
+        counts: dict[str, float] = {}
+        for _a, _b, kind in w.bonds():
+            counts[kind] = counts.get(kind, 0.0) + 1.0
+        formed, ended = w.site_bond_events()
+        counts.update(site=float(w.site_bond_count()),
+                      site_formed=float(formed), site_ended=float(ended))
+        return {
+            "agent_velocities": [list(v) for v in w.velocities()],
+            "agent_ends": [None if e is None else [list(e[0]), list(e[1])]
+                           for e in w.rod_ends()],
+            "bond_counts": counts,
         }
 
     def update(self, state, interval):

@@ -255,3 +255,99 @@ def fmt_pct(x):
 def banner(title, width=78):
     line = "=" * width
     return f"\n{line}\n{title}\n{line}"
+
+
+# --------------------------------------------------------------------------
+# composites: every validation runs the engine as a process-bigraph composite
+# --------------------------------------------------------------------------
+# Each validation folder holds `code/composite.yaml`: one SimbioticsProcess
+# whose `spec` is the exact initial system (cells placed explicitly), wired
+# to a `stores` dict. A run script loads it, optionally edits the spec for
+# one condition of a sweep (`load_composite_doc` + plain dict edits), builds
+# the Composite and steps it with `record`, which snapshots chosen stores
+# after every interval. Nothing else touches the Rust World.
+
+import copy as _copy
+
+import yaml as _yaml
+
+
+def load_composite_doc(path):
+    """The composite YAML as a dict (edit it, then pass it to `build`)."""
+    return _yaml.safe_load(pathlib.Path(path).read_text())
+
+
+def sim_config(doc, name="simbiotics"):
+    """The SimbioticsProcess config inside a composite doc (for edits)."""
+    return doc["state"][name]["config"]
+
+
+def build(doc):
+    """A process-bigraph Composite from a composite doc (deep-copied)."""
+    import process_bigraph as pb
+    from viva_simbiotics.core import build_core
+    return pb.Composite({"state": _copy.deepcopy(doc["state"])}, core=build_core())
+
+
+def record(composite, t_end, every, keys, name="simbiotics"):
+    """Run until the World reaches `t_end`, in composite chunks of `every` s
+    (= the process interval); snapshot `keys` of the stores at t = 0 and
+    after each chunk that advanced the World.
+
+    process-bigraph keeps its own float clock and now and then skips one
+    process update at a chunk boundary (e.g. at t = 0.1 with interval 0.01),
+    so the chunk index is NOT a step index. Each snapshot therefore carries
+    the World's own `step` count and `time`; analyses use those.
+
+    Returns {"time": array, "step": int array, key: list of snapshots}."""
+    proc = composite.state[name]["instance"]
+    w = proc.world
+    first = proc._readout()                      # stores fill on the first update
+    out = {"time": [float(w.time())], "step": [int(w.step_count())]}
+    out.update({k: [_copy.deepcopy(first[k])] for k in keys})
+    stores = composite.state["stores"]
+    dt = w.dt()
+    while w.time() + 0.5 * dt < t_end:
+        before = w.step_count()
+        composite.run(every)
+        if w.step_count() == before:
+            continue
+        out["time"].append(float(w.time()))
+        out["step"].append(int(w.step_count()))
+        for k in keys:
+            out[k].append(_copy.deepcopy(stores[k]))
+    out["time"] = np.array(out["time"])
+    out["step"] = np.array(out["step"])
+    return out
+
+
+def world_of(composite, name="simbiotics"):
+    """The SimbioticsProcess's World, read-only use (e.g. dt, masses)."""
+    return composite.state[name]["instance"].world
+
+
+def probe_force(x0, x1, mass, dt):
+    """Force on a node from its first step out of rest.
+
+    The engine's update is x1 = x0 + dt*v0 + dt^2 F/m and v1 = (x1 - x0)/dt.
+    With v0 = 0 every velocity-dependent force (friction, drag) is zero on
+    that step, so F = m (x1 - x0) / dt^2 isolates the position-dependent
+    force exactly."""
+    return mass * (np.asarray(x1, float) - np.asarray(x0, float)) / dt**2
+
+
+def reference_trajectory(x0, v0, mass, force, dt, n):
+    """The engine's integrator in numpy, for one body:
+    x <- x + dt v + dt^2 F(x, v)/m,  v <- (x_new - x)/dt.
+    `force(x, v)` returns the total force. Returns (x, v) arrays (n+1, 3)."""
+    x = np.zeros((n + 1, 3))
+    v = np.zeros((n + 1, 3))
+    x[0], v[0] = x0, v0
+    for i in range(n):
+        x[i + 1] = x[i] + dt * v[i] + dt * dt * np.asarray(force(x[i], v[i])) / mass
+        v[i + 1] = (x[i + 1] - x[i]) / dt
+    return x, v
+
+
+def verdict(ok):
+    return "PASS" if ok else "FAIL"
