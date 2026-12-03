@@ -44,7 +44,7 @@ Sites within `range` attach stochastically, pull as tension-only springs, detach
 | C. slots | hub bonds 1, 2, 4, 6 for slots 1, 2, 4, 6 | exact |
 | C. partner limit | two spheres: 1 bond; rod pairs: 3 bonds in 32/40, 2 in 8/40, always a matching | — |
 | D. sites | bonded fractions [0.5]; [0, 1]; [0, 0.5, 1]; [0, 0.25, 0.5, 0.75, 1]; no decoy bonded | ≤ 1e-12 |
-| E. Bell | rates 0.200, 0.544, 1.478 /s; fitted 0.211, 0.602, 0.428 → see note | max \|z\| 3.36, 2.25, 1.60 |
+| E. Bell | rates 0.200, 0.544, 1.478 /s; fitted 0.211, 0.602, 1.428 (see note) | max \|z\| 3.36, 2.25, 1.60 |
 | F. division | all 6 bonds (2 cases × 3) land on the predicted site; the middle bond's tie goes to the inner end on the partner's side | exact |
 
 E note: the fitted rates are least-squares fits to ln S over the points where S > 0.05. They are noisy at the tail, so the pass criterion is the point-by-point z-score against the exact survival, not the fitted rate. The heavy spheres moved at most 4×10⁻⁸ µm, so each load stayed fixed.
