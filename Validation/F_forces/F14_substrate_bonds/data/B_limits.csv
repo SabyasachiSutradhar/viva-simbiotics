@@ -1,0 +1,6 @@
+part,case,bonds_per_cell,expected,_,verdict
+B,per cap 1 (rods),2,2,,PASS
+B,per cap 2 (rods),4,4,,PASS
+B,per cap 3 (rods),6,6,,PASS
+B,"Java per cell, max 3 (rods)",3,3,,PASS
+B,"Java per cell, max 3 (spheres)",3,3,,PASS

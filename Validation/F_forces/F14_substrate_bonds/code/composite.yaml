@@ -1,0 +1,62 @@
+# F14 substrate bonds (`cell_adhesion` behaviour + `interactions` force) -
+# base condition, as in biofilm_bacillus_SiteBonds_Ridges.py: the floor
+# (y min) carries the surface structure "agar"; cells carry an "adhesin"
+# site; the interaction adhesin-agar uses a spring mechanism (k 1,
+# extension_percentage 0.5, spring_offset 0, rate 1/s); substrate bonds are
+# limited per end cap (max_surface_bonds_per_cap 1). A 100 x 20 x 100 um box,
+# x and z periodic, y solid. One rod (radius 0.4, spine 2.0, equal caps)
+# lying on the floor, pressed into it by gravity 0.1, friction 5.
+# run_substrate_bonds.py edits the mechanism, limits, gravity and cells.
+name: F14_substrate_bonds
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [100.0, 20.0, 100.0]}
+        boundaries: {x: periodic, y: solid, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: friction, constant: 5.0}
+        - {type: gravity, constant: 0.1}
+        - {type: interactions}
+        interaction_mechanisms:
+        - {id: substratum_bond, spring_constant: 1.0, extension_percentage: 0.5,
+           spring_offset: 0.0, rate: 1.0}
+        interactions:
+        - {id: i_sub, partner_a: adhesin, partner_b: agar, mechanism: substratum_bond}
+        surface_properties:
+        - {id: substratum, surface_structures: agar}
+        surfaces: {y: {min: agar}}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+          behaviours:
+          - {type: cell_adhesion, sites: [{site_id: adhesin}], max_surface_bonds_per_cap: 1,
+             can_bond_to_self: false}
+        - name: ball
+          diameter: 1.0
+          behaviours:
+          - {type: cell_adhesion, sites: [{site_id: adhesin}], max_surface_bonds_per_cap: 1,
+             can_bond_to_self: false}
+        cells:
+        - {species: rod, position: [0.0, -9.601, 0.0], orientation: [1.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+      bond_counts: [stores, bond_counts]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
+    bond_counts: {}
