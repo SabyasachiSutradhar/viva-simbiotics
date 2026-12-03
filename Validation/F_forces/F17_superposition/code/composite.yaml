@@ -1,0 +1,63 @@
+# F17 superposition - base condition: every deterministic force of the
+# biofilm models acting at once on a crowded cluster of 3 rods (radius 0.4,
+# spine 2.0, equal caps) and 2 spheres (r 0.5) next to the solid floor of a
+# 40 um box (x, z periodic), each cell with its own velocity and eps level.
+# run_superposition.py runs each force alone and all together.
+name: F17_superposition
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      initial_eps_levels: [1.0, 0.5, 0.8, 1.0, 0.3]
+      initial_velocities:
+      - [0.3, 0.0, 0.1]
+      - [-0.2, 0.1, 0.0]
+      - [0.0, 0.2, -0.1]
+      - [0.1, -0.1, 0.0]
+      - [0.0, -0.2, 0.3]
+      spec:
+        domain: {size: [40.0, 40.0, 40.0]}
+        boundaries: {x: periodic, y: solid, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: gravity, constant: 0.5}
+        - {type: friction, constant: 3.0}
+        - {type: rod_drag_anisotropy, perpendicular_factor: 2.0}
+        - {type: stokes_law, viscosity: 0.05}
+        - {type: wall_repulsion, strength: 2.0, range: 1.0}
+        - {type: collisions_complete, k: 100.0}
+        - type: species_pairs
+          range: 1.0
+          pairs:
+          - {a: rod, b: ball, strength: -1.0}
+          - {a: rod, b: rod, strength: 0.5}
+        - {type: eps_adhesion, strength: 0.5, lambda: 2.0, range: 3.0}
+        - {type: rod_harmonic_adhesion, strength: 5.0, rest_length: 0.8, range: 1.0}
+        - {type: interactions}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        - {name: ball, diameter: 1.0}
+        cells:
+        - {species: rod, position: [0.0, -19.2, 0.0], orientation: [1.0, 0.0, 0.0]}
+        - {species: rod, position: [0.3, -18.5, 0.2], orientation: [0.0, 0.0, 1.0]}
+        - {species: rod, position: [1.2, -18.9, 1.6], orientation: [0.866, 0.0, 0.5]}
+        - {species: ball, position: [-1.85, -19.4, 0.0]}
+        - {species: ball, position: [1.0, -18.0, -1.2]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
