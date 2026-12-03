@@ -7,6 +7,30 @@ exactly as before.
 
 ---
 
+## 2026-12-03: `eps_adhesion` `max_bonds` uses the mutual-nearest rule (branch `validation-v2`)
+
+**Not opt-in: models using `eps_adhesion` with `max_bonds` > 0 behave
+differently from this change on.** (`max_bonds` 0, the default, is unchanged.
+The Ridges model does not use `eps_adhesion`.)
+
+Validation F11 found that the bond cap was applied per node: each node kept
+its own `max_bonds` nearest partners and added only the force on itself, so a
+far partner could pull a hub that did not pull back. A hub with four partners
+gained a net force of 1.07 (`max_bonds` 1) and 2.30 (`max_bonds` 2) where
+Newton's third law requires 0.
+
+Now a pair acts only if each node is among the *other's* `max_bonds` nearest
+partners in range, ranked by (distance, node index) so ties break strictly.
+A first pass (`world.rs::eps_bond_cutoffs`) records each node's
+`max_bonds`-th nearest partner; the force loop keeps a pair only if it lies
+within both nodes' cut-offs. Pairs therefore act on both nodes or on neither
+(momentum conserved), and no node is pulled by more than `max_bonds` partners.
+Trade-off: a node whose nearest partners have all chosen others gets no pull.
+Tests: `crates/simbiotics-core/tests/eps_adhesion.rs`; validation:
+`Validation/F_forces/F11_eps_adhesion/`.
+
+---
+
 ## 2026-12-03: playground cleanup (branch `validation-v2`)
 
 Only `biofilm_bacillus_SiteBonds_Ridges.py` (and its outputs in

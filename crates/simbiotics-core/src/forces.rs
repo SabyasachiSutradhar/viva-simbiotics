@@ -141,8 +141,12 @@ pub enum Force {
     /// `e_i` is the cell's `eps_level` property (set per cell with
     /// `set_cell_eps_levels`), or `eps` for a cell that has none. The two
     /// cells' contributions ADD, so two high-EPS cells pull hardest.
-    /// `max_bonds` > 0 limits each node to its `max_bonds` nearest partners
-    /// (applied in the force loop); 0 means every partner within `range`.
+    /// `max_bonds` > 0 caps the partners by the "mutual nearest" rule
+    /// (applied in the force loop, `world::eps_bond_cutoffs`): a pair pulls
+    /// only if each node is among the other's `max_bonds` nearest partners
+    /// (ranked by distance, then node index), so it acts on both nodes or on
+    /// neither and momentum is conserved; 0 means every partner within
+    /// `range`.
     EpsAdhesion {
         range: f64,
         strength: f64,
@@ -678,8 +682,8 @@ pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, Strin
 
 impl Force {
     /// `eps_adhesion` for one pair: (centre distance, force on node `i`).
-    /// The distance is returned so the caller can keep only the nearest
-    /// `max_bonds` partners.
+    /// The distance is returned so the caller can apply the `max_bonds`
+    /// mutual-nearest cap.
     #[inline]
     pub fn eps_pair(&self, env: &PairEnv, i: usize, j: usize) -> Option<(f64, V3)> {
         if let Force::EpsAdhesion {

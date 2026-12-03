@@ -26,14 +26,17 @@ PREDICTION (forces.rs, eps_pair; world.rs force loop)
     For nodes of different cells at centre distance 0 < r < range:
         |F| = strength (e_i + e_j) K^h / (K^h + r^h),  K = lambda / 2,
     attractive along the line of centres; e = eps_level or `eps` if unset.
-    max_bonds = n > 0: each node keeps only its n nearest partners. The
-    rule is applied per node, so a far partner may still be pulled by a
-    hub that does not pull back (prediction below applies it the same way).
+    max_bonds = n > 0, the "mutual nearest" rule: a pair acts only if each
+    node is among the other's n nearest partners in range (ranked by
+    distance, then node index), so it pulls both nodes or neither.
+    (Until 2026-12-03 the cap was applied per node, which let a far partner
+    pull a hub that did not pull back; F11 first measured net forces of 1.07
+    and 2.30 on the hub group. The engine now uses the mutual rule.)
 
 MEASUREMENT / PASS
     One step from rest, F = m_node dx / dt^2; every component within 1e-9
-    (relative to strength) of the prediction; for max_bonds 0 the forces
-    of each group sum to zero.
+    (relative to strength) of the prediction; the forces of each group sum
+    to zero (within 1e-9 x strength) for every max_bonds.
 
 Run:  PYTHONPATH=$PWD python Validation/F_forces/F11_eps_adhesion/code/run_eps_adhesion.py
 """
@@ -63,20 +66,27 @@ def profile(r, amp, hill):
 
 
 def predict(nodes, hill, max_bonds):
-    """nodes: list of (position, cell index, level). Force on every node."""
-    out = []
-    for p, a, e in nodes:
-        near = []
-        for q, b, f in nodes:
-            if b == a:
+    """nodes: list of (position, cell index, level). Force on every node.
+    max_bonds = n > 0: the mutual-nearest rule - a pair acts only if each
+    node is among the other's n nearest partners in range (ties by index)."""
+    pairs = {}
+    for a, (p, ca, e) in enumerate(nodes):
+        for b, (q, cb, f) in enumerate(nodes):
+            if cb == ca:
                 continue
-            d = q - p
-            r = np.linalg.norm(d)
+            r = np.linalg.norm(q - p)
             if 0 < r < RANGE:
-                near.append((r, profile(r, e + f, hill) * d / r))
-        if max_bonds > 0:
-            near = sorted(near, key=lambda x: x[0])[:max_bonds]
-        out.append(sum((x[1] for x in near), np.zeros(3)))
+                pairs[(a, b)] = r
+    cut = {}
+    for a in range(len(nodes)):
+        keys = sorted((r, b) for (x, b), r in pairs.items() if x == a)
+        cut[a] = keys[max_bonds - 1] if (max_bonds > 0 and len(keys) > max_bonds) else (np.inf, np.inf)
+    out = [np.zeros(3) for _ in nodes]
+    for (a, b), r in pairs.items():
+        if max_bonds > 0 and not ((r, b) <= cut[a] and (r, a) <= cut[b]):
+            continue
+        p, q = nodes[a][0], nodes[b][0]
+        out[a] = out[a] + profile(r, nodes[a][2] + nodes[b][2], hill) * (q - p) / r
     return np.array(out)
 
 
@@ -165,11 +175,11 @@ def main():
         (fe, fp), = run([hub], 1.0, mb)
         err = np.abs(fe - fp).max() / STRENGTH
         net = np.abs(fe.sum(axis=0)).max()
-        ok = err < TOL and (mb != 0 or net < TOL)
+        ok = err < TOL and net < TOL * STRENGTH
         all_ok &= ok
         hub_res[mb] = (fe, fp)
         print(f"(b) max_bonds {mb}: hub force {np.round(fe[0, :2], 6).tolist()}, "
-              f"net force on the group {net:.4f}; max error {err:.1e}  {vk.verdict(ok)}")
+              f"net force on the group {net:.1e}; max error {err:.1e}  {vk.verdict(ok)}")
         for k, (a, b) in enumerate(zip(fe, fp)):
             rows.append(("b", 1.0, f"node {k}", 2.0, "", mb, *a[:1], *b[:1], vk.verdict(ok)))
 

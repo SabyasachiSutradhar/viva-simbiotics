@@ -1,6 +1,6 @@
 # F11: `eps_adhesion` (an EPS attraction set by each cell's eps level)
 
-**Verdict: PASS.** All 13 cases match the documented formula to within 2×10⁻¹¹ of `strength`. Three properties of the force law are worth knowing (see Conclusion). The most important is that `max_bonds` breaks Newton's third law.
+**Verdict: PASS.** All 13 cases match the documented formula to within 2×10⁻¹¹ of `strength`, and every group's forces sum to zero. The first run of this test found that `max_bonds` broke Newton's third law. The engine was changed on 2026-12-03 to a symmetric "mutual nearest" rule, and the results below are from the rerun (see Conclusion, point 1).
 
 ## Goal
 
@@ -34,7 +34,7 @@ For nodes of different cells at centre distance 0 < r < range:
 
   |F| = strength · (eᵢ + eⱼ) · Kʰ / (Kʰ + rʰ),  K = λ/2,
 
-attractive, along the line of centres. When `max_bonds` = n > 0, each node keeps only its n nearest partners. The test's predictor (`predict` in the script) applies that rule independently, node by node.
+attractive, along the line of centres. When `max_bonds` = n > 0, a pair acts only if each node is among the *other's* n nearest partners in range ("mutual nearest"), ranked by distance and then by node index. A pair therefore pulls both nodes or neither. The test's predictor (`predict` in the script) applies this rule independently of the engine.
 
 ## Measurement
 
@@ -46,9 +46,9 @@ One step from rest. The force on each node is F = m_node·Δx/dt².
 |---|---|---|---|
 | (a) all 6 level pairs, hill 1 | ≤ 2.0e-11 | ≤ 3.1e-12 | amplitude = e_i + e_j; default eps 0.3 is used where no level is set |
 | (a) (1, 1), hill 4 | 2.0e-11 | 0 | sigmoidal, half-strength at r = K |
-| (b) `max_bonds` 0 and 4 | 1.9e-11 | 0 | identical: every partner within range pulls |
-| (b) `max_bonds` 1 | 2.2e-11 | **1.07** | hub pulled only by the r = 1.0 partner (1.5) |
-| (b) `max_bonds` 2 | 2.2e-11 | **2.30** | hub pulled by the r = 1.0 and 1.4 partners |
+| (b) `max_bonds` 0 and 4 | 1.9e-11 | 7.4e-11 | identical: every partner within range pulls |
+| (b) `max_bonds` 1 | 4.0e-12 | 0 (was 1.07) | hub and the r = 1.0 partner pull each other (1.5); the other three partners feel nothing |
+| (b) `max_bonds` 2 | 2.2e-11 | 0 (was 2.30) | hub pulled by the r = 1.0 and 1.4 partners; the r = 1.8 and 2.2 partners feel nothing |
 | (c) rod end-on | 8.3e-12 | 0 | only cap 1 pulled (0.9); cap 0 out of range |
 | (c) rod side-on | 2.0e-11 | 0 | each cap 0.878, sphere 1.349 |
 
@@ -64,6 +64,10 @@ Data: `data/eps_adhesion.csv`.
 
 `eps_adhesion` does exactly what its documentation says. The amplitude adds the two cells' levels, unset cells use `eps`, and the Hill profile in centre distance and the cut-off are exact. Rods feel it cap by cap. Three properties follow from the formula and matter when using it:
 
-1. **`max_bonds` breaks Newton's third law.** The limit is applied per node. A far partner that is among *its own* n nearest still pulls the hub, even though the hub does not pull back. With four partners the group's forces summed to 1.07 (`max_bonds` 1) and 2.30 (`max_bonds` 2) instead of zero, so a cluster under this limit gets a net self-propulsion. In a dense colony the imbalances partly cancel, but a colony edge has a systematic one-sided imbalance. A symmetric alternative would be to keep a pair only if each node is among the other's n nearest, or to apply the pair to both nodes whenever either keeps it.
+1. **`max_bonds` now conserves momentum, at the cost of leaving some cells unbonded.**
+   - *What was wrong.* The first run found that the limit was applied per node: a far partner that had the hub among *its own* n nearest pulled the hub, but the hub didn't pull back. The hub group's forces summed to 1.07 (`max_bonds` 1) and 2.30 (`max_bonds` 2) instead of zero, a net self-propulsion.
+   - *The fix* (2026-12-03, `world.rs::eps_bond_cutoffs`). A first pass records each node's n-th nearest partner, ranked by (distance, node index). The force loop then keeps a pair only if each node is within the other's cut-off. The rule is symmetric, so momentum is conserved (now 0 for every `max_bonds`), and no node is pulled by more than n partners, even when distances tie. Rust tests: `crates/simbiotics-core/tests/eps_adhesion.rs`.
+   - *The trade-off.* A cell whose nearest partners have all "chosen" someone else gets no pull at all. With `max_bonds` 1, the partners at 1.4, 1.8 and 2.2 all have the hub as their nearest, but the hub picks only the 1.0 partner, so those three feel nothing. In a dense colony most cells have several mutual neighbours, but edge cells can end up unbonded where the old rule pulled them one-sidedly.
+   - Ties between partners at exactly equal distance go to the lower *node index*, and the engine reorders nodes for locality, so which tied partner wins is deterministic but not tied to cell ids.
 2. **The force does not vanish at the cut-off.** At r = range it drops from strength·amp·K/(K + range) (0.75 for amplitude 2 here) straight to 0. A pair crossing r = range gets a kick of that size within one step. A cut-off where the profile is already small (range ≫ K) keeps the jump small. With the settings here the jump is 25 % of the force at contact.
 3. **It depends on centre distance, not the gap, and has no repulsive core.** The force grows towards r = 0 to strength·amp at r = 0, so it relies on a contact force (`collisions` / `collisions_complete`) to keep cells apart. Because it uses centre distance, larger cells feel less pull at contact than smaller ones.

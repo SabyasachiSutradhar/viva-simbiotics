@@ -1901,6 +1901,38 @@ impl World {
             let seed = self.seed;
             let step = self.step_count;
             let pc = &pair_checks;
+            // eps_adhesion with a bond cap (`max_bonds` = n > 0): pass 1, each
+            // node's cut-off = its n-th nearest partner, ranked by (distance,
+            // node index) so ties break strictly. See `eps_bond_cutoffs`.
+            let eps_cut: Vec<Option<Vec<(f64, u32)>>> = {
+                let env = crate::forces::PairEnv {
+                    bounds,
+                    field,
+                    k,
+                    dt,
+                    constants,
+                    nodes,
+                    agents,
+                    species,
+                    seed,
+                    step,
+                };
+                forces
+                    .iter()
+                    .enumerate()
+                    .map(|(fi, f)| match *f {
+                        Force::EpsAdhesion { max_bonds, .. } if max_bonds > 0 => {
+                            let feels_f =
+                                |i: usize| feels[nodes[i].species as usize * nf + fi];
+                            Some(eps_bond_cutoffs(
+                                f, &env, &feels_f, max_bonds, nbr_start, nbr_idx, threads,
+                            ))
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let eps_cut = &eps_cut;
             std::thread::scope(|scope| {
                 for (t, (fslice, pslice)) in self
                     .scratch_force
@@ -1942,27 +1974,24 @@ impl World {
                                     } else {
                                         (0, 0)
                                     };
-                                    // eps_adhesion with a bond cap: only the
-                                    // `max_bonds` nearest partners pull
-                                    if let Force::EpsAdhesion { max_bonds, .. } = *f {
-                                        if max_bonds > 0 {
-                                            let mut near: Vec<(f64, V3)> = Vec::new();
-                                            for &j in &nbr_idx[s..e] {
-                                                checks += 1;
-                                                if let Some(x) = f.eps_pair(&env, i, j as usize) {
-                                                    near.push(x);
+                                    // eps_adhesion with a bond cap: pass 2, a
+                                    // pair pulls only if each node is within
+                                    // the other's cut-off (mutual nearest), so
+                                    // it acts on both nodes or on neither
+                                    if let Some(cut) = eps_cut[fi].as_ref() {
+                                        for &j in &nbr_idx[s..e] {
+                                            checks += 1;
+                                            let ju = j as usize;
+                                            if let Some((r, fp)) = f.eps_pair(&env, i, ju) {
+                                                if within_cut(r, j, cut[i])
+                                                    && within_cut(r, i as u32, cut[ju])
+                                                {
+                                                    total = vec3::add(total, fp);
+                                                    pressure += vec3::norm(fp);
                                                 }
                                             }
-                                            if near.len() > max_bonds {
-                                                near.sort_by(|a, b| a.0.total_cmp(&b.0));
-                                                near.truncate(max_bonds);
-                                            }
-                                            for (_, fp) in near {
-                                                total = vec3::add(total, fp);
-                                                pressure += vec3::norm(fp);
-                                            }
-                                            continue;
                                         }
+                                        continue;
                                     }
                                     for &j in &nbr_idx[s..e] {
                                         checks += 1;
@@ -3127,6 +3156,73 @@ impl World {
         let ctx = self.ctx();
         f(&ctx)
     }
+}
+
+/// `eps_adhesion` bond cap, pass 1: for every node, the rank key
+/// `(distance, node index)` of its `max_bonds`-th nearest partner within the
+/// force's range - the cut-off a partner must not exceed. A node with fewer
+/// partners, or one that does not feel the force, accepts every partner
+/// (`(inf, u32::MAX)`). Pass 2 (the force loop) keeps a pair only when each
+/// node is within the other's cut-off: the "mutual nearest" rule. It is
+/// symmetric, so a pair pulls both nodes or neither (momentum is conserved),
+/// and no node is pulled by more than `max_bonds` partners. Ranking by
+/// (distance, index) makes the choice strict when distances tie.
+fn eps_bond_cutoffs(
+    f: &Force,
+    env: &crate::forces::PairEnv,
+    feels: &(dyn Fn(usize) -> bool + Sync),
+    max_bonds: usize,
+    nbr_start: &[u32],
+    nbr_idx: &[u32],
+    threads: usize,
+) -> Vec<(f64, u32)> {
+    let n = env.nodes.len();
+    let none = (f64::INFINITY, u32::MAX);
+    let one = |i: usize, keys: &mut Vec<(f64, u32)>| -> (f64, u32) {
+        if !feels(i) || i + 1 >= nbr_start.len() {
+            return none;
+        }
+        keys.clear();
+        for &j in &nbr_idx[nbr_start[i] as usize..nbr_start[i + 1] as usize] {
+            if let Some((r, _)) = f.eps_pair(env, i, j as usize) {
+                keys.push((r, j));
+            }
+        }
+        if keys.len() <= max_bonds {
+            return none;
+        }
+        let cmp = |a: &(f64, u32), b: &(f64, u32)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+        keys.select_nth_unstable_by(max_bonds - 1, cmp);
+        keys[max_bonds - 1]
+    };
+    let nth = threads.max(1).min(n.max(1));
+    if nth == 1 || n < 1024 {
+        let mut keys = Vec::new();
+        return (0..n).map(|i| one(i, &mut keys)).collect();
+    }
+    let chunk = n.div_ceil(nth);
+    let one = &one;
+    std::thread::scope(|scope| {
+        let hs: Vec<_> = (0..n)
+            .step_by(chunk)
+            .map(|lo| {
+                scope.spawn(move || {
+                    let mut keys = Vec::new();
+                    (lo..(lo + chunk).min(n)).map(|i| one(i, &mut keys)).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        hs.into_iter()
+            .flat_map(|h| h.join().expect("eps cut-off thread"))
+            .collect()
+    })
+}
+
+/// Is partner `j` at distance `r` within the cut-off `cut` = (distance,
+/// index) of the node's `max_bonds`-th nearest partner?
+#[inline]
+fn within_cut(r: f64, j: u32, cut: (f64, u32)) -> bool {
+    r < cut.0 || (r == cut.0 && j <= cut.1)
 }
 
 /// Volume of a sphere of the given diameter (helper for division tests).
