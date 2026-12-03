@@ -1,0 +1,46 @@
+# F13 `site_adhesion` (the Ridges model's cell-cell bonds) - base condition.
+# run_site_adhesion.py places the probe cells, sets the eps levels and the
+# force parameters per part (part E also makes the spheres heavy with
+# PORT_SPHERE_MASS_PREFACTOR). A 400 um periodic box; spheres r = 0.5 ("ball")
+# and rods radius 0.4, spine 2.0, equal caps ("rod"). Forces: site_adhesion and
+# interactions (rod spine). Base: two spheres, surface gap 0.3, both level 1.
+name: F13_site_adhesion
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      initial_eps_levels: [1.0, 1.0]
+      spec:
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: site_adhesion, strength: 4.0, range: 1.0, rate: 1.0e6, sites: 3, slots: 4,
+           k0: 0.0, f0: 0.5, form_interval: 0.0}
+        - {type: interactions}
+        species:
+        - {name: ball, diameter: 1.0}
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        cells:
+        - {species: ball, position: [0.0, 0.0, 0.0]}
+        - {species: ball, position: [1.3, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+      bond_counts: [stores, bond_counts]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
+    bond_counts: {}

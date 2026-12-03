@@ -1,0 +1,6 @@
+part,case,measured,expected,_,verdict
+C,hub slots 1,1,1,,PASS
+C,hub slots 2,2,2,,PASS
+C,hub slots 4,4,4,,PASS
+C,hub slots 6,6,6,,PASS
+C,rod pairs: bonds per pair histogram,"{3: 32, 2: 8}",2 or 3,,PASS

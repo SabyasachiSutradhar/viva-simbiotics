@@ -1,0 +1,5 @@
+part,sites,bonded_fractions,expected,_,verdict
+D,sites 1,[0.5],[0.5],,PASS
+D,sites 2,"[0.0, 1.0]","[0.0, 1.0]",,PASS
+D,sites 3,"[0.0, 0.5, 1.0]","[0.0, 0.5, 1.0]",,PASS
+D,sites 5,"[0.0, 0.25, 0.5, 0.75, 1.0]","[0.0, 0.25, 0.5, 0.75, 1.0]",,PASS
