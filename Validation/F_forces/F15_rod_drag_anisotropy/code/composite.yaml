@@ -1,0 +1,42 @@
+# F15 `rod_drag_anisotropy` - base condition. A 400 um box, periodic on all
+# axes (no walls); one rod (radius 0.4, spine 2.0, equal caps) lying along x,
+# at rest, pulled along -y by gravity 1.0; friction 5 (as in the Ridges
+# model), perpendicular_factor 2, interactions (spine). run_rod_drag_anisotropy.py
+# places rods at several orientations and varies the factor and friction.
+name: F15_rod_drag_anisotropy
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: friction, constant: 5.0}
+        - {type: rod_drag_anisotropy, perpendicular_factor: 2.0}
+        - {type: gravity, constant: 1.0}
+        - {type: interactions}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        - {name: ball, diameter: 1.0}
+        cells:
+        - {species: rod, position: [0.0, 0.0, 0.0], orientation: [1.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
