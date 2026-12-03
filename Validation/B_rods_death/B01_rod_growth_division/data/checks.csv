@@ -1,0 +1,13 @@
+part,check,detail,verdict
+A,mass grows by g dt per step,max |m - m_pred| 0.0e+00,PASS
+A,division step = C,step 45039 vs C = 45039 (703.73 s); m before = 2.613809 >= m_thr 2.613805,PASS
+B,"node positions (mother inner, daughter both)",max error 0.0e+00,PASS
+B,mother outer end jitter within +-0.01,"jitter (-0.0003, +0.0077, -0.0005)",PASS
+B,both masses m_b (ratio 0.3 ignored),"1.206372, 1.206372 vs m_b 1.206372; mother had 2.607590",PASS
+B,inner ends 2 r apart (caps touch),0.800000000000,PASS
+C,"divisions synchronous, every C steps","5 doublings (expected 5), N = 32",PASS
+C,total mass = N m(t),max rel dev 9.2e-13; max spread of cell masses 0.0e+00,PASS
+C,monolayer (z = 0),max |z| 0.0e+00,PASS
+D,no bond dropped or broken at division,"2 division steps; ended counter changes [0, 0]",PASS
+D,every cell bonded after each division,"min bonds per cell [1, 2]; bonds [3, 13]",PASS
+D,"bonds = formed - ended, every step","24 formed, 1 ended (detached or beyond range), 23 live; max surface gap seen 0.5000 um (range 0.5)",PASS

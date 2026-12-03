@@ -1,0 +1,43 @@
+# B01 rod growth and division - base condition (run_rod_growth.py edits it).
+# Rods (bacillus): spine (birth) length L_b = 2 um, radius r = 0.4 um,
+# density 1; volume pi r^2 (r + L) (Java's (4/3) r is integer division).
+# constant_growth adds g = 0.002 um^3/s of mass; mitosis divides when
+# L >= 2 L_b + 2 r. Friction c = 10, capsule collisions (k = 100) and the
+# spine bonds (`interactions`); TIME_STEP 1/64 s (binary-exact, so the
+# composite clock never skips a step). Nodes are held in the z = 0
+# plane (PORT_2D_AXIS 2) so the colony is a monolayer.
+name: B01_rod_growth_division
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [100.0, 100.0, 20.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.015625, INTERNAL_SPRING_CONSTANT: 50.0, PORT_2D_AXIS: 2, PORT_2D_PLANE: 0.0}
+        forces:
+        - {type: collisions_complete, k: 100.0}
+        - {type: friction, constant: 10.0}
+        - {type: interactions}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+          behaviours:
+          - {type: constant_growth, rate: 0.002, deviation: 0.0}
+          - {type: mitosis}
+        cells:
+        - {species: rod, position: [0.0, 0.0, 0.0], orientation: [1.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 1.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
