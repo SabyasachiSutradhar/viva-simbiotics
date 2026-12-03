@@ -1,0 +1,45 @@
+# F07 `capsule_collisions` ("collisions_extended", Java CollisionsCapsular) - base
+# condition: two crossed rods (radius 0.4, spine 2.0) at rest, the upper one
+# 0.7 um above the lower (overlap 0.1 um), in a 400 um periodic box.
+# run_capsule_collisions.py places the same geometries as F06 in one box,
+# 30 um apart. Forces: capsule_collisions (rod-rod only, fixed strength 100;
+# `max_range` is stored but unused) and interactions (spine; zero at t = 0).
+name: F07_capsule_collisions
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        # caps of equal radius (see F03 for the Java default of +-10 %)
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: capsule_collisions, max_range: 10.0}
+        - {type: interactions}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        - {name: ball, diameter: 1.0}
+        cells:
+        - {species: rod, position: [0.0, 0.0, 0.0], orientation: [1.0, 0.0, 0.0]}
+        - {species: rod, position: [0.0, 0.7, 0.0], orientation: [0.0, 0.0, 1.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_species: [stores, agent_species]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_species: []
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
