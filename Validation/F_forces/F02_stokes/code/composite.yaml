@@ -1,0 +1,37 @@
+# F02 Stokes drag - base condition (run_stokes.py sweeps radius and viscosity).
+# One sphere (r = 0.5 um, m = 0.5236) in a 20 um periodic box, started at
+# v = (1, 0, 0) um/s, with ONLY Stokes drag (-6 pi eta r v). Recorded every
+# step so the trajectory can be compared with the engine's own update.
+name: F02_stokes
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      initial_velocities: [[1.0, 0.0, 0.0]]
+      spec:
+        domain: {size: [20.0, 20.0, 20.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01}
+        forces:
+        - {type: stokes, viscosity: 0.1}
+        species:
+        - {name: ball, diameter: 1.0}
+        cells:
+        - {species: ball, position: [0.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_velocities: [stores, agent_velocities]
+      agent_masses: [stores, agent_masses]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_velocities: []
+    agent_masses: []

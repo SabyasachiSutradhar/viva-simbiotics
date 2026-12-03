@@ -1,0 +1,48 @@
+# F03 gravity - base condition (run_gravity.py sweeps g and adds a rod).
+# One sphere (r = 0.5 um, m = 0.5236) released at rest at y = 8 in a 20 um
+# box (y from -10 to 10) with a solid floor and ceiling and periodic x, z.
+# Forces: gravity (-m g on every node, along -y) and friction (gamma = 2),
+# plus `interactions` so that a rod's spine bond holds when a rod is used.
+name: F03_gravity
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [20.0, 20.0, 20.0]}
+        boundaries: {x: periodic, y: solid, z: periodic}
+        # INITIAL_VOLUME_VARIATION 0: by default (0.2, from Java) a rod placed
+        # through `cells` gets a second cap whose diameter is varied by +-10%,
+        # which tilts it on the floor. The test needs both caps at r = 0.4.
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: gravity, constant: 1.0}
+        - {type: friction, constant: 2.0}
+        - {type: interactions}
+        species:
+        - {name: ball, diameter: 1.0}
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        cells:
+        - {species: ball, position: [0.0, 8.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_velocities: [stores, agent_velocities]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+      bond_counts: [stores, bond_counts]
+    interval: 0.5
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_velocities: []
+    agent_masses: []
+    agent_ends: []
+    bond_counts: {}
