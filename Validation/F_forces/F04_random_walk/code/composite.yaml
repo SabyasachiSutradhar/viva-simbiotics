@@ -1,0 +1,35 @@
+# F04 random-walk force - base condition (run_random_walk.py sweeps rate and dt).
+# 400 spheres (r = 0.5 um), no contacts between them, placed at random in a
+# 400 um box with open walls (no wrapping, so positions are unwrapped). Forces:
+# random_walk (a Brownian kick of amplitude B = 1 with probability rate*dt per
+# step) and friction gamma = 2. Recorded every 1 s.
+name: F04_random_walk
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: inactive, y: inactive, z: inactive}
+        constants: {TIME_STEP: 0.01}
+        forces:
+        - {type: random_walk, constant: 1.0, rate: 10.0}
+        - {type: friction, constant: 2.0}
+        species:
+        - {name: ball, diameter: 1.0}
+        populations:
+        - {species: ball, count: 400}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 1.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
