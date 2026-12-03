@@ -1,0 +1,41 @@
+# F05 sphere-sphere `collisions` - base condition (run_collisions.py adds the
+# pairs of each sweep). One overlapping pair of r = 0.5 um spheres, centres
+# 0.8 um apart, at rest, in a 300 um periodic box. Only the collision force
+# (spring constant COLLISION_SPRING_CONSTANT) acts; friction is added for the
+# relaxation runs. Recorded every step.
+name: F05_collisions
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [300.0, 300.0, 300.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01, COLLISION_SPRING_CONSTANT: 75.0}
+        forces:
+        - {type: collisions}
+        species:
+        - {name: small, diameter: 1.0}
+        - {name: big, diameter: 2.0}
+        cells:
+        - {species: small, position: [0.0, 0.0, 0.0]}
+        - {species: small, position: [0.8, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_radii: [stores, agent_radii]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
+    agent_masses: []
+    agent_radii: []
