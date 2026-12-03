@@ -1,0 +1,104 @@
+# A04 growth and division with Monod kinetics - the batch culture.
+# Three library processes, all with a 64 s interval:
+#   simbiotics  SimbioticsProcess: 8 spheres (r = 0.5 um, mass = volume)
+#               with constant_growth (rate set per cell from outside) and
+#               mitosis; friction only, no contacts. TIME_STEP 0.25 s.
+#   monod       MonodKinetics: mu = mu_max S/(Ks + S) per cell, sets each
+#               cell's growth rate mu V (volume/s) and its uptake
+#               mu V dt / Y from the nutrient voxel.
+#   nutrient    NutrientDiffusion on ONE 1 um^3 voxel: a well-mixed reservoir
+#               (S <- S - uptake; diffusion is the identity on one voxel), so
+#               S is in units of biomass-equivalent volume with Y = 1.
+# mu_max = ln2/1800 s^-1 (30 min doubling), Ks = 1, Y = 1, S0 = 30.
+# run_growth_monod.py also runs the buffered variant (no nutrient process,
+# S fixed) and constant_growth alone.
+name: A04_growth_monod
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [200.0, 200.0, 200.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.25}
+        forces:
+        - {type: friction, constant: 2.0}
+        species:
+        - name: cell
+          diameter: 1.0
+          behaviours:
+          - {type: constant_growth, rate: 0.0, deviation: 0.0}
+          - {type: mitosis}
+        cells:
+        - {species: cell, position: [-42.0, 0.0, 0.0]}
+        - {species: cell, position: [-30.0, 0.0, 0.0]}
+        - {species: cell, position: [-18.0, 0.0, 0.0]}
+        - {species: cell, position: [-6.0, 0.0, 0.0]}
+        - {species: cell, position: [6.0, 0.0, 0.0]}
+        - {species: cell, position: [18.0, 0.0, 0.0]}
+        - {species: cell, position: [30.0, 0.0, 0.0]}
+        - {species: cell, position: [42.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs:
+      cell_growth_rates: [stores, cell_growth_rates]
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+      agent_volumes: [stores, agent_volumes]
+      agent_masses: [stores, agent_masses]
+    interval: 64.0
+  monod:
+    _type: process
+    address: "local:MonodKinetics"
+    config:
+      mu_max: 0.00038508176697248
+      ks: 1.0
+      yield: 1.0
+      voxel: [1.0, 1.0, 1.0]
+      shape: [1, 1, 1]
+      max_uptake_fraction: 0.9
+    inputs:
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+      agent_volumes: [stores, agent_volumes]
+      nutrient: [stores, nutrient]
+    outputs:
+      cell_growth_rates: [stores, cell_growth_rates]
+      nutrient_uptake: [stores, nutrient_uptake]
+      cell_mu: [stores, cell_mu]
+    interval: 64.0
+  nutrient:
+    _type: process
+    address: "local:NutrientDiffusion"
+    config:
+      bulk: diffusive
+      diffusion: 0.0
+      voxel: [1.0, 1.0, 1.0]
+      shape: [1, 1, 1]
+    inputs:
+      nutrient: [stores, nutrient]
+      nutrient_uptake: [stores, nutrient_uptake]
+      agent_positions: [stores, agent_positions]
+      agent_radii: [stores, agent_radii]
+    outputs:
+      nutrient: [stores, nutrient]
+      nutrient_total: [stores, nutrient_total]
+      colony_mask: [stores, colony_mask]
+    interval: 64.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
+    agent_volumes: []
+    agent_masses: []
+    agent_radii: []
+    cell_growth_rates: {}
+    cell_mu: {}
+    nutrient: [[[30.0]]]
+    nutrient_uptake: [[[0.0]]]
+    nutrient_total: 0.0
+    colony_mask: [[[false]]]
