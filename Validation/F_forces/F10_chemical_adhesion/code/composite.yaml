@@ -1,0 +1,41 @@
+# F10 `chemical_adhesion` - base condition (run_chemical_adhesion.py sets
+# the field and places the probe pairs). A 100 um periodic box with a static
+# (non-diffusing, non-decaying) chemical field "eps" on a 16^3 grid
+# (diffusion depth 4, voxels 6.25 um), uniform at C = 1. One pair of r = 0.5
+# spheres at rest, surface gap 0.5 um. Only chemical_adhesion acts:
+# strength 2, half 1, hill 1, range 1 um.
+name: F10_chemical_adhesion
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [100.0, 100.0, 100.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01}
+        chemicals:
+        - {name: eps, diffusion: 0.0, degradation: 0.0}
+        diffusion: {type: static, depth: 4}
+        initial_chemicals:
+        - {chemical: eps, concentration: 1.0}
+        forces:
+        - {type: chemical_adhesion, chemical: eps, strength: 2.0, half: 1.0, hill: 1.0, range: 1.0}
+        species:
+        - {name: ball, diameter: 1.0}
+        cells:
+        - {species: ball, position: [0.0, 0.0, 0.0]}
+        - {species: ball, position: [1.5, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
