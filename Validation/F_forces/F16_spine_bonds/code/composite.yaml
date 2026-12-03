@@ -1,0 +1,51 @@
+# F16 the rod spine spring (`interactions` / `physical_bonds`) - base
+# condition. A rod (radius 0.4, spine 2.0, equal caps) stands upright on the
+# floor of a 40 x 40 x 40 um box (x, z periodic, y solid), its lower cap
+# embedded 0.005 um so that a stiff substrate bond (k 100, extension 0.5,
+# rate 100/s) holds it; gravity -1.0 (upwards) pulls the upper cap off;
+# friction 2; INTERNAL_SPRING_CONSTANT (the spine's k) 1.0.
+# run_spine_bonds.py varies the spine k, the lift, and switches the lift off.
+name: F16_spine_bonds
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [40.0, 40.0, 40.0]}
+        boundaries: {x: periodic, y: solid, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0, INTERNAL_SPRING_CONSTANT: 1.0}
+        forces:
+        - {type: friction, constant: 2.0}
+        - {type: gravity, constant: -1.0}
+        - {type: interactions}
+        interaction_mechanisms:
+        - {id: hold, spring_constant: 100.0, extension_percentage: 0.5, spring_offset: 0.0, rate: 100.0}
+        interactions:
+        - {id: i_hold, partner_a: adhesin, partner_b: floor, mechanism: hold}
+        surface_properties:
+        - {id: floor, surface_structures: floor}
+        surfaces: {y: {min: floor}}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+          behaviours:
+          - {type: cell_adhesion, sites: [{site_id: adhesin}], max_surface_bonds_per_cap: 1}
+        cells:
+        - {species: rod, position: [0.0, -18.605, 0.0], orientation: [0.0, 1.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
