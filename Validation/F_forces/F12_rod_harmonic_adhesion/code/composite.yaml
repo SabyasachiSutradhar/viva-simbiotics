@@ -1,0 +1,42 @@
+# F12 `rod_harmonic_adhesion` - base condition (run_rod_harmonic_adhesion.py
+# places the probe pairs, sets eps levels and, for the release run, adds
+# friction and contacts). A 400 um periodic box; rods radius 0.4, spine 2.0,
+# equal caps; two rods side by side 1.2 um apart (axis to axis) at rest, both
+# eps_level 1. Forces: rod_harmonic_adhesion (strength 30, rest_length 0.8 =
+# the rods touching, range 1.0 um of surface gap) and interactions (spine).
+name: F12_rod_harmonic_adhesion
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      initial_eps_levels: [1.0, 1.0]
+      spec:
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: rod_harmonic_adhesion, strength: 30.0, rest_length: 0.8, range: 1.0}
+        - {type: interactions}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        cells:
+        - {species: rod, position: [0.0, 0.0, 0.0], orientation: [1.0, 0.0, 0.0]}
+        - {species: rod, position: [0.0, 1.2, 0.0], orientation: [1.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
