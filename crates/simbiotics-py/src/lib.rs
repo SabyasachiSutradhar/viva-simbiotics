@@ -458,6 +458,16 @@ impl World {
     fn site_bond_count(&self) -> usize {
         self.inner.site_bonds.len()
     }
+    /// Number of live `site_adhesion` bonds of each cell, in the order of
+    /// `cell_ids()` / `cell_end_positions()`.
+    fn cell_site_bond_counts(&self) -> Vec<u32> {
+        let mut per_agent = vec![0u32; self.inner.agents.len()];
+        for b in &self.inner.site_bonds {
+            per_agent[b.a as usize] += 1;
+            per_agent[b.b as usize] += 1;
+        }
+        self.cells().into_iter().map(|i| per_agent[i]).collect()
+    }
     /// (formed, ended) `site_adhesion` bonds since the start; ended =
     /// detached (force-dependent rate), broken beyond the range, dropped at
     /// division, or lost with a removed cell.

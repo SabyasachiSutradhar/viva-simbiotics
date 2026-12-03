@@ -105,28 +105,28 @@ EPS_HILL = 1.0
 # --- cell-cell bonds (site_adhesion) -------------------------------------------
 SITES = 3                # binding sites along a spine (ends + middle)
 SLOTS = 3                # bonds per site
-SITE_RANGE = 2.0         # um, surface gap: attach below it, break beyond it
+SITE_RANGE = 0.5         # um, surface gap: attach below it, break beyond it
 CELL_SPRING_K = 1.0      # spring constant of each bond at e = 1 (k = K * e)
-BOND_RATE = 0.0          # 1/s per free pair of sites at e = 1
+BOND_RATE = 1.0          # 1/s per free pair of sites at e = 1
 BOND_CHECK_DT = 1.0      # s between searches for new bonds
-K0 = 0.0                # 1/s, detachment rate of an unloaded bond (~10 s)
-F0 = 1.0                 # characteristic detachment force. Compare with the
+K0 = 0.0001                # 1/s, detachment rate of an unloaded bond (~10 s)
+F0 = 100.0                 # characteristic detachment force. Compare with the
                          # bond force per um of stretch, K * e = 0.08 (well
                          # fed, e ~ 0.16) to 0.5 (starved): F0 / (K e) of
                          # 0.2-1.25 um, the lenient side of the two-cell
                          # tests (strained bonds survive long enough to pull
                          # cells together and align them)
 # --- substrate bonds ---------------------------------------------------------
-SUB_SPRING = 10.0
-SUB_RATE = 10.0           # 1/s
-SUB_EXTENSION = 0.5
+SUB_SPRING = 1.0
+SUB_RATE = 1.0           # 1/s
+SUB_EXTENSION = 0.15
 MAX_SUB_BONDS_PER_CAP = 1
 
 # --- other mechanics ---------------------------------------------------------
 COLLISION_K = 100.0
 DRAG = 5.0               # friction along a rod (and on spheres)
 ROD_DRAG_FACTOR = 2.0    # rods: drag across the axis = this * DRAG (10)
-BROWNIAN = 0.0
+BROWNIAN = 0.10
 GRAVITY = 0.45
 
 # --- run ---------------------------------------------------------------------
@@ -135,7 +135,7 @@ BOX_Y = 50.0             # um, box height
 SEED_N = 5               # rods at t = 0 ...
 SEED_RADIUS = 10.0       # ... in a disc of this radius (um)
 SEED = 1
-T_END = 4 * 3600.0       # s
+T_END = 6 * 3600.0       # s
 MAX_RODS = 30000
 MAX_WALL_S = 28800       # s of wall-clock time
 CONTROL_DT = 20.0        # s between nutrient / growth / EPS updates
@@ -242,7 +242,7 @@ def model():
                            "radius": R_ROD},
             "behaviours": [
                 # growth rate is set per cell from the nutrient each step
-                {"type": "constant_growth", "rate": 0.0, "deviation": 0.08},
+                {"type": "constant_growth", "rate": 0.0, "deviation": 0.25},
                 {"type": "mitosis"},
                 {"type": "cell_adhesion", "sites": [{"site_id": "adhesin"}],
                  "max_surface_bonds_per_cap": MAX_SUB_BONDS_PER_CAP,
