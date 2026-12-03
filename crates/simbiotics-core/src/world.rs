@@ -140,6 +140,12 @@ pub struct Scratch {
     pub states: Vec<State>,
     /// Effects to commit after every agent has run (Java `apply()`).
     pub fx: Vec<Effect>,
+    /// Cell-cell bonds formed this step TOWARDS each agent (index = agent)
+    /// by agents that ran before it. Java's `CellAdhesion` increments the
+    /// partner's counter as soon as a bond forms, so later cells already see
+    /// it in `hasMaxCellBonds()`; carried from agent to agent like `fx`.
+    /// Empty outside the biology pass (treated as all zero).
+    pub cell_bonds_to: Vec<i64>,
 }
 
 /// Read-only view of the world handed to behaviours during `run`.
@@ -1118,6 +1124,7 @@ impl World {
             chem_future: std::mem::take(&mut self.agents[i].chem_future),
             states: std::mem::take(&mut self.agents[i].states),
             fx: Vec::new(),
+            cell_bonds_to: Vec::new(),
         };
         let field = self.field.take();
         let r = {
@@ -1170,6 +1177,7 @@ impl World {
         }
         // run(): sync chemical states, then each behaviour; effects buffered.
         let mut fx: Vec<Effect> = Vec::new();
+        let mut cell_bonds_to = vec![0i64; n];
         for i in 0..n {
             if !self.agents[i].alive {
                 continue;
@@ -1194,6 +1202,7 @@ impl World {
                 chem_future: std::mem::take(&mut self.agents[i].chem_future),
                 states: std::mem::take(&mut self.agents[i].states),
                 fx: std::mem::take(&mut fx),
+                cell_bonds_to: std::mem::take(&mut cell_bonds_to),
             };
             let mut rng = Rng::stream(self.seed ^ TAG_BIOLOGY, self.step_count, self.agents[i].id);
             {
@@ -1210,6 +1219,7 @@ impl World {
             a.chem_future = scratch.chem_future;
             a.states = scratch.states;
             fx = scratch.fx;
+            cell_bonds_to = scratch.cell_bonds_to;
         }
         // apply(): commit effects; states update; links.
         self.apply_effects(fx);

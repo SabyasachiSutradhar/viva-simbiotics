@@ -576,6 +576,7 @@ pub fn run_scheduled(w: &mut World) {
             chem_future: std::mem::take(&mut w.agents[i].chem_future),
             states: std::mem::take(&mut w.agents[i].states),
             fx: std::mem::take(&mut fx),
+            cell_bonds_to: Vec::new(),
         };
         let mut rng = Rng::stream(w.seed ^ 0x5343_4844, w.step_count, sch.agent_id);
         let field = w.field.take();

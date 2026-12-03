@@ -63,10 +63,30 @@ impl Adhesion {
     /// `hasMaxCellBonds()`: surface bonds use up cell-bond slots too.
     /// With `max_surface_bonds_per_node` set, the two kinds are separate.
     pub fn has_max_cell_bonds(&self) -> bool {
+        self.at_cap(0)
+    }
+    /// `hasMaxCellBonds()` counting `extra` bonds formed towards this cell
+    /// earlier in the current step (`Scratch::cell_bonds_to`).
+    pub fn at_cap(&self, extra: i64) -> bool {
+        let cell = self.cell_bonds + extra;
         if self.max_surface_bonds_per_node > 0 {
-            return self.cell_bonds >= self.max_cell_bonds;
+            return cell >= self.max_cell_bonds;
         }
-        self.cell_bonds >= self.max_cell_bonds - self.surface_bonds
+        cell >= self.max_cell_bonds - self.surface_bonds
+    }
+}
+
+/// Bonds formed towards agent `a` earlier this step (0 outside biology).
+fn bonds_to(s: &Scratch, a: usize) -> i64 {
+    s.cell_bonds_to.get(a).copied().unwrap_or(0)
+}
+
+/// Record a new cell-cell bond from agent `me` to agent `other`: Java's
+/// `cellBondFormed()` on both (twice on one cell for a self-bond).
+fn note_cell_bond(ad: &mut Adhesion, s: &mut Scratch, other: usize) {
+    ad.cell_bonds += 1;
+    if let Some(c) = s.cell_bonds_to.get_mut(other) {
+        *c += 1;
     }
 }
 
@@ -167,7 +187,7 @@ pub fn run_adhesion(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratch, rn
             }
         }
         // ---- cell adhesion
-        if ad.has_max_cell_bonds() {
+        if ad.at_cap(bonds_to(s, me)) {
             continue;
         }
         for o in ctx.contacts(n) {
@@ -209,7 +229,7 @@ pub fn run_adhesion(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratch, rn
                 _ => None,
             });
             let Some(other_ad) = other_ad else { continue };
-            if other_ad.has_max_cell_bonds() {
+            if other_ad.at_cap(bonds_to(s, oa)) {
                 continue;
             }
             let Some(inter) = find_interaction(ctx, &ad.sites, &other_ad.sites) else {
@@ -227,7 +247,7 @@ pub fn run_adhesion(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratch, rn
                 m,
                 &inter.id,
             )));
-            ad.cell_bonds += 1;
+            note_cell_bond(ad, s, oa);
         }
     }
 }
@@ -325,7 +345,7 @@ fn run_adhesion_per_node(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratc
     // ---- cell adhesion, every node
     for &n in &agent.nodes {
         let n = n as usize;
-        if ad.has_max_cell_bonds() {
+        if ad.at_cap(bonds_to(s, me)) {
             return;
         }
         let node = &ctx.nodes[n];
@@ -347,7 +367,7 @@ fn run_adhesion_per_node(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratc
                 _ => None,
             });
             let Some(other_ad) = other_ad else { continue };
-            if other_ad.has_max_cell_bonds() {
+            if other_ad.at_cap(bonds_to(s, oa)) {
                 continue;
             }
             let Some(inter) = find_interaction(ctx, &ad.sites, &other_ad.sites) else {
@@ -365,8 +385,8 @@ fn run_adhesion_per_node(ad: &mut Adhesion, me: usize, ctx: &Ctx, s: &mut Scratc
                 m,
                 &inter.id,
             )));
-            ad.cell_bonds += 1;
-            if ad.has_max_cell_bonds() {
+            note_cell_bond(ad, s, oa);
+            if ad.at_cap(bonds_to(s, me)) {
                 return;
             }
         }

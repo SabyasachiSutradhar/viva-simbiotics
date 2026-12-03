@@ -1,0 +1,46 @@
+# A03 cell-cell adhesion (Java `CellAdhesion` + the `interactions` force) -
+# base condition; run_cell_adhesion.py edits it for each experiment.
+# Spheres r = 1 um carrying one adhesin site "ad"; one specific interaction
+# ad-ad with a spring mechanism (k = 40, spring_offset 0.1,
+# extension_percentage 0.5, rate 1/s); max_cell_bonds 10. A pair placed
+# 1.9 um apart (in contact: centres closer than 2r). Forces: interactions and
+# friction c = 2; no collisions, so nothing pushes the pair out of contact.
+# TIME_STEP 0.02 s, recorded every step.
+name: A03_cell_adhesion
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: inactive, y: inactive, z: inactive}
+        constants: {TIME_STEP: 0.02}
+        forces:
+        - {type: interactions}
+        - {type: friction, constant: 2.0}
+        interaction_mechanisms:
+        - {id: m, spring_constant: 40.0, spring_offset: 0.1, extension_percentage: 0.5, rate: 1.0}
+        interactions:
+        - {id: i, partner_a: ad, partner_b: ad, mechanism: m}
+        species:
+        - name: cell
+          diameter: 2.0
+          behaviours:
+          - {type: cell_adhesion, sites: [{site_id: ad}], max_cell_bonds: 10, local_factor: 1.0}
+        cells:
+        - {species: cell, position: [0.0, 0.0, -0.95]}
+        - {species: cell, position: [0.0, 0.0, 0.95]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 0.02
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []

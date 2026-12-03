@@ -7,6 +7,28 @@ exactly as before.
 
 ---
 
+## 2026-12-03: `max_cell_bonds` counts bonds as they form, as Java (branch `validation-v2`)
+
+**Not opt-in; affects models where several cells can bond one cell in the
+same step** (high bond rate, dense contacts).
+
+Validation A03 found that `cell_adhesion`'s `max_cell_bonds` did not stop a
+cell with a large id from being bonded by many lower-id partners in one step:
+the behaviours read every partner's bond counter as it stood at the start of
+the step. Java runs cells in turn and increments BOTH counters as each bond
+forms (`cellBondFormed()` on each), so later partners see the cap. A hub with
+6 touching partners, cap 2 and rate dt = 1 got 6 bonds; it now gets 2.
+`Scratch::cell_bonds_to` (`world.rs`) carries the bonds formed towards each
+agent earlier in the step from agent to agent, like the effect list, and
+`Adhesion::at_cap` (`adhesion.rs`) uses it for both the own-cap and the
+partner-cap checks, in both the Java and the per-cap modes. Java's quirk that
+a cell's own cap is checked only once per node, before its contact loop, is
+kept (a hub with the smallest id still bonds all its contacts in one pass).
+Test: `crates/simbiotics-core/tests/cell_adhesion_cap.rs`; validation:
+`Validation/A_core/A03_cell_adhesion/`.
+
+---
+
 ## 2026-12-03: boundary crossing counters count every face (branch `validation-v2`)
 
 **Not opt-in; affects only the `cyclical_counting` and `bactostat` counters**
