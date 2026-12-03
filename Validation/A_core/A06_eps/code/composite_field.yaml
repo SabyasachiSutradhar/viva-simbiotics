@@ -1,0 +1,42 @@
+# A06 EPS as a field - base condition (run_eps.py edits k, cells, duration).
+# One sphere r = 0.5 um at a voxel centre of an 80 um box, a `secretor` of
+# chemical EPS at s = 1 quantity/s (Java Secretor: each step adds
+# U[0.75 s, 1.25 s] dt to the cell's voxel). EPS diffuses (D = 1 um^2/s,
+# StandardDiffusion, no-flux walls) on a 2^6 grid (h = 1.25 um) and decays at
+# k = 0.01 /s (lambda = sqrt(D/k) = 10 um). TIME_STEP 0.25 s
+# (D dt/h^2 = 0.16 <= 1/6). Friction only; nothing moves.
+name: A06_eps_field
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [80.0, 80.0, 80.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.25}
+        forces:
+        - {type: friction, constant: 2.0}
+        chemicals:
+        - {name: EPS, diffusion: 1.0, degradation: 0.01}
+        diffusion: {type: standard, depth: 6}
+        species:
+        - name: cell
+          diameter: 1.0
+          behaviours:
+          - {type: secretor, chemical: EPS, rate: 1.0}
+        cells:
+        - {species: cell, position: [0.625, 0.625, 0.625]}
+        seed: 1
+        threads: 4
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 0.25
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []

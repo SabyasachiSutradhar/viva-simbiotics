@@ -1,0 +1,40 @@
+# A06 EPS as particles - base condition (run_eps.py edits the rates per part).
+# One sphere r = 0.5 um at the centre of an 80 um box with an `eps_secretion`
+# behaviour (Java EPSProduction): inert volume grows at growth_rate per s and,
+# once above volume_threshold, is shed as one EPS particle (diameter
+# EPS_DEFAULT_DIAMETER = 0.5 um) placed touching the cell in a random
+# direction. Friction only: no Brownian force, no collisions, nothing moves.
+# TIME_STEP 0.125 s (binary-exact, so the composite clock never skips a step).
+name: A06_eps_particles
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [80.0, 80.0, 80.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.125, EPS_DEFAULT_DIAMETER: 0.5}
+        forces:
+        - {type: friction, constant: 2.0}
+        species:
+        - name: cell
+          diameter: 1.0
+          behaviours:
+          - {type: eps_secretion, growth_rate: 0.01, deviation: 0.0, volume_threshold: 0.25,
+             max_secretions: 1000000, forms_bonds: 0}
+        cells:
+        - {species: cell, position: [0.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 0.125
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
