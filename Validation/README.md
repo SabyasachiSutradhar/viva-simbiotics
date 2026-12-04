@@ -44,7 +44,7 @@ Each script prints every check with PASS or FAIL and writes `data/checks.csv`.
 | A02 | Boundary conditions | 7 boundary kinds, step by step and in a population | PASS (after the crossing-counter fix) |
 | A03 | Cell–cell adhesion | bond formation per step, strict contact, spring, break, cap, aggregation | PASS 23/23 (after the `max_cell_bonds` fix) |
 | A04 | Growth, division, Monod | constant_growth, division step and split; three-process Monod composite hand-offs; batch culture | PASS 65/65; **mass-balance issue reported** |
-| A05 | Motility and chemotaxis | run_tumble chain step by step; D_eff; run speed; random_walk; chemotaxis tumble rule and drift against a numpy re-implementation | see `A_core/A05_motility/WRITEUP.md` |
+| A05 | Motility and chemotaxis | run_tumble chain step by step; D_eff; run speed; random_walk; chemotaxis tumble rule and drift against a numpy re-implementation | PASS 39/39 |
 | A06 | EPS particles and field | shedding step, cap, crowding; field exact against numpy, mass balance, λ = √(D/k) | PASS 27/27 |
 | B01 | Rod growth and division | L(m), division step, daughter geometry, synchronous colony, site-bond hand-over | PASS 12/12; **biomass lost at division reported** |
 | B02 | Death | random_death survival (also via the `death_rates` input), pressure, pressure_death rule | PASS 10/10 |

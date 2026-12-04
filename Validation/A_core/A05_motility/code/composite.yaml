@@ -1,0 +1,44 @@
+# A05 motility - base condition (run_motility.py swaps the behaviour per part).
+# Non-interacting spheres r = 0.5 um (mass = volume) in a 200 um box; friction
+# c = 20 is the only force besides the motility behaviour (no Brownian force,
+# no collisions), so v_run = F/c and tau = m/c = 0.026 s. TIME_STEP 0.005 s.
+# A static (diffusion 0) chemical A on a 2^6 grid (h = 3.125 um); the script
+# writes a linear profile C(z) = 1 + slope*z into it before the run.
+# Every cell starts at the origin, at rest, with direction +x.
+name: A05_motility
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      spec:
+        domain: {size: [200.0, 200.0, 200.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.005}
+        forces:
+        - {type: friction, constant: 20.0}
+        chemicals:
+        - {name: A, diffusion: 0.0, degradation: 0.0}
+        diffusion: {type: static, depth: 6}
+        initial_chemicals:
+        - {chemical: A, concentration: 1.0}
+        species:
+        - name: cell
+          diameter: 1.0
+          behaviours:
+          - {type: run_tumble, p_end_run: 0.25, p_end_tumble: 0.35, run_force: 20.0}
+        populations: []
+        cells: []
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 1.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
