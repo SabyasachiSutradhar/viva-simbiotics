@@ -41,7 +41,7 @@ From the same initial state, one step, with F = m_n·(x₁ − x₀ − dt·v₀
 | Check | Result |
 |---|---|
 | (a) 8 units, 8 nodes, \|F_all\| up to 40.8 | max \|F_all − Σ F_unit\| / max \|F_all\| = **5.3e-13** |
-| (b) brownian, 8/8 nodes kicked, up to 2.86 | repeat identical (0); in the full model differs by 7.5e-12 (rounding of F_all) |
+| (b) brownian, 8/8 nodes kicked, up to 2.86 | repeat identical (0); in the full model equals the kick alone, scaled by √2 across rod axes (`rod_drag_anisotropy`), to 5.1e-12 |
 | (b) random_walk, 5/8 nodes kicked, up to 2.84 | repeat identical (0); in the full model differs by 6.5e-12 |
 | Spine at t = 0 | 7.4e-12 (zero up to rounding) |
 
@@ -53,5 +53,7 @@ The largest single-unit node forces were collisions 41.8, rod_harmonic_adhesion 
 
 The engine's forces add exactly: each one is evaluated from the step's initial positions and velocities and accumulated into the node's total, independent of the others. This completes the F-series. Each force law was validated alone in F01–F16, and this shows that a model combining them gets exactly their sum. Two corollaries:
 
-1. **Random forces don't depend on the force list.** Brownian and random-walk kicks came out identical alone and alongside all eight deterministic force units, so adding or removing a deterministic force doesn't shift them. (This test covers the forces listed here; it doesn't cover behaviours that draw random numbers, such as growth or division.) Two variants of a model with the same seed see the same noise, which makes paired comparisons possible, for example Ridges with and without a force.
+1. **Random forces don't depend on the force list.** One documented exception: with `rod_drag_anisotropy`, the Brownian kick on a rod node is multiplied across the rod's axis by √factor (F15 part B). Part (b) predicts that scaling, and the kicks in the full model match it to 5×10⁻¹².
+
+   Beyond that: Brownian and random-walk kicks came out identical alone and alongside all eight deterministic force units, so adding or removing a deterministic force doesn't shift them. (This test covers the forces listed here; it doesn't cover behaviours that draw random numbers, such as growth or division.) Two variants of a model with the same seed see the same noise, which makes paired comparisons possible, for example Ridges with and without a force.
 2. **Contacts dominate.** In a crowded cluster the contact force is 10–100 times every other force. Adhesion forces of order 1 matter through their accumulated effect over many steps, not through any single step.

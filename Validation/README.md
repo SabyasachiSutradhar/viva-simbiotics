@@ -85,6 +85,10 @@ Each script prints every check with PASS or FAIL and writes `data/checks.csv`.
    - `constant_growth` `specific: true`, `World.set_cell_specific_growth_rates`, the `SimbioticsProcess` input `cell_specific_growth_rates`, and `MonodKinetics` `growth_output: specific`.
    - Daughters inherit μ, so the Monod batch culture's unpaid biomass falls from 5.6 % to 3.1 %.
    - Rust test `specific_growth_compounds_and_is_inherited`.
+5. **Brownian noise scaled with the sideways rod drag** (F15).
+   - `rod_drag_anisotropy` raised the drag across a rod's axis to f·γ but left the Brownian noise isotropic. A rod therefore diffused sideways at D/f² instead of D/f, half the physical value at f = 2.
+   - The noise across the axis is now multiplied by √f (no extra random numbers are drawn). `scale_brownian: false` restores the old behaviour.
+   - Validated in F15 part B and F17 (b); Rust test `rod_brownian_noise_is_scaled_across_the_axis`.
 
 ## Open issues (reported, not changed)
 

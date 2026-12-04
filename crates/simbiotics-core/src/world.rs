@@ -334,6 +334,9 @@ pub struct World {
     grid: SpatialGrid,
     scratch_force: Vec<V3>,
     scratch_pressure: Vec<f64>,
+    /// The `brownian` part of each node's force this step, kept apart so
+    /// `rod_drag_anisotropy` can scale it across a rod's axis.
+    scratch_brownian: Vec<V3>,
     /// Forces applied by behaviours this step, keyed by node id.
     pending_push: Vec<(u64, V3, bool)>,
     /// Wall-clock nanoseconds spent inside `step()` (the `ExecutionTime` sample).
@@ -418,6 +421,7 @@ impl World {
             grid: SpatialGrid::new(),
             scratch_force: Vec::new(),
             scratch_pressure: Vec::new(),
+            scratch_brownian: Vec::new(),
             pending_push: Vec::new(),
             exec_ns: 0,
             last_pair_checks: 0,
@@ -1911,6 +1915,8 @@ impl World {
         self.scratch_force.resize(n, ZERO);
         self.scratch_pressure.clear();
         self.scratch_pressure.resize(n, 0.0);
+        self.scratch_brownian.clear();
+        self.scratch_brownian.resize(n, ZERO);
 
         let threads = self.threads.max(1).min(n);
         let chunk = n.div_ceil(threads);
@@ -1974,10 +1980,11 @@ impl World {
             };
             let eps_cut = &eps_cut;
             std::thread::scope(|scope| {
-                for (t, (fslice, pslice)) in self
+                for (t, ((fslice, pslice), bslice)) in self
                     .scratch_force
                     .chunks_mut(chunk)
                     .zip(self.scratch_pressure.chunks_mut(chunk))
+                    .zip(self.scratch_brownian.chunks_mut(chunk))
                     .enumerate()
                 {
                     scope.spawn(move || {
@@ -1995,8 +2002,11 @@ impl World {
                             seed,
                             step,
                         };
-                        for (off, (fout, pout)) in
-                            fslice.iter_mut().zip(pslice.iter_mut()).enumerate()
+                        for (off, ((fout, pout), bout)) in fslice
+                            .iter_mut()
+                            .zip(pslice.iter_mut())
+                            .zip(bslice.iter_mut())
+                            .enumerate()
                         {
                             let i = start + off;
                             let c = &nodes[i];
@@ -2057,10 +2067,11 @@ impl World {
                                 } else if let Force::WallRepulsion { .. } = f {
                                     total = vec3::add(total, f.wall(bounds, c));
                                 } else {
-                                    total = vec3::add(
-                                        total,
-                                        f.single_body(c, dt, temperature, &mut rng),
-                                    );
+                                    let fs = f.single_body(c, dt, temperature, &mut rng);
+                                    if let Force::Brownian { .. } = f {
+                                        *bout = vec3::add(*bout, fs);
+                                    }
+                                    total = vec3::add(total, fs);
                                 }
                             }
                             *fout = total;
@@ -2125,11 +2136,13 @@ impl World {
             self.site_adhesion(fi, threads);
         }
         // Rods: extra drag across the axis.
-        if let Some(factor) = self.forces.iter().find_map(|f| match *f {
-            Force::RodDragAnisotropy { perpendicular_factor } => Some(perpendicular_factor),
+        if let Some((factor, scale)) = self.forces.iter().find_map(|f| match *f {
+            Force::RodDragAnisotropy { perpendicular_factor, scale_brownian } => {
+                Some((perpendicular_factor, scale_brownian))
+            }
             _ => None,
         }) {
-            self.rod_drag_anisotropy(factor);
+            self.rod_drag_anisotropy(factor, scale);
         }
 
         // Phase "apply": Verlet + boundary, each thread owns a chunk of nodes.
@@ -2903,7 +2916,11 @@ impl World {
     /// `rod_drag_anisotropy`: on each end node of a living rod, add
     /// `-(factor - 1) * gamma * v_perp` (`gamma` = summed friction
     /// constants, `v_perp` = the node's velocity across the rod axis).
-    fn rod_drag_anisotropy(&mut self, factor: f64) {
+    /// Extra drag `-(factor - 1) gamma v_perp` on rod end nodes and, with
+    /// `scale_brownian`, `(sqrt(factor) - 1)` times the node's Brownian force
+    /// across the axis, so the noise variance across the axis is `factor`
+    /// times that along it, as the drag is (fluctuation-dissipation).
+    fn rod_drag_anisotropy(&mut self, factor: f64, scale_brownian: bool) {
         let gamma: f64 = self
             .forces
             .iter()
@@ -2913,7 +2930,8 @@ impl World {
             })
             .sum();
         let c = (factor - 1.0) * gamma;
-        if c == 0.0 {
+        let noise = if scale_brownian { factor.sqrt() - 1.0 } else { 0.0 };
+        if c == 0.0 && noise == 0.0 {
             return;
         }
         for a in 0..self.agents.len() {
@@ -2928,10 +2946,12 @@ impl World {
                 continue;
             }
             let u = vec3::scale(1.0 / l, axis);
+            let perp = |x: V3| vec3::sub(x, vec3::scale(vec3::dot(x, u), u));
             for n in [n0, n1] {
-                let v = self.nodes[n].body.velocity;
-                let v_perp = vec3::sub(v, vec3::scale(vec3::dot(v, u), u));
-                let f = vec3::scale(-c, v_perp);
+                let mut f = vec3::scale(-c, perp(self.nodes[n].body.velocity));
+                if noise != 0.0 {
+                    f = vec3::add(f, vec3::scale(noise, perp(self.scratch_brownian[n])));
+                }
                 self.scratch_force[n] = vec3::add(self.scratch_force[n], f);
             }
         }

@@ -455,3 +455,56 @@ fn bad_parameters_are_refused() {
     .expect("unstable with the sideways drag");
     assert!(err.contains("unstable"), "{err}");
 }
+
+/// `rod_drag_anisotropy` scales the Brownian force across a rod's axis by
+/// sqrt(factor), so noise and drag obey fluctuation-dissipation: a rod's
+/// centre-of-mass velocity has the same variance across its axis as along
+/// it (equipartition). With `scale_brownian: false` (isotropic noise) the
+/// sideways variance is 1/factor of the axial one.
+#[test]
+fn rod_brownian_noise_is_scaled_across_the_axis() {
+    let ratio = |scale: bool| {
+        let text = format!(
+            r#"{{
+            "domain": {{"size": [400, 400, 400]}},
+            "boundaries": {{"x": "cyclical", "y": "cyclical", "z": "cyclical"}},
+            "seed": 11, "constants": {{"TIME_STEP": 0.01}},
+            "forces": [{{"type": "brownian", "constant": 1.0}},
+                       {{"type": "friction", "constant": 1.0}},
+                       {{"type": "rod_drag_anisotropy", "perpendicular_factor": 4.0,
+                         "scale_brownian": {scale}}},
+                       {{"type": "interactions"}}],
+            "species": [{{"name": "rod", "morphology": {{"type": "bacillus", "length": 2.0, "radius": {R}}}}}],
+            "populations": [{{"species": "rod", "count": 400}}]
+        }}"#
+        );
+        let mut w = world_from_json(&text).unwrap();
+        w.run_steps(500);
+        let (mut par, mut perp, mut n) = (0.0, 0.0, 0.0);
+        for _ in 0..300 {
+            w.run_steps(10);
+            for a in &w.agents {
+                let (i0, i1) = (a.nodes[0] as usize, a.nodes[1] as usize);
+                let (b0, b1) = (&w.nodes[i0].body, &w.nodes[i1].body);
+                let d = [b1.position[0] - b0.position[0], b1.position[1] - b0.position[1],
+                         b1.position[2] - b0.position[2]];
+                let u = { let l = norm(d); [d[0] / l, d[1] / l, d[2] / l] };
+                let v = [(b0.velocity[0] + b1.velocity[0]) / 2.0,
+                         (b0.velocity[1] + b1.velocity[1]) / 2.0,
+                         (b0.velocity[2] + b1.velocity[2]) / 2.0];
+                let vp = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+                par += vp * vp;
+                perp += (norm(v).powi(2) - vp * vp) / 2.0; // per component
+                n += 1.0;
+            }
+        }
+        (perp / n) / (par / n)
+    };
+    // discrete-time prediction: (2 - g dt/m) / (2 - f g dt/m) = 1.016 with
+    // scaling; 1/f of that, 0.254, without
+    let with = ratio(true);
+    let without = ratio(false);
+    eprintln!("perp/par velocity variance: scaled {with:.4}, isotropic {without:.4}");
+    assert!((with - 1.016).abs() < 0.06, "scaled: perp/par variance {with}");
+    assert!((without - 0.254).abs() < 0.03, "isotropic: perp/par variance {without}");
+}

@@ -7,6 +7,32 @@ exactly as before.
 
 ---
 
+## 2026-12-04: Brownian noise scaled with the sideways rod drag (branch `validation-v2`)
+
+**Not opt-in; affects models with `rod_drag_anisotropy` and `brownian`**
+(the Ridges model). `"scale_brownian": false` on `rod_drag_anisotropy` gives
+the old behaviour.
+
+`rod_drag_anisotropy` raised the drag across a rod's axis to `factor * gamma`
+but left the `brownian` noise isotropic, so fluctuation-dissipation failed:
+a rod diffused sideways at `D/factor^2` instead of `D/factor` (half the
+physical value at factor 2). The force pass now keeps each node's Brownian
+draw apart (`scratch_brownian`), and `rod_drag_anisotropy` adds
+`(sqrt(factor) - 1)` times its component across the axis, so the noise
+variance across the axis is `factor` times that along it. No extra random
+numbers are drawn, so models without the anisotropy are bit-identical.
+Test: `rod_brownian_noise_is_scaled_across_the_axis` (`tests/site_bonds.rs`:
+the centre-of-mass velocity variance across/along is 1.009 against the
+discrete prediction 1.016, and 0.254 = 1/factor without scaling);
+validations F15 part B (noise recovered from the motion: variance ratio 2.03
+and 4.06 for factors 2 and 4) and F17 (b) (exact, node by node).
+
+A real rod of these proportions (r = 0.4 um, spine 2-4.8 um, length/diameter
+3.5-7) has a drag ratio of 1.2-1.35, not 2 (Tirado et al. 1984); 2 is the
+slender-body limit.
+
+---
+
 ## 2026-12-03: rod division conserves mass (branch `validation-v2`)
 
 **Not opt-in; affects every model with dividing rods** (including

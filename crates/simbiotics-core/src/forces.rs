@@ -200,7 +200,15 @@ pub enum Force {
     /// sum of the model's `friction` constants and `v_perp` the node's
     /// velocity across the rod axis: drag `gamma` along the rod,
     /// `perpendicular_factor * gamma` across it. Spheres are unaffected.
-    RodDragAnisotropy { perpendicular_factor: f64 },
+    ///
+    /// With `scale_brownian` (default true) the `brownian` force on those
+    /// nodes is scaled across the axis by `sqrt(perpendicular_factor)`, so
+    /// its variance grows with the drag (fluctuation-dissipation): a rod
+    /// then diffuses at `kT / (factor gamma)` across its axis, not
+    /// `kT / (factor^2 gamma)`. The noise along the axis is unchanged, and no
+    /// extra random numbers are drawn. `false` restores the earlier
+    /// behaviour (isotropic noise with anisotropic drag).
+    RodDragAnisotropy { perpendicular_factor: f64, scale_brownian: bool },
 }
 
 /// What a pair force may read.
@@ -666,7 +674,10 @@ pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, Strin
             if f < 1.0 {
                 return Err("rod_drag_anisotropy: 'perpendicular_factor' must be >= 1".into());
             }
-            Ok(Force::RodDragAnisotropy { perpendicular_factor: f })
+            Ok(Force::RodDragAnisotropy {
+                perpendicular_factor: f,
+                scale_brownian: j.b("scale_brownian", true),
+            })
         }
         "eps_adhesion" => Ok(Force::EpsAdhesion {
             range: j.f("range", 1.0).max(1e-9),

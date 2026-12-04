@@ -216,7 +216,7 @@ with $k_0$ (\code{k0}) and $F_0$ (\code{f0}) parameters. It is simulated with a 
 \vect{F} = -(f_\perp-1)\,\gamma\,\bigl(\vect{v}-(\vect{v}\cdot\hat{\vect{u}})\,\hat{\vect{u}}\bigr),
 \label{eq:roddrag}
 \end{equation}
-with $\gamma$ the friction constant, $\hat{\vect{u}}$ the rod axis and $f_\perp$ = \code{perpendicular\_factor} ($\ge1$, default 2): drag $\gamma$ along the rod and $f_\perp\gamma$ across it, while spheres keep $\gamma$. Rotation is resisted through the sideways drag on the two end nodes.
+with $\gamma$ the friction constant, $\hat{\vect{u}}$ the rod axis and $f_\perp$ = \code{perpendicular\_factor} ($\ge1$, default 2): drag $\gamma$ along the rod and $f_\perp\gamma$ across it, while spheres keep $\gamma$. Rotation is resisted through the sideways drag on the two end nodes. So that the thermal noise matches the drag (fluctuation--dissipation), the \code{brownian} force on the same nodes is multiplied across the axis by $\sqrt{f_\perp}$, which makes its variance across the axis $f_\perp$ times that along it; a rod then diffuses at $D/f_\perp$ across its axis, where isotropic noise would give $D/f_\perp^2$. No further random numbers are drawn, and \code{scale\_brownian: false} keeps the noise isotropic. For a real rod, $f_\perp$ is 2 only in the slender limit: it is about 1.2--1.35 for length-to-diameter ratios of 3.5--7 \citep{tirado1984}.
 
 \paragraph{Two-rod test.} \Cref{fig:sitebonds} repeats the six orientations of \cref{fig:rodfield} with site bonds ($n_s=3$, $n_b=4$, $K=1$, $e=1$, $R=1\,\mu$m, $\lambda=0.5$\,s$^{-1}$, $k_0=0.01$\,s$^{-1}$, $F_0=0.1$), the rods starting $0.4\,\mu$m apart, friction $\gamma=5$ and $f_\perp=2$. All six pairs are captured and pulled into contact (final gap $0.017\,\mu$m) with spines at $2.000\,\mu$m. Parallel rods end with the three facing bonds, after 16 attachments and 13 detachments: the strained diagonal bonds that form on the way are released. Capture from a distance is slowed, because a bond formed $0.4\,\mu$m apart is itself loaded ($k_{\rm off}\approx0.55$\,s$^{-1}$), so the parallel and T-end pairs hesitate 6--10\,s before pulling in.
 
@@ -381,7 +381,7 @@ Rod stability & intact iff $S<2$ (\cref{eq:rodstab}) & fails at $S=2.00$, intact
 \label{fig:valbio}
 \end{figure}
 
-\paragraph{Validation suite.} Every process and force is also validated on its own in \code{Validation/}: each case is a process-bigraph composite (\code{SimbioticsProcess}, with \code{MonodKinetics} and \code{NutrientDiffusion} where needed) run by one Python script that writes its data, figures and a short report, and checks each rule step by step against a prediction derived from the code before checking population statistics with standard errors. It covers diffusion, boundaries, cell--cell adhesion, growth and Monod kinetics, motility and chemotaxis, EPS (A01--A06), rod growth and division and death (B01--B02), and seventeen forces one at a time (F01--F17); \code{Validation/README.md} summarises the results. It led to four engine changes: boundary crossing counters that lost simultaneous crossings of two faces; \code{max\_cell\_bonds} now counted as bonds form within a step, as in Java, rather than from start-of-step counts; mass-conserving rod division (\cref{sec:growth}); and the specific growth mode. With absolute per-cell rates a Monod-driven batch culture made 5.6\% more biomass than the nutrient it consumed; with specific rates 3.1\%, the rest being the one-interval lag between coupled processes (2.2\%) and an uptake cap evaluated on the previous interval's substrate (0.9\%).
+\paragraph{Validation suite.} Every process and force is also validated on its own in \code{Validation/}: each case is a process-bigraph composite (\code{SimbioticsProcess}, with \code{MonodKinetics} and \code{NutrientDiffusion} where needed) run by one Python script that writes its data, figures and a short report, and checks each rule step by step against a prediction derived from the code before checking population statistics with standard errors. It covers diffusion, boundaries, cell--cell adhesion, growth and Monod kinetics, motility and chemotaxis, EPS (A01--A06), rod growth and division and death (B01--B02), and seventeen forces one at a time (F01--F17); \code{Validation/README.md} summarises the results. It led to five engine changes: boundary crossing counters that lost simultaneous crossings of two faces; \code{max\_cell\_bonds} now counted as bonds form within a step, as in Java, rather than from start-of-step counts; mass-conserving rod division (\cref{sec:growth}); the specific growth mode; and Brownian noise scaled with the sideways rod drag (\cref{eq:roddrag}). With absolute per-cell rates a Monod-driven batch culture made 5.6\% more biomass than the nutrient it consumed; with specific rates 3.1\%, the rest being the one-interval lag between coupled processes (2.2\%) and an uptake cap evaluated on the previous interval's substrate (0.9\%).
 
 \paragraph{Deviations we found and kept.} Several results differ from the textbook physical answer because the port follows Java: a minimum contact force $\min(r)\dt$, linear (not Hertzian) contact forces where Java's exponents are integer divisions, and inline trigger relations on extracellular chemicals that read the voxel \emph{quantity} rather than the concentration. The kinetic energy in the collision test changes by $7\times10^{-5}$ of its value, an effect of the explicit integration of the stiff contact spring and of the minimum contact force.
 
@@ -425,7 +425,7 @@ The following are additions of the port, marked as such in the model reference (
 \item \code{species\_pairs}: a short-range force by species pair, $\vect{F}_i=-s_{ab}(1-g/R)\,\hat{\vect{d}}$ for surface gap $0<g<R$; $s_{ab}>0$ attracts, $<0$ repels. It acts between nodes, so a rod feels it at its end caps only.
 \item \code{rod\_harmonic\_adhesion}: a harmonic attraction field between rods acting through three point pairs along their overlap, scaled by a per-cell matrix level (\cref{sec:rodfield}).
 \item \code{site\_adhesion}: persistent spring bonds between binding sites, several along a rod's spine and one at a sphere's centre, with a limited number of bonds per site, EPS-dependent attachment and force-dependent (Bell) detachment (\cref{sec:sitebonds}).
-\item \code{rod\_drag\_anisotropy}: drag across a rod's axis larger than along it (\cref{eq:roddrag}).
+\item \code{rod\_drag\_anisotropy}: drag across a rod's axis larger than along it, with the Brownian noise scaled to match (\cref{eq:roddrag}).
 \item \code{max\_surface\_bonds\_per\_cap} for \code{cell\_adhesion}: a limit on cell--surface bonds per end node of a rod, counted separately from cell--cell bonds.
 \item \code{random\_death}: death at constant rate $r_d$.
 \item Run-time control of growth and death rates (\code{World.set\_growth\_rate}, \code{set\_death\_rate} and the \code{growth\_rates}, \code{death\_rates} ports), per cell (\code{cell\_growth\_rates}), and as specific rates inherited by daughters (\code{specific}, \code{cell\_specific\_growth\_rates}; \cref{sec:growth}).
@@ -456,7 +456,7 @@ cd docs/Method && latexmk -pdf viva_simbiotics_methods.tex
 The schematics are Inkscape SVG files in \code{docs/Method/figures}; after editing one in Inkscape, export it with \code{inkscape figures/schematic\_X.svg --export-type=pdf}. The Figure 9 and 10 data and scripts are in \code{workspace/studies/}. The Figure 8f script (\code{playground/fig8f.py}) and the two-rod tests of \cref{fig:rodfield,fig:sitebonds} (\code{playground/biofilm\_wrinkles/two\_cell\_capture.py} with \code{--model field} and \code{--model site}) were retired from the repository; they are in commit \code{9841c0c}, and their summary figures are kept as \code{figures/fig8f\_bottom\_row.png}, \code{figures/rod\_harmonic\_two\_rods.png} and \code{figures/site\_bonds\_two\_rods.png}. The validation suite runs with \code{python Validation/run\_all.py}.
 
 \bibliographystyle{unsrtnat}
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
 \bibitem[Naylor et~al.(2017)]{naylor2017}
 J.~Naylor, H.~Fellermann, Y.~Ding, W.~K. Mohammed, N.~S. Jakubovics, J.~Mukherjee, C.~A. Biggs, P.~C. Wright and N.~Krasnogor.
 \newblock Simbiotics: a multiscale integrative platform for 3D modeling of bacterial populations.
@@ -475,6 +475,11 @@ L.~Verlet.
 G.~I. Bell.
 \newblock Models for the specific adhesion of cells to cells.
 \newblock \emph{Science}, 200(4342):618--627, 1978. doi:10.1126/science.347575.
+\bibitem[Tirado et~al.(1984)]{tirado1984}
+M.~M. Tirado, C.~L. Mart\'inez and J.~Garc\'ia de~la Torre.
+\newblock Comparison of theories for the translational and rotational diffusion coefficients of rod-like macromolecules. Application to short DNA fragments.
+\newblock \emph{J. Chem. Phys.}, 81:2047--2052, 1984.
+
 \end{thebibliography}
 
 \end{document}

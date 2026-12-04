@@ -4,7 +4,8 @@ GOAL
     F01-F16 test each force alone. A model lists many; the engine must apply
     each exactly as it would alone and add them, with no force reading
     another's intermediate result (except where that is documented:
-    rod_drag_anisotropy scales with the friction constants). Also check that
+    rod_drag_anisotropy scales with the friction constants, and multiplies
+    the brownian force on rod nodes across the axis by sqrt(factor)). Also check that
     the two random forces draw the same numbers whatever else is listed, so
     adding a force does not change a seeded run's noise.
 
@@ -23,7 +24,9 @@ SYSTEM (composite.yaml)
 PREDICTION
     F_all = sum_i F_i on every node (one step from the same initial state;
     F = m_n (x_1 - x_0 - dt v_0) / dt^2). For the random forces:
-    F_(all + random) - F_all = F_(random alone), node by node.
+    F_(all + random) - F_all = F_(random alone), node by node; for brownian
+    on a rod node, with its component across the rod axis (at the start of
+    the step) multiplied by sqrt(perpendicular_factor) (scale_brownian).
 
 MEASUREMENT / PASS
     max |F_all - sum F_i| within 1e-12 x max |F_all|; a random force's kicks
@@ -71,21 +74,24 @@ def units(forces):
     return out
 
 
-def probe(force_list):
+def probe(force_list, axes=False):
     doc, _f = base_forces()
     cfg = vk.sim_config(doc)
     cfg["spec"]["forces"] = copy.deepcopy(force_list) + [{"type": "interactions"}]
     comp = vk.build(doc)
     rec = vk.record(comp, DT, DT, ["agent_positions", "agent_masses", "agent_ends"])
     v0 = np.array(cfg["initial_velocities"])
-    out = []
+    out, ax = [], []
     for k, (e0, e1, p0, p1, m) in enumerate(zip(rec["agent_ends"][0], rec["agent_ends"][1],
                                                  rec["agent_positions"][0], rec["agent_positions"][1],
                                                  rec["agent_masses"][0])):
         x0 = np.array(e0) if e0 is not None else np.array([p0])
         x1 = np.array(e1) if e1 is not None else np.array([p1])
         out.append(m / len(x0) * (x1 - x0 - DT * v0[k]) / DT**2)
-    return np.vstack(out)
+        if axes:
+            u = None if e0 is None else (x0[1] - x0[0]) / np.linalg.norm(x0[1] - x0[0])
+            ax.extend([u] * len(x0))
+    return (np.vstack(out), ax) if axes else np.vstack(out)
 
 
 def main():
@@ -117,15 +123,25 @@ def main():
 
     # (b) random forces
     det = [f for f in forces if f["type"] != "interactions"]
+    _, node_axes = probe([], axes=True)
+    aniso = next((f for f in det if f["type"] == "rod_drag_anisotropy"), None)
+    sqrt_f = np.sqrt(aniso.get("perpendicular_factor", 2.0)) \
+        if aniso and aniso.get("scale_brownian", True) else 1.0
     ok_b = True
     rand_rows = []
     for rf in ({"type": "brownian", "constant": 0.3}, {"type": "random_walk", "constant": 0.3, "rate": 50.0}):
         r_alone = probe([rf]) - alone["interactions only (spine)"]
         r_again = probe([rf]) - alone["interactions only (spine)"]
         r_in = probe(det + [rf]) - f_all
+        expect = r_alone.copy()
+        if rf["type"] == "brownian":           # scaled across rod axes
+            for i, u in enumerate(node_axes):
+                if u is not None:
+                    par = np.dot(expect[i], u) * u
+                    expect[i] = par + sqrt_f * (expect[i] - par)
         s = np.abs(r_alone).max()
         e1 = np.abs(r_alone - r_again).max() / max(s, 1e-300)
-        e2 = np.abs(r_in - r_alone).max() / max(s, 1e-300)
+        e2 = np.abs(r_in - expect).max() / max(s, 1e-300)
         nz = int((np.linalg.norm(r_alone, axis=1) > 0).sum())
         ok = e1 == 0.0 and e2 < 1e-9 and s > 0
         ok_b &= ok

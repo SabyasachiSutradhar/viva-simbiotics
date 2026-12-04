@@ -562,7 +562,7 @@ pub fn world_from_spec(j: &Json) -> SpecResult<World> {
         .forces
         .iter()
         .map(|f| match *f {
-            Force::RodDragAnisotropy { perpendicular_factor } => perpendicular_factor,
+            Force::RodDragAnisotropy { perpendicular_factor, .. } => perpendicular_factor,
             _ => 1.0,
         })
         .fold(1.0f64, f64::max);

@@ -16,6 +16,10 @@ SYSTEM (composite.yaml; cases placed 20 um apart in one periodic box)
       (b) friction 2 + friction 3 (two entries), factor 2 (gamma = 5);
       (c) no friction, factor 2 (the term is then zero: plain free fall).
     TIME_STEP 0.01 s, 3 s.
+    B. Brownian noise across the axis: no gravity; brownian B = 1; 60 rods
+    at random orientations; friction 5; factor 2 and 4, with
+    scale_brownian true (default) and false; TIME_STEP 1/128 s (binary-exact,
+    so the composite clock never skips), 600 steps.
 
 PREDICTION (world.rs rod_drag_anisotropy; integrator x' = x + dt v + dt^2 F/m)
     Per node (mass m_n = m/2), with u the axis and the pull F = m_n g:
@@ -25,12 +29,25 @@ PREDICTION (world.rs rod_drag_anisotropy; integrator x' = x + dt v + dt^2 F/m)
       tan(phi) = sin(theta) cos(theta) (1 - 1/f) / (cos^2 theta + sin^2 theta / f).
     Spheres: v = (F/gamma)(1 - q^n) with q = 1 - gamma dt / m. No turning:
     both caps feel the same force.
+    B: each node's Brownian force is uniform on +-B/sqrt(dt) per axis
+    (variance s2 = B^2/(3 dt) per component, any direction); with
+    scale_brownian its part across the axis is multiplied by sqrt(f)
+    (fluctuation-dissipation: noise variance proportional to drag). Summed
+    over a rod's two nodes the spine force cancels, so the noise the rod
+    received in step n -> n+1 is recovered exactly from three positions:
+      S = sum_nodes [ m_n (v_{n+1} - v_n)/dt + gamma v_n + (f-1) gamma perp(v_n) ]
+    with v_n = (x_n - x_{n-1})/dt and the axis from x_n. Prediction:
+    var(S . u) = 2 s2; var of each component of S across u = 2 f s2 (scaled)
+    or 2 s2 (isotropic, the behaviour before the fix).
 
 MEASUREMENT / PASS
     Node velocities (x_{n+1} - x_n)/dt from the cap positions, every step
     (pairs of consecutive steps);
     max deviation from the prediction within 1e-9 of the terminal speed;
     axis direction unchanged to 1e-12.
+    B: both variances within 3 standard errors of the prediction (s.e. of a
+    variance from N samples: sqrt(2/N), the noise sums being independent
+    from step to step).
 
 Run:  PYTHONPATH=$PWD python Validation/F_forces/F15_rod_drag_anisotropy/code/run_rod_drag_anisotropy.py
 """
@@ -52,6 +69,8 @@ G = 1.0
 T_END = 3.0
 ANGLES = [0, 30, 45, 60, 90]
 TOL = 1e-9
+DT_B = 1.0 / 128
+B_NOISE = 1.0
 
 
 def axis(theta):
@@ -90,6 +109,63 @@ def predict(n, m_node, gamma, f, u):
     qa = 1 - gamma * DT / m_node
     qp = 1 - f * gamma * DT / m_node
     return Fpar / gamma * (1 - qa**n) + Fperp / (f * gamma) * (1 - qp**n)
+
+
+def part_b(factor, scale, nrods=60, nsteps=600):
+    """recover the Brownian force each rod received, every step."""
+    doc = vk.load_composite_doc(HERE / "composite.yaml")
+    sim = doc["state"]["simbiotics"]
+    sp = sim["config"]["spec"]
+    sp["constants"]["TIME_STEP"] = DT_B
+    sp["forces"] = [{"type": "brownian", "constant": B_NOISE}, {"type": "friction", "constant": 5.0},
+                    {"type": "rod_drag_anisotropy", "perpendicular_factor": factor,
+                     "scale_brownian": scale}, {"type": "interactions"}]
+    rng = np.random.default_rng(3)
+    cells = []
+    for k in range(nrods):
+        o = rng.normal(size=3)
+        cells.append({"species": "rod", "position": [-150.0 + 30.0 * (k % 10), -75.0 + 30.0 * (k // 10), 0.0],
+                      "orientation": list(o / np.linalg.norm(o))})
+    sp["cells"] = cells
+    sim["interval"] = DT_B
+    c = vk.build(doc)
+    w = vk.world_of(c)
+    m_node = np.array(w.masses()) / 2
+    xs = [np.array(w.rod_ends(), dtype=float)]                   # (rods, 2, 3)
+    for _ in range(nsteps):
+        before = w.step_count()
+        c.run(DT_B)
+        assert w.step_count() == before + 1
+        xs.append(np.array(w.rod_ends(), dtype=float))
+    xs = np.array(xs)                                             # (t, rods, 2, 3)
+    v = np.diff(xs, axis=0) / DT_B                                # v[n] = velocity after step n+1
+    gamma = 5.0
+    par, perp = [], []
+    for n in range(1, len(v)):
+        x_n = xs[n]                                               # positions at the start of the step
+        u = x_n[:, 1] - x_n[:, 0]
+        u /= np.linalg.norm(u, axis=1)[:, None]
+        vn, vn1 = v[n - 1], v[n]
+        vperp = vn - np.einsum("rnk,rk->rn", vn, u)[..., None] * u[:, None, :]
+        S = (m_node[:, None, None] * (vn1 - vn) / DT_B + gamma * vn
+             + (factor - 1) * gamma * vperp).sum(axis=1)          # (rods, 3)
+        sp_ = np.einsum("rk,rk->r", S, u)
+        par.append(sp_)
+        perp.append(np.linalg.norm(S - sp_[:, None] * u, axis=1) ** 2 / 2)
+    par = np.concatenate(par)
+    perp = np.concatenate(perp)
+    s2 = B_NOISE ** 2 / (3 * DT_B)
+    vpar, vperp_ = np.mean(par ** 2), np.mean(perp)
+    pred_par, pred_perp = 2 * s2, 2 * s2 * (factor if scale else 1.0)
+    se = np.sqrt(2 / len(par))
+    z_par = (vpar / pred_par - 1) / se
+    z_perp = (vperp_ / pred_perp - 1) / np.sqrt(1 / len(perp))   # mean of two components
+    ok = abs(z_par) < 3 and abs(z_perp) < 3
+    print(f"B factor {factor:g}, scale_brownian {str(scale):5s}: noise variance along "
+          f"{vpar / s2:.3f} s2 (pred {pred_par / s2:.0f}, z {z_par:+.1f}), across "
+          f"{vperp_ / s2:.3f} s2 per component (pred {pred_perp / s2:.0f}, z {z_perp:+.1f}); "
+          f"ratio across/along {vperp_ / vpar:.3f}  {vk.verdict(ok)}")
+    return ok, (factor, scale, vpar / s2, vperp_ / s2, pred_par / s2, pred_perp / s2, z_par, z_perp)
 
 
 def main():
@@ -148,12 +224,21 @@ def main():
         sideways = ", ".join(f"{a}:{p:.3f}" for a, p, _pp, _s in drift[label])
         print(f"{label:<26} max velocity error {worst:.1e} (/ terminal speed), axis change "
               f"{turn:.1e}; drift angle from the pull (deg) {sideways}  {vk.verdict(ok)}")
+    brows = []
+    for f in (2.0, 4.0):
+        for scale in (True, False):
+            ok_b, row = part_b(f, scale)
+            all_ok &= ok_b
+            brows.append(row)
+    vk.write_csv(DATA / "B_brownian_noise.csv",
+                 ["factor", "scale_brownian", "var_along_over_s2", "var_across_over_s2",
+                  "pred_along", "pred_across", "z_along", "z_across"], brows)
     vk.write_csv(DATA / "rod_drag_anisotropy.csv",
                  ["condition", "body", "vx_final", "vy_final", "vz_final", "drift_deg",
                   "drift_deg_predicted", "max_err_rel"], rows)
 
     plt = vk.plt
-    fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.9))
+    fig, (a, b, cax) = plt.subplots(1, 3, figsize=(15.5, 3.9))
     tt = np.linspace(0, 90, 200)
     for k, f in enumerate((1.0, 2.0, 4.0)):
         th = np.radians(tt)
@@ -177,6 +262,15 @@ def main():
     b.set_ylabel("speed after 3 s (um/s)")
     b.set_title("speed falls as the rod turns across the pull")
     b.legend(frameon=False, fontsize=9)
+    xs_ = np.arange(len(brows))
+    cax.bar(xs_, [r[3] / r[2] for r in brows], 0.4, color=vk.COLORS[0],
+            label="engine: across / along")
+    cax.plot(xs_, [r[5] / r[4] for r in brows], "k_", ms=22, mew=2, label="prediction")
+    cax.set_xticks(xs_, [f"factor {r[0]:g}\n{'scaled' if r[1] else 'isotropic'}" for r in brows],
+                   fontsize=8)
+    cax.set_ylabel("Brownian noise variance, across / along")
+    cax.set_title("noise across the axis scales with the drag")
+    cax.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     vk.save(fig, FIGS / "rod_drag_anisotropy.svg")
     print(f"\nOVERALL: {vk.verdict(all_ok)}")
