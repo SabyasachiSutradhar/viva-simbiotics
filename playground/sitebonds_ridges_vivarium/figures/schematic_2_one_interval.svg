@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1150" viewBox="0 0 1900 1150">
+  <defs>
+    <style>
+      text        { font-family: Helvetica, Arial, sans-serif; font-size: 20px; fill: #1a1a1a; }
+      .t          { font-size: 28px; font-weight: 700; }
+      .h          { font-size: 22px; font-weight: 700; }
+      .b          { font-weight: 700; }
+      .i          { font-style: italic; }
+      .s          { font-size: 17px; }
+      .m          { font-family: Menlo, Consolas, monospace; }
+      .mid        { text-anchor: middle; }
+      .end        { text-anchor: end; }
+      .muted      { fill: #555; }
+      .blue       { fill: #1f5fa8; }
+      .orange     { fill: #b9561a; }
+      .green      { fill: #2e7d4f; }
+      .proc       { fill: #ffffff; stroke: #333; stroke-width: 2; }
+      .step       { fill: #ffffff; stroke: #333; stroke-width: 2; stroke-dasharray: 9 5; }
+      .store      { fill: #fffdf3; stroke: #8a7a3a; stroke-width: 1.6; }
+      .box        { fill: #f4f6f9; stroke: #9aa7b8; stroke-width: 1.4; }
+      .box-blue   { fill: #eaf2fc; stroke: #2f7fd1; stroke-width: 1.6; }
+      .box-orange { fill: #fdf1e6; stroke: #e07b28; stroke-width: 1.6; }
+      .box-green  { fill: #ecf6ef; stroke: #3f9a63; stroke-width: 1.6; }
+      .box-grey   { fill: #f2f2f2; stroke: #aaa; stroke-width: 1.4; }
+      .note       { fill: #fffbe6; stroke: #d8c66a; stroke-width: 1.2; }
+      .lane       { fill: #fafafa; stroke: #ddd; stroke-width: 1; }
+      .edge       { fill: none; stroke: #444; stroke-width: 1.8; }
+      .place      { fill: none; stroke: #666; stroke-width: 1.6; }
+      .wire-in    { fill: none; stroke: #e07b28; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-out   { fill: none; stroke: #2f7fd1; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-read  { fill: none; stroke: #888; stroke-width: 1.8; stroke-dasharray: 3 4; }
+      .port       { stroke: #fff; stroke-width: 2; }
+      .port-in    { fill: #e07b28; }
+      .port-out   { fill: #2f7fd1; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f7fd1"/></marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e07b28"/></marker>
+    <marker id="arrGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+  </defs>
+  <rect id="background" width="1900" height="1150" fill="#ffffff"/>
+  <text x="40.0" y="52.0" class="t">2. One control interval: Composite.run(20 s), from t to t + 20 s</text>
+  <text x="40.0" y="84.0" class="i muted">the order process-bigraph runs things in; every interval of the 9 h run repeats it</text>
+  <g id="lanes">
+  <rect x="40.0" y="120.0" width="1820.0" height="200.0" rx="6" class="lane"/>
+  <text x="56.0" y="150.0" class="h">script (driver)</text>
+  <rect x="40.0" y="330.0" width="1820.0" height="200.0" rx="6" class="lane"/>
+  <text x="56.0" y="360.0" class="h">simbiotics (Process)</text>
+  <rect x="40.0" y="540.0" width="1820.0" height="200.0" rx="6" class="lane"/>
+  <text x="56.0" y="570.0" class="h">stores/</text>
+  <rect x="40.0" y="750.0" width="1820.0" height="200.0" rx="6" class="lane"/>
+  <text x="56.0" y="780.0" class="h">biology (Step)</text>
+  </g>
+  <g id="steps">
+  <rect x="60.0" y="586.0" width="330.0" height="150.0" rx="10" class="store"/>
+  <text x="76.0" y="620.0" class="h">①  state at t</text>
+  <text x="76.0" y="652.0" class="s">rods(t): ids, ends, masses</text>
+  <text x="76.0" y="675.0" class="s">rates(t), EPS(t), S(t)</text>
+  <text x="76.0" y="698.0" class="s">(written by step ⑤ of the</text>
+  <text x="76.0" y="721.0" class="s">previous interval)</text>
+  <rect x="420.0" y="376.0" width="330.0" height="104.0" rx="10" class="box-blue"/>
+  <text x="436.0" y="410.0" class="h">②  update(state, 20 s)</text>
+  <text x="436.0" y="442.0" class="s">set_cell_growth_rates(rates(t))</text>
+  <text x="436.0" y="465.0" class="s">set_cell_eps_levels(EPS(t))</text>
+  <rect x="780.0" y="376.0" width="330.0" height="127.0" rx="10" class="box-blue"/>
+  <text x="796.0" y="410.0" class="h">③  World.run_until(t + 20)</text>
+  <text x="796.0" y="442.0" class="s">400 engine steps of DT = 0.05 s</text>
+  <text x="796.0" y="465.0" class="s">forces, bonds, growth, division</text>
+  <text x="796.0" y="488.0" class="s">(figure 3)</text>
+  <rect x="780.0" y="586.0" width="330.0" height="127.0" rx="10" class="store"/>
+  <text x="796.0" y="620.0" class="h">④  outputs replace stores</text>
+  <text x="796.0" y="652.0" class="s">time, population, agent_ids,</text>
+  <text x="796.0" y="675.0" class="s">agent_ends, agent_masses,</text>
+  <text x="796.0" y="698.0" class="s">bond_counts  ← World(t + 20)</text>
+  <rect x="1140.0" y="796.0" width="330.0" height="150.0" rx="10" class="box-orange"/>
+  <text x="1156.0" y="830.0" class="h">⑤  update(state)</text>
+  <text x="1156.0" y="862.0" class="s">inputs changed → step runs</text>
+  <text x="1156.0" y="885.0" class="s">rates, EPS from rods(t + 20)</text>
+  <text x="1156.0" y="908.0" class="s">plate −= Σ rate · 20 s</text>
+  <text x="1156.0" y="931.0" class="s">(figure 4)</text>
+  <rect x="1140.0" y="586.0" width="330.0" height="104.0" rx="10" class="store"/>
+  <text x="1156.0" y="620.0" class="h">⑥  outputs replace stores</text>
+  <text x="1156.0" y="652.0" class="s">cell_growth_rates, cell_eps_levels,</text>
+  <text x="1156.0" y="675.0" class="s">plate_level, cell_eps  (t + 20)</text>
+  <rect x="1500.0" y="166.0" width="330.0" height="150.0" rx="10" class="box-grey"/>
+  <text x="1516.0" y="200.0" class="h">⑦  read the stores</text>
+  <text x="1516.0" y="232.0" class="s">every 180 s: keep a frame</text>
+  <text x="1516.0" y="255.0" class="s">every 120 s: log + history</text>
+  <text x="1516.0" y="278.0" class="s">stop: box wall, rod cap,</text>
+  <text x="1516.0" y="301.0" class="s">wall clock, t_end</text>
+  <rect x="1500.0" y="796.0" width="330.0" height="127.0" rx="10" class="box-orange"/>
+  <text x="1516.0" y="830.0" class="h">⑧  next run: called again</text>
+  <text x="1516.0" y="862.0" class="s">same time as in ⑤ →</text>
+  <text x="1516.0" y="885.0" class="s">returns the cached update,</text>
+  <text x="1516.0" y="908.0" class="s">draws no nutrient</text>
+  </g>
+  <g id="arrows">
+  <path d="M390,661 C405,661 405,428 416,428" class="edge" marker-end="url(#arr)"/>
+  <path d="M750,428 C765,428 765,440 776,440" class="edge" marker-end="url(#arr)"/>
+  <path d="M1110,650 C1125,650 1125,871 1136,871" class="edge" marker-end="url(#arr)"/>
+  <path d="M1470,638 C1485,638 1485,241 1496,241" class="edge" marker-end="url(#arr)"/>
+  <line x1="945.0" y1="503.0" x2="945.0" y2="582.0" class="edge" marker-end="url(#arr)"/>
+  <line x1="1305.0" y1="796.0" x2="1305.0" y2="694.0" class="edge" marker-end="url(#arr)"/>
+  <path d="M1665,316 L1665,792" class="wire-read" marker-end="url(#arrGrey)"/>
+  <text x="1675.0" y="616.0" class="s i muted">next Composite.run(20 s)</text>
+  </g>
+  <g id="notes">
+  <rect x="60.0" y="964.0" width="1800.0" height="130.0" rx="10" class="note"/>
+  <text x="76.0" y="996.0" class="s">Why the step is never one interval behind: a Step runs right after the process whose outputs it reads, so the</text>
+  <text x="76.0" y="1022.0" class="s">rates the engine uses from t on are computed from the rods at t — the same order as the original loop.</text>
+  <text x="76.0" y="1048.0" class="s">Why ⑧ matters: process-bigraph runs a Step at the end of Composite.run and again at the start of the next call.</text>
+  <text x="76.0" y="1074.0" class="s">PlateNutrientEPS remembers the engine time of its last update and repeats it unchanged: one draw per interval.</text>
+  </g>
+</svg>

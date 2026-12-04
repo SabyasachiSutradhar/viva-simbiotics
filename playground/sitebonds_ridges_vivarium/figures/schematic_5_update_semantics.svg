@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1190" viewBox="0 0 1900 1190">
+  <defs>
+    <style>
+      text        { font-family: Helvetica, Arial, sans-serif; font-size: 20px; fill: #1a1a1a; }
+      .t          { font-size: 28px; font-weight: 700; }
+      .h          { font-size: 22px; font-weight: 700; }
+      .b          { font-weight: 700; }
+      .i          { font-style: italic; }
+      .s          { font-size: 17px; }
+      .m          { font-family: Menlo, Consolas, monospace; }
+      .mid        { text-anchor: middle; }
+      .end        { text-anchor: end; }
+      .muted      { fill: #555; }
+      .blue       { fill: #1f5fa8; }
+      .orange     { fill: #b9561a; }
+      .green      { fill: #2e7d4f; }
+      .proc       { fill: #ffffff; stroke: #333; stroke-width: 2; }
+      .step       { fill: #ffffff; stroke: #333; stroke-width: 2; stroke-dasharray: 9 5; }
+      .store      { fill: #fffdf3; stroke: #8a7a3a; stroke-width: 1.6; }
+      .box        { fill: #f4f6f9; stroke: #9aa7b8; stroke-width: 1.4; }
+      .box-blue   { fill: #eaf2fc; stroke: #2f7fd1; stroke-width: 1.6; }
+      .box-orange { fill: #fdf1e6; stroke: #e07b28; stroke-width: 1.6; }
+      .box-green  { fill: #ecf6ef; stroke: #3f9a63; stroke-width: 1.6; }
+      .box-grey   { fill: #f2f2f2; stroke: #aaa; stroke-width: 1.4; }
+      .note       { fill: #fffbe6; stroke: #d8c66a; stroke-width: 1.2; }
+      .lane       { fill: #fafafa; stroke: #ddd; stroke-width: 1; }
+      .edge       { fill: none; stroke: #444; stroke-width: 1.8; }
+      .place      { fill: none; stroke: #666; stroke-width: 1.6; }
+      .wire-in    { fill: none; stroke: #e07b28; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-out   { fill: none; stroke: #2f7fd1; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-read  { fill: none; stroke: #888; stroke-width: 1.8; stroke-dasharray: 3 4; }
+      .port       { stroke: #fff; stroke-width: 2; }
+      .port-in    { fill: #e07b28; }
+      .port-out   { fill: #2f7fd1; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f7fd1"/></marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e07b28"/></marker>
+    <marker id="arrGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+  </defs>
+  <rect id="background" width="1900" height="1190" fill="#ffffff"/>
+  <text x="40.0" y="52.0" class="t">5. What an update does to a store: deltas vs. overwrite</text>
+  <text x="40.0" y="84.0" class="i muted">a process returns an update dict; the store's schema decides how it is applied</text>
+  <g id="rules">
+  <rect x="40.0" y="120.0" width="880.0" height="130.0" rx="10" class="box-green"/>
+  <text x="56.0" y="154.0" class="h">additive delta  (schema: float, map[float], ...)</text>
+  <text x="56.0" y="186.0" class="s">store ← store + update</text>
+  <text x="56.0" y="210.0" class="s">two writers compose:  +0.3 and −0.1  →  net +0.2</text>
+  <text x="56.0" y="234.0" class="s">use for amounts that several processes change</text>
+  <rect x="980.0" y="120.0" width="880.0" height="130.0" rx="10" class="box-blue"/>
+  <text x="996.0" y="154.0" class="h">overwrite[T]  (replace)</text>
+  <text x="996.0" y="186.0" class="s">store ← update</text>
+  <text x="996.0" y="210.0" class="s">the last writer wins; nothing accumulates</text>
+  <text x="996.0" y="234.0" class="s">use for readings: the current time, positions, a setpoint</text>
+  </g>
+  <g id="example">
+  <text x="40.0" y="300.0" class="b s">example: float</text>
+  <ellipse cx="150.0" cy="350.0" rx="90.0" ry="26.0" class="store"/>
+  <text x="150.0" y="357.0" class="mid m">10.0</text>
+  <line x1="240.0" y1="350.0" x2="370.0" y2="350.0" class="edge" marker-end="url(#arr)"/>
+  <text x="305.0" y="336.0" class="s mid">update +0.3, −0.1</text>
+  <ellipse cx="460.0" cy="350.0" rx="90.0" ry="26.0" class="store"/>
+  <text x="460.0" y="357.0" class="mid m">10.2</text>
+  <text x="980.0" y="300.0" class="b s">example: overwrite[float]</text>
+  <ellipse cx="1090.0" cy="350.0" rx="90.0" ry="26.0" class="store"/>
+  <text x="1090.0" y="357.0" class="mid m">10.0</text>
+  <line x1="1180.0" y1="350.0" x2="1310.0" y2="350.0" class="edge" marker-end="url(#arr)"/>
+  <text x="1245.0" y="336.0" class="s mid">update 12.5</text>
+  <ellipse cx="1400.0" cy="350.0" rx="90.0" ry="26.0" class="store"/>
+  <text x="1400.0" y="357.0" class="mid m">12.5</text>
+  </g>
+  <g id="table">
+  <text x="40.0" y="420.0" class="h">This composite</text>
+  <rect x="30.0" y="436.0" width="1840.0" height="38.0" rx="0" class="box-grey"/>
+  <text x="40.0" y="464.0" class="b">store</text>
+  <text x="330.0" y="464.0" class="b">written by</text>
+  <text x="560.0" y="464.0" class="b">returned update</text>
+  <text x="1180.0" y="464.0" class="b">schema</text>
+  <text x="1540.0" y="464.0" class="b">applied as</text>
+  <text x="40.0" y="504.0" class="m s">time</text>
+  <text x="330.0" y="504.0" class="s blue">simbiotics</text>
+  <text x="560.0" y="504.0" class="m s">world.time()  (s)</text>
+  <text x="1180.0" y="504.0" class="m s">overwrite[float]</text>
+  <text x="1540.0" y="504.0" class="s">replace</text>
+  <rect x="30.0" y="516.0" width="1840.0" height="40.0" rx="0" class="lane"/>
+  <text x="40.0" y="544.0" class="m s">population</text>
+  <text x="330.0" y="544.0" class="s blue">simbiotics</text>
+  <text x="560.0" y="544.0" class="m s">world.population()</text>
+  <text x="1180.0" y="544.0" class="m s">overwrite[float]</text>
+  <text x="1540.0" y="544.0" class="s">replace</text>
+  <text x="40.0" y="584.0" class="m s">agent_ids</text>
+  <text x="330.0" y="584.0" class="s blue">simbiotics</text>
+  <text x="560.0" y="584.0" class="m s">[id, ...]</text>
+  <text x="1180.0" y="584.0" class="m s">overwrite[list]</text>
+  <text x="1540.0" y="584.0" class="s">replace</text>
+  <rect x="30.0" y="596.0" width="1840.0" height="40.0" rx="0" class="lane"/>
+  <text x="40.0" y="624.0" class="m s">agent_ends</text>
+  <text x="330.0" y="624.0" class="s blue">simbiotics</text>
+  <text x="560.0" y="624.0" class="m s">[[p0, p1], ...]  (µm)</text>
+  <text x="1180.0" y="624.0" class="m s">overwrite[list]</text>
+  <text x="1540.0" y="624.0" class="s">replace</text>
+  <text x="40.0" y="664.0" class="m s">agent_masses</text>
+  <text x="330.0" y="664.0" class="s blue">simbiotics</text>
+  <text x="560.0" y="664.0" class="m s">[m, ...]</text>
+  <text x="1180.0" y="664.0" class="m s">overwrite[list]</text>
+  <text x="1540.0" y="664.0" class="s">replace</text>
+  <rect x="30.0" y="676.0" width="1840.0" height="40.0" rx="0" class="lane"/>
+  <text x="40.0" y="704.0" class="m s">bond_counts</text>
+  <text x="330.0" y="704.0" class="s blue">simbiotics</text>
+  <text x="560.0" y="704.0" class="m s">{spine, cell_surface, site, ...}</text>
+  <text x="1180.0" y="704.0" class="m s">overwrite[map[float]]</text>
+  <text x="1540.0" y="704.0" class="s">replace</text>
+  <text x="40.0" y="744.0" class="m s">cell_growth_rates</text>
+  <text x="330.0" y="744.0" class="s orange">biology</text>
+  <text x="560.0" y="744.0" class="m s">{id: μ_i m_i}  (mass/s)</text>
+  <text x="1180.0" y="744.0" class="m s">overwrite[map[float]]</text>
+  <text x="1540.0" y="744.0" class="s">replace</text>
+  <rect x="30.0" y="756.0" width="1840.0" height="40.0" rx="0" class="lane"/>
+  <text x="40.0" y="784.0" class="m s">cell_eps_levels</text>
+  <text x="330.0" y="784.0" class="s orange">biology</text>
+  <text x="560.0" y="784.0" class="m s">{id: e_i}</text>
+  <text x="1180.0" y="784.0" class="m s">overwrite[map[float]]</text>
+  <text x="1540.0" y="784.0" class="s">replace</text>
+  <text x="40.0" y="824.0" class="m s">plate_level</text>
+  <text x="330.0" y="824.0" class="s orange">biology</text>
+  <text x="560.0" y="824.0" class="m s">S</text>
+  <text x="1180.0" y="824.0" class="m s">overwrite[float]</text>
+  <text x="1540.0" y="824.0" class="s">replace</text>
+  <rect x="30.0" y="836.0" width="1840.0" height="40.0" rx="0" class="lane"/>
+  <text x="40.0" y="864.0" class="m s">cell_eps</text>
+  <text x="330.0" y="864.0" class="s orange">biology</text>
+  <text x="560.0" y="864.0" class="m s">[e_i, ...]</text>
+  <text x="1180.0" y="864.0" class="m s">overwrite[list]</text>
+  <text x="1540.0" y="864.0" class="s">replace</text>
+  </g>
+  <g id="deltas-note">
+  <rect x="40.0" y="904.0" width="1820.0" height="193.0" rx="10" class="note"/>
+  <text x="56.0" y="938.0" class="h">Where are the deltas?</text>
+  <text x="56.0" y="970.0" class="s">None of these ports is additive: each store has exactly one writer and holds an absolute reading, so overwrite is the right rule.</text>
+  <text x="56.0" y="997.0" class="s">Two quantities do change by deltas, inside the processes rather than through stores:</text>
+  <text x="56.0" y="1024.0" class="s">  • mass: the engine adds rate_i · DT to every cell each engine step (400 times per interval);</text>
+  <text x="56.0" y="1051.0" class="s">  • plate nutrient: the step subtracts Σ rate_i · 20 s from its pool each interval (S = left / N_plate).</text>
+  <text x="56.0" y="1078.0" class="s">To let another process also feed or drain the plate, the pool would become a float store and the step would return −Σ rate_i · 20 s as a delta.</text>
+  </g>
+</svg>

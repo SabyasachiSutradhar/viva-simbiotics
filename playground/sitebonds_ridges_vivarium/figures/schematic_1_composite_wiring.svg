@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1400" viewBox="0 0 1900 1400">
+  <defs>
+    <style>
+      text        { font-family: Helvetica, Arial, sans-serif; font-size: 20px; fill: #1a1a1a; }
+      .t          { font-size: 28px; font-weight: 700; }
+      .h          { font-size: 22px; font-weight: 700; }
+      .b          { font-weight: 700; }
+      .i          { font-style: italic; }
+      .s          { font-size: 17px; }
+      .m          { font-family: Menlo, Consolas, monospace; }
+      .mid        { text-anchor: middle; }
+      .end        { text-anchor: end; }
+      .muted      { fill: #555; }
+      .blue       { fill: #1f5fa8; }
+      .orange     { fill: #b9561a; }
+      .green      { fill: #2e7d4f; }
+      .proc       { fill: #ffffff; stroke: #333; stroke-width: 2; }
+      .step       { fill: #ffffff; stroke: #333; stroke-width: 2; stroke-dasharray: 9 5; }
+      .store      { fill: #fffdf3; stroke: #8a7a3a; stroke-width: 1.6; }
+      .box        { fill: #f4f6f9; stroke: #9aa7b8; stroke-width: 1.4; }
+      .box-blue   { fill: #eaf2fc; stroke: #2f7fd1; stroke-width: 1.6; }
+      .box-orange { fill: #fdf1e6; stroke: #e07b28; stroke-width: 1.6; }
+      .box-green  { fill: #ecf6ef; stroke: #3f9a63; stroke-width: 1.6; }
+      .box-grey   { fill: #f2f2f2; stroke: #aaa; stroke-width: 1.4; }
+      .note       { fill: #fffbe6; stroke: #d8c66a; stroke-width: 1.2; }
+      .lane       { fill: #fafafa; stroke: #ddd; stroke-width: 1; }
+      .edge       { fill: none; stroke: #444; stroke-width: 1.8; }
+      .place      { fill: none; stroke: #666; stroke-width: 1.6; }
+      .wire-in    { fill: none; stroke: #e07b28; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-out   { fill: none; stroke: #2f7fd1; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-read  { fill: none; stroke: #888; stroke-width: 1.8; stroke-dasharray: 3 4; }
+      .port       { stroke: #fff; stroke-width: 2; }
+      .port-in    { fill: #e07b28; }
+      .port-out   { fill: #2f7fd1; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f7fd1"/></marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e07b28"/></marker>
+    <marker id="arrGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+  </defs>
+  <rect id="background" width="1900" height="1400" fill="#ffffff"/>
+  <text x="40.0" y="52.0" class="t">1. The composite: processes, ports, stores and wires</text>
+  <text x="40.0" y="84.0" class="i muted">biofilm_bacillus_SiteBonds_vivarium.py — the document built by colony_composite()</text>
+  <g id="bigraph-tree">
+  <text x="40.0" y="140.0" class="h">State tree (place edges)</text>
+  <ellipse cx="250.0" cy="185.0" rx="60.0" ry="24.0" class="store"/>
+  <text x="250.0" y="192.0" class="b mid">root</text>
+  <line x1="250.0" y1="209.0" x2="90.0" y2="241.0" class="place"/>
+  <line x1="250.0" y1="209.0" x2="250.0" y2="241.0" class="place"/>
+  <line x1="250.0" y1="209.0" x2="410.0" y2="241.0" class="place"/>
+  <rect x="22.0" y="241.0" width="136.0" height="48.0" rx="0" class="proc"/>
+  <text x="90.0" y="272.0" class="mid">simbiotics</text>
+  <ellipse cx="250.0" cy="265.0" rx="62.0" ry="24.0" class="store"/>
+  <text x="250.0" y="272.0" class="mid">stores</text>
+  <rect x="342.0" y="241.0" width="136.0" height="48.0" rx="0" class="step"/>
+  <text x="410.0" y="272.0" class="mid">biology</text>
+  <text x="40.0" y="330.0" class="s muted">Processes and steps sit next to</text>
+  <text x="40.0" y="354.0" class="s muted">the store they are wired to.</text>
+  </g>
+  <g id="legend">
+  <rect x="1340.0" y="120.0" width="520.0" height="250.0" rx="10" class="box-grey"/>
+  <text x="1358.0" y="154.0" class="h">Legend</text>
+  <rect x="1360.0" y="172.0" width="60.0" height="30.0" rx="0" class="proc"/>
+  <text x="1436.0" y="194.0" class="s">Process (runs every interval)</text>
+  <rect x="1360.0" y="212.0" width="60.0" height="30.0" rx="0" class="step"/>
+  <text x="1436.0" y="234.0" class="s">Step (runs after its inputs change)</text>
+  <ellipse cx="1390.0" cy="270.0" rx="30.0" ry="15.0" class="store"/>
+  <text x="1436.0" y="276.0" class="s">Store (a value in the state tree)</text>
+  <circle cx="1376.0" cy="306.0" r="7" class="port port-out"/>
+  <line x1="1384.0" y1="306.0" x2="1420.0" y2="306.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <text x="1436.0" y="312.0" class="s">output port → store (writes)</text>
+  <circle cx="1376.0" cy="342.0" r="7" class="port port-in"/>
+  <line x1="1420.0" y1="342.0" x2="1384.0" y2="342.0" class="wire-in" marker-end="url(#arrOrange)"/>
+  <text x="1436.0" y="348.0" class="s">store → input port (reads)</text>
+  </g>
+  <g id="simbiotics-process">
+  <rect x="60.0" y="410.0" width="410.0" height="828.0" rx="6" class="proc"/>
+  <text x="80.0" y="446.0" class="h">simbiotics</text>
+  <text x="80.0" y="472.0" class="s muted">SimbioticsProcess · Process · interval 20 s</text>
+  </g>
+  <g id="biology-step">
+  <rect x="1430.0" y="410.0" width="410.0" height="828.0" rx="6" class="step"/>
+  <text x="1450.0" y="446.0" class="h">biology</text>
+  <text x="1450.0" y="472.0" class="s muted">PlateNutrientEPS · Step</text>
+  </g>
+  <g id="stores">
+  <text x="950.0" y="392.0" class="h mid">stores/</text>
+  <ellipse cx="950.0" cy="540.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="538.0" class="b mid">cell_growth_rates</text>
+  <text x="950.0" y="559.0" class="s mid muted m">overwrite[map[float]]</text>
+  <ellipse cx="950.0" cy="612.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="610.0" class="b mid">cell_eps_levels</text>
+  <text x="950.0" y="631.0" class="s mid muted m">overwrite[map[float]]</text>
+  <ellipse cx="950.0" cy="684.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="682.0" class="b mid">time</text>
+  <text x="950.0" y="703.0" class="s mid muted m">overwrite[float]</text>
+  <ellipse cx="950.0" cy="756.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="754.0" class="b mid">agent_ids</text>
+  <text x="950.0" y="775.0" class="s mid muted m">overwrite[list]</text>
+  <ellipse cx="950.0" cy="828.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="826.0" class="b mid">agent_ends</text>
+  <text x="950.0" y="847.0" class="s mid muted m">overwrite[list]</text>
+  <ellipse cx="950.0" cy="900.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="898.0" class="b mid">agent_masses</text>
+  <text x="950.0" y="919.0" class="s mid muted m">overwrite[list]</text>
+  <ellipse cx="950.0" cy="972.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="970.0" class="b mid">population</text>
+  <text x="950.0" y="991.0" class="s mid muted m">overwrite[float]</text>
+  <ellipse cx="950.0" cy="1044.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="1042.0" class="b mid">bond_counts</text>
+  <text x="950.0" y="1063.0" class="s mid muted m">overwrite[map[float]]</text>
+  <ellipse cx="950.0" cy="1116.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="1114.0" class="b mid">plate_level</text>
+  <text x="950.0" y="1135.0" class="s mid muted m">overwrite[float]</text>
+  <ellipse cx="950.0" cy="1188.0" rx="200.0" ry="29.0" class="store"/>
+  <text x="950.0" y="1186.0" class="b mid">cell_eps</text>
+  <text x="950.0" y="1207.0" class="s mid muted m">overwrite[list]</text>
+  </g>
+  <g id="ports-and-wires">
+  <circle cx="470.0" cy="540.0" r="9" class="port port-in"/>
+  <text x="452.0" y="547.0" class="end">cell_growth_rates</text>
+  <line x1="746.0" y1="540.0" x2="482.0" y2="540.0" class="wire-in" marker-end="url(#arrOrange)"/>
+  <circle cx="1430.0" cy="540.0" r="9" class="port port-out"/>
+  <text x="1448.0" y="547.0">cell_growth_rates</text>
+  <line x1="1420.0" y1="540.0" x2="1154.0" y2="540.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="470.0" cy="612.0" r="9" class="port port-in"/>
+  <text x="452.0" y="619.0" class="end">cell_eps_levels</text>
+  <line x1="746.0" y1="612.0" x2="482.0" y2="612.0" class="wire-in" marker-end="url(#arrOrange)"/>
+  <circle cx="1430.0" cy="612.0" r="9" class="port port-out"/>
+  <text x="1448.0" y="619.0">cell_eps_levels</text>
+  <line x1="1420.0" y1="612.0" x2="1154.0" y2="612.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="470.0" cy="684.0" r="9" class="port port-out"/>
+  <text x="452.0" y="691.0" class="end">time</text>
+  <line x1="480.0" y1="684.0" x2="746.0" y2="684.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="1430.0" cy="684.0" r="9" class="port port-in"/>
+  <text x="1448.0" y="691.0">time</text>
+  <line x1="1154.0" y1="684.0" x2="1418.0" y2="684.0" class="wire-in" marker-end="url(#arrOrange)"/>
+  <circle cx="470.0" cy="756.0" r="9" class="port port-out"/>
+  <text x="452.0" y="763.0" class="end">agent_ids</text>
+  <line x1="480.0" y1="756.0" x2="746.0" y2="756.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="1430.0" cy="756.0" r="9" class="port port-in"/>
+  <text x="1448.0" y="763.0">agent_ids</text>
+  <line x1="1154.0" y1="756.0" x2="1418.0" y2="756.0" class="wire-in" marker-end="url(#arrOrange)"/>
+  <circle cx="470.0" cy="828.0" r="9" class="port port-out"/>
+  <text x="452.0" y="835.0" class="end">agent_ends</text>
+  <line x1="480.0" y1="828.0" x2="746.0" y2="828.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="1430.0" cy="828.0" r="9" class="port port-in"/>
+  <text x="1448.0" y="835.0">agent_ends</text>
+  <line x1="1154.0" y1="828.0" x2="1418.0" y2="828.0" class="wire-in" marker-end="url(#arrOrange)"/>
+  <circle cx="470.0" cy="900.0" r="9" class="port port-out"/>
+  <text x="452.0" y="907.0" class="end">agent_masses</text>
+  <line x1="480.0" y1="900.0" x2="746.0" y2="900.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="1430.0" cy="900.0" r="9" class="port port-in"/>
+  <text x="1448.0" y="907.0">agent_masses</text>
+  <line x1="1154.0" y1="900.0" x2="1418.0" y2="900.0" class="wire-in" marker-end="url(#arrOrange)"/>
+  <circle cx="470.0" cy="972.0" r="9" class="port port-out"/>
+  <text x="452.0" y="979.0" class="end">population</text>
+  <line x1="480.0" y1="972.0" x2="746.0" y2="972.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="470.0" cy="1044.0" r="9" class="port port-out"/>
+  <text x="452.0" y="1051.0" class="end">bond_counts</text>
+  <line x1="480.0" y1="1044.0" x2="746.0" y2="1044.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="1430.0" cy="1116.0" r="9" class="port port-out"/>
+  <text x="1448.0" y="1123.0">plate_level</text>
+  <line x1="1420.0" y1="1116.0" x2="1154.0" y2="1116.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <circle cx="1430.0" cy="1188.0" r="9" class="port port-out"/>
+  <text x="1448.0" y="1195.0">cell_eps</text>
+  <line x1="1420.0" y1="1188.0" x2="1154.0" y2="1188.0" class="wire-out" marker-end="url(#arrBlue)"/>
+  <text x="452.0" y="502.0" class="s i muted end">inputs</text>
+  <text x="452.0" y="646.0" class="s i muted end">outputs</text>
+  <text x="1448.0" y="502.0" class="s i muted">outputs</text>
+  <text x="1448.0" y="646.0" class="s i muted">inputs</text>
+  <text x="1448.0" y="1078.0" class="s i muted">outputs</text>
+  </g>
+  <g id="notes">
+  <rect x="60.0" y="1272.0" width="860.0" height="98.0" rx="10" class="note"/>
+  <text x="76.0" y="1304.0" class="s">Every simbiotics port is overwrite[...]: each update REPLACES the store</text>
+  <text x="76.0" y="1328.0" class="s">with the World's current reading (see figure 5).</text>
+  <text x="76.0" y="1352.0" class="s">Unwired SimbioticsProcess ports (growth_rates, divide_cells, ...) are unused.</text>
+  <rect x="980.0" y="1272.0" width="860.0" height="98.0" rx="10" class="note"/>
+  <text x="996.0" y="1304.0" class="s">The script never writes a store. It runs Composite.run(20 s) and reads</text>
+  <text x="996.0" y="1328.0" class="s">agent_ends, cell_eps, plate_level, bond_counts, ... for the figures and</text>
+  <text x="996.0" y="1352.0" class="s">movies (figure 6). World.site_bond_points() is read once, at the end.</text>
+  </g>
+</svg>

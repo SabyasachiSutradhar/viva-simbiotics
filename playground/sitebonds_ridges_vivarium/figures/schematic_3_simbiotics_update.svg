@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1000" viewBox="0 0 1900 1000">
+  <defs>
+    <style>
+      text        { font-family: Helvetica, Arial, sans-serif; font-size: 20px; fill: #1a1a1a; }
+      .t          { font-size: 28px; font-weight: 700; }
+      .h          { font-size: 22px; font-weight: 700; }
+      .b          { font-weight: 700; }
+      .i          { font-style: italic; }
+      .s          { font-size: 17px; }
+      .m          { font-family: Menlo, Consolas, monospace; }
+      .mid        { text-anchor: middle; }
+      .end        { text-anchor: end; }
+      .muted      { fill: #555; }
+      .blue       { fill: #1f5fa8; }
+      .orange     { fill: #b9561a; }
+      .green      { fill: #2e7d4f; }
+      .proc       { fill: #ffffff; stroke: #333; stroke-width: 2; }
+      .step       { fill: #ffffff; stroke: #333; stroke-width: 2; stroke-dasharray: 9 5; }
+      .store      { fill: #fffdf3; stroke: #8a7a3a; stroke-width: 1.6; }
+      .box        { fill: #f4f6f9; stroke: #9aa7b8; stroke-width: 1.4; }
+      .box-blue   { fill: #eaf2fc; stroke: #2f7fd1; stroke-width: 1.6; }
+      .box-orange { fill: #fdf1e6; stroke: #e07b28; stroke-width: 1.6; }
+      .box-green  { fill: #ecf6ef; stroke: #3f9a63; stroke-width: 1.6; }
+      .box-grey   { fill: #f2f2f2; stroke: #aaa; stroke-width: 1.4; }
+      .note       { fill: #fffbe6; stroke: #d8c66a; stroke-width: 1.2; }
+      .lane       { fill: #fafafa; stroke: #ddd; stroke-width: 1; }
+      .edge       { fill: none; stroke: #444; stroke-width: 1.8; }
+      .place      { fill: none; stroke: #666; stroke-width: 1.6; }
+      .wire-in    { fill: none; stroke: #e07b28; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-out   { fill: none; stroke: #2f7fd1; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-read  { fill: none; stroke: #888; stroke-width: 1.8; stroke-dasharray: 3 4; }
+      .port       { stroke: #fff; stroke-width: 2; }
+      .port-in    { fill: #e07b28; }
+      .port-out   { fill: #2f7fd1; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f7fd1"/></marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e07b28"/></marker>
+    <marker id="arrGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+  </defs>
+  <rect id="background" width="1900" height="1000" fill="#ffffff"/>
+  <text x="40.0" y="52.0" class="t">3. Inside simbiotics: SimbioticsProcess.update(state, 20 s)</text>
+  <text x="40.0" y="84.0" class="i muted">the Rust Simbiotics World; Python only passes values in and reads values out</text>
+  <g id="flow">
+  <rect x="60.0" y="130.0" width="660.0" height="106.0" rx="10" class="box-orange"/>
+  <text x="76.0" y="164.0" class="h">inputs (from stores)</text>
+  <text x="76.0" y="196.0" class="m s">cell_growth_rates  {id: mass/s}</text>
+  <text x="76.0" y="220.0" class="m s">cell_eps_levels    {id: e}</text>
+  <line x1="390.0" y1="236.0" x2="390.0" y2="278.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="60.0" y="282.0" width="660.0" height="154.0" rx="10" class="box-blue"/>
+  <text x="76.0" y="316.0" class="h">apply to the World</text>
+  <text x="76.0" y="348.0" class="s">world.set_cell_growth_rates(ids, rates)</text>
+  <text x="76.0" y="372.0" class="s">world.set_cell_eps_levels(ids, levels)</text>
+  <text x="76.0" y="396.0" class="s">(a daughter born during the interval keeps</text>
+  <text x="76.0" y="420.0" class="s"> its mother's values until the next update)</text>
+  <line x1="390.0" y1="436.0" x2="390.0" y2="478.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="60.0" y="482.0" width="660.0" height="178.0" rx="10" class="box-blue"/>
+  <text x="76.0" y="516.0" class="h">world.run_until(t + 20 s)</text>
+  <text x="76.0" y="548.0" class="s">repeat 400 times (TIME_STEP DT = 0.05 s):</text>
+  <text x="76.0" y="572.0" class="s">   sum the forces on every node  →</text>
+  <text x="76.0" y="596.0" class="s">   move the nodes (overdamped, with drag)</text>
+  <text x="76.0" y="620.0" class="s">   grow every rod, divide long ones</text>
+  <text x="76.0" y="644.0" class="s">   form / break site bonds and substrate bonds</text>
+  <line x1="390.0" y1="660.0" x2="390.0" y2="702.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="60.0" y="706.0" width="660.0" height="130.0" rx="10" class="box-blue"/>
+  <text x="76.0" y="740.0" class="h">read out  (_readout)</text>
+  <text x="76.0" y="772.0" class="s">time, population, agent_ids, agent_masses,</text>
+  <text x="76.0" y="796.0" class="s">agent_ends = both end caps of every rod,</text>
+  <text x="76.0" y="820.0" class="s">bond_counts = {spine, cell_surface, site, site_formed, site_ended}</text>
+  <line x1="390.0" y1="836.0" x2="390.0" y2="878.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="60.0" y="882.0" width="660.0" height="82.0" rx="10" class="box-grey"/>
+  <text x="76.0" y="916.0" class="h">outputs → stores (replace)</text>
+  <text x="76.0" y="948.0" class="s">returned as one dict; every port is overwrite[...]</text>
+  </g>
+  <g id="engine-step">
+  <path d="M720,542 C770,542 750,170 796,170" class="edge" marker-end="url(#arr)"/>
+  <text x="800.0" y="140.0" class="h">one engine step (DT = 0.05 s) — the model() spec</text>
+  <rect x="800.0" y="165.0" width="1060.0" height="78.0" rx="10" class="box"/>
+  <text x="814.0" y="197.0" class="b">collisions_complete</text>
+  <text x="814.0" y="229.0" class="s">rod-rod contact, segment to segment: spring k = 100 on overlap</text>
+  <rect x="800.0" y="257.0" width="1060.0" height="174.0" rx="10" class="box-orange"/>
+  <text x="814.0" y="289.0" class="b">site_adhesion  (cell–cell bonds)</text>
+  <text x="814.0" y="321.0" class="s">3 sites per spine (ends + middle), ≤ 3 bonds per site, ≤ 1 bond per partner cell</text>
+  <text x="814.0" y="345.0" class="s">attach every 1 s, gap &lt; 0.5 µm:  P = 1 − exp(−1/s · e · 1 s)</text>
+  <text x="814.0" y="369.0" class="s">spring  F = 10 · e · max(d − 2r, 0)   (tension only)</text>
+  <text x="814.0" y="393.0" class="s">detach at  k0 · exp(|F| / F0) = 1e−4/s · exp(|F| / 100);  break if gap &gt; 0.5 µm</text>
+  <text x="814.0" y="417.0" class="s">e = mean EPS level of the two cells  ← cell_eps_levels</text>
+  <rect x="800.0" y="445.0" width="1060.0" height="78.0" rx="10" class="box"/>
+  <text x="814.0" y="477.0" class="b">friction + rod_drag_anisotropy</text>
+  <text x="814.0" y="509.0" class="s">drag 5 along a rod, 2 × 5 = 10 across it</text>
+  <rect x="800.0" y="537.0" width="1060.0" height="78.0" rx="10" class="box"/>
+  <text x="814.0" y="569.0" class="b">brownian, gravity</text>
+  <text x="814.0" y="601.0" class="s">thermal jitter 0.1;  pull towards the agar 0.1</text>
+  <rect x="800.0" y="629.0" width="1060.0" height="102.0" rx="10" class="box"/>
+  <text x="814.0" y="661.0" class="b">interactions  (substrate bonds + spines)</text>
+  <text x="814.0" y="693.0" class="s">each end cap binds the agar: ≤ 1 bond per cap, k = 1, rate 1/s, breaks past 50 % stretch</text>
+  <text x="814.0" y="717.0" class="s">spine spring holds each rod's two end nodes together</text>
+  <rect x="800.0" y="745.0" width="1060.0" height="150.0" rx="10" class="box-orange"/>
+  <text x="814.0" y="777.0" class="b">behaviours</text>
+  <text x="814.0" y="809.0" class="s">constant_growth: mass += rate · DT   ← cell_growth_rates</text>
+  <text x="814.0" y="833.0" class="s">mitosis: a rod splits end to end when L ≥ 2 L_birth + 2 r</text>
+  <text x="814.0" y="857.0" class="s">  (each daughter half the mass; its bonds move to the nearest site)</text>
+  <text x="814.0" y="881.0" class="s">cell_adhesion: the 'adhesin' sites that make substrate bonds</text>
+  <text x="800.0" y="931.0" class="s i orange">orange: where the biology step's values enter the physics</text>
+  </g>
+</svg>

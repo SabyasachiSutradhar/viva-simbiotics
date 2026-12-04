@@ -50,6 +50,10 @@ Port semantics
 * ``cell_eps_rates`` input: ``{cell_id (str): rate}`` sets the ``eps_secretion``
   rate (inert volume/s) of individual cells, so an EPS model outside Simbiotics
   controls how much matrix each cell lays down (EPS as discrete particles).
+* ``cell_eps_levels`` input: ``{cell_id (str): level}`` sets each cell's
+  ``eps_level``, the factor ``eps_adhesion`` / ``site_adhesion`` scale bond
+  strength and rate by (e.g. from ``PlateNutrientEPS``). Applied every update;
+  daughters inherit the mother's level until the next update.
 * ``cell_secretion_rates`` input: the same, but for the ``secretor`` behaviour,
   which puts the chemical named by the config entry ``secreted_chemical`` into
   the diffusing field (EPS as a local concentration). This is the port a
@@ -121,6 +125,7 @@ class SimbioticsProcess(Process):
             "cell_specific_growth_rates": "map[float]",  # {"17": 3.8e-4, ...} per cell id, 1/s (inherited by daughters)
             "divide_cells": "map[float]",             # {"17": 0.5, ...} mother id -> volume ratio kept
             "cell_eps_rates": "map[float]",           # {"17": 0.02, ...} per cell id, inert volume per second
+            "cell_eps_levels": "map[float]",          # {"17": 0.6, ...} per cell id, eps_level (eps_/site_adhesion)
             "cell_secretion_rates": "map[float]",     # {"17": 1.0, ...} per cell id, quantity per second into the field
         }
 
@@ -221,6 +226,9 @@ class SimbioticsProcess(Process):
         eps = state.get("cell_eps_rates") or {}
         if eps:
             self.world.set_cell_eps_rates([int(k) for k in eps], [float(v) for v in eps.values()])
+        levels = state.get("cell_eps_levels") or {}
+        if levels:
+            self.world.set_cell_eps_levels([int(k) for k in levels], [float(v) for v in levels.values()])
         per_cell = state.get("cell_growth_rates") or {}
         if per_cell:
             self.world.set_cell_growth_rates([int(k) for k in per_cell], [float(v) for v in per_cell.values()])

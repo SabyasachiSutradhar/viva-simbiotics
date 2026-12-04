@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="960" viewBox="0 0 1900 960">
+  <defs>
+    <style>
+      text        { font-family: Helvetica, Arial, sans-serif; font-size: 20px; fill: #1a1a1a; }
+      .t          { font-size: 28px; font-weight: 700; }
+      .h          { font-size: 22px; font-weight: 700; }
+      .b          { font-weight: 700; }
+      .i          { font-style: italic; }
+      .s          { font-size: 17px; }
+      .m          { font-family: Menlo, Consolas, monospace; }
+      .mid        { text-anchor: middle; }
+      .end        { text-anchor: end; }
+      .muted      { fill: #555; }
+      .blue       { fill: #1f5fa8; }
+      .orange     { fill: #b9561a; }
+      .green      { fill: #2e7d4f; }
+      .proc       { fill: #ffffff; stroke: #333; stroke-width: 2; }
+      .step       { fill: #ffffff; stroke: #333; stroke-width: 2; stroke-dasharray: 9 5; }
+      .store      { fill: #fffdf3; stroke: #8a7a3a; stroke-width: 1.6; }
+      .box        { fill: #f4f6f9; stroke: #9aa7b8; stroke-width: 1.4; }
+      .box-blue   { fill: #eaf2fc; stroke: #2f7fd1; stroke-width: 1.6; }
+      .box-orange { fill: #fdf1e6; stroke: #e07b28; stroke-width: 1.6; }
+      .box-green  { fill: #ecf6ef; stroke: #3f9a63; stroke-width: 1.6; }
+      .box-grey   { fill: #f2f2f2; stroke: #aaa; stroke-width: 1.4; }
+      .note       { fill: #fffbe6; stroke: #d8c66a; stroke-width: 1.2; }
+      .lane       { fill: #fafafa; stroke: #ddd; stroke-width: 1; }
+      .edge       { fill: none; stroke: #444; stroke-width: 1.8; }
+      .place      { fill: none; stroke: #666; stroke-width: 1.6; }
+      .wire-in    { fill: none; stroke: #e07b28; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-out   { fill: none; stroke: #2f7fd1; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-read  { fill: none; stroke: #888; stroke-width: 1.8; stroke-dasharray: 3 4; }
+      .port       { stroke: #fff; stroke-width: 2; }
+      .port-in    { fill: #e07b28; }
+      .port-out   { fill: #2f7fd1; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f7fd1"/></marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e07b28"/></marker>
+    <marker id="arrGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+  </defs>
+  <rect id="background" width="1900" height="960" fill="#ffffff"/>
+  <text x="40.0" y="52.0" class="t">6. From stores to figures and movies</text>
+  <text x="40.0" y="84.0" class="i muted">done by the script after the run, from the frames it kept (nothing here feeds back)</text>
+  <g id="pipeline">
+  <rect x="40.0" y="130.0" width="420.0" height="130.0" rx="10" class="store"/>
+  <text x="56.0" y="164.0" class="h">stores (read every 20 s)</text>
+  <text x="56.0" y="196.0" class="s">time, agent_ids, agent_ends,</text>
+  <text x="56.0" y="220.0" class="s">cell_eps, plate_level,</text>
+  <text x="56.0" y="244.0" class="s">bond_counts, population</text>
+  <line x1="250.0" y1="260.0" x2="250.0" y2="330.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="40.0" y="334.0" width="420.0" height="106.0" rx="10" class="box-grey"/>
+  <text x="56.0" y="368.0" class="h">frame (every FRAME_DT = 180 s)</text>
+  <text x="56.0" y="400.0" class="s m">(t, p0, p1, site bonds,</text>
+  <text x="56.0" y="424.0" class="s m"> EPS, S, ids)</text>
+  <line x1="250.0" y1="440.0" x2="250.0" y2="520.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="40.0" y="524.0" width="420.0" height="106.0" rx="10" class="box-grey"/>
+  <text x="56.0" y="558.0" class="h">history (every 120 s)</text>
+  <text x="56.0" y="590.0" class="s">height, radius, bonds, S, EPS</text>
+  <text x="56.0" y="614.0" class="s">→ data/history.npz, .csv</text>
+  <line x1="460.0" y1="380.0" x2="560.0" y2="380.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="564.0" y="300.0" width="490.0" height="154.0" rx="10" class="box"/>
+  <text x="580.0" y="334.0" class="h">top_surface</text>
+  <text x="580.0" y="366.0" class="s">1 µm grid over the colony;</text>
+  <text x="580.0" y="390.0" class="s">7 points along every spine;</text>
+  <text x="580.0" y="414.0" class="s">h = highest rod surface above</text>
+  <text x="580.0" y="438.0" class="s">the agar (centre + r) per bin</text>
+  <path d="M1054,340 C1120,340 1110,200 1180,200" class="edge" marker-end="url(#arr)"/>
+  <rect x="1184.0" y="140.0" width="330.0" height="106.0" rx="10" class="box-orange"/>
+  <text x="1200.0" y="174.0" class="h">smooth</text>
+  <text x="1200.0" y="206.0" class="s">Gaussian, RIDGE_SMOOTH = 1 µm,</text>
+  <text x="1200.0" y="230.0" class="s">empty bins ignored</text>
+  <line x1="1514.0" y1="190.0" x2="1590.0" y2="190.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="1594.0" y="130.0" width="270.0" height="98.0" rx="10" class="box-green"/>
+  <text x="1610.0" y="162.0" class="s b">bacillus_ridges.mp4</text>
+  <text x="1610.0" y="186.0" class="s b">LEFT: smoothed</text>
+  <text x="1610.0" y="210.0" class="s b">height map</text>
+  <path d="M1054,420 C1120,420 1110,470 1180,470" class="edge" marker-end="url(#arr)"/>
+  <rect x="1184.0" y="410.0" width="330.0" height="130.0" rx="10" class="box-orange"/>
+  <text x="1200.0" y="444.0" class="h">remove_dome</text>
+  <text x="1200.0" y="476.0" class="s">minus the mean height of its</text>
+  <text x="1200.0" y="500.0" class="s">2 µm ring about the colony</text>
+  <text x="1200.0" y="524.0" class="s">centre → ridges &gt; 0</text>
+  <line x1="1514.0" y1="470.0" x2="1590.0" y2="470.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="1594.0" y="420.0" width="270.0" height="130.0" rx="10" class="box-green"/>
+  <text x="1610.0" y="454.0" class="h">smooth (1 µm)</text>
+  <text x="1610.0" y="486.0" class="s">→ RIGHT panel of</text>
+  <text x="1610.0" y="510.0" class="s">bacillus_ridges.mp4</text>
+  <text x="1610.0" y="534.0" class="s">(unchanged)</text>
+  <line x1="1729.0" y1="550.0" x2="1729.0" y2="606.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="1594.0" y="610.0" width="270.0" height="98.0" rx="10" class="box-green"/>
+  <text x="1610.0" y="642.0" class="s">ring_spectra:</text>
+  <text x="1610.0" y="666.0" class="s">power vs. wavelength</text>
+  <text x="1610.0" y="690.0" class="s">at 0.5 R and 0.75 R</text>
+  <path d="M809,454 C809,600 1050,650 1180,650" class="edge" marker-end="url(#arr)"/>
+  <rect x="1184.0" y="610.0" width="330.0" height="98.0" rx="10" class="box-green"/>
+  <text x="1200.0" y="642.0" class="s">ridge_map (last frame):</text>
+  <text x="1200.0" y="666.0" class="s">h, dome removed,</text>
+  <text x="1200.0" y="690.0" class="s">smoothed</text>
+  <path d="M460,400 C520,400 500,820 560,820" class="edge" marker-end="url(#arr)"/>
+  <rect x="564.0" y="770.0" width="470.0" height="106.0" rx="10" class="box"/>
+  <text x="580.0" y="804.0" class="h">top view</text>
+  <text x="580.0" y="836.0" class="s">rods as translucent grey lines,</text>
+  <text x="580.0" y="860.0" class="s">5 seed cells in colour</text>
+  <line x1="1034.0" y1="820.0" x2="1180.0" y2="820.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="1184.0" y="780.0" width="330.0" height="50.0" rx="10" class="box-green"/>
+  <text x="1200.0" y="812.0" class="s b">bacillus_top_eps.mp4</text>
+  </g>
+  <text x="40.0" y="920.0" class="s i green">green: what you get in sitebonds_ridges_vivarium/  (animations/, figures/, data/)</text>
+</svg>

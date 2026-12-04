@@ -10,6 +10,7 @@ import process_bigraph as pb
 from viva_simbiotics.processes.mixing_controller import MixingController
 from viva_simbiotics.processes.monod_kinetics import MonodKinetics
 from viva_simbiotics.processes.nutrient_diffusion import NutrientDiffusion
+from viva_simbiotics.processes.plate_nutrient_eps import PlateNutrientEPS
 from viva_simbiotics.processes.simbiotics_process import SimbioticsProcess
 from viva_simbiotics.processes.whole_cell_bridge import WholeCellBridge
 
@@ -21,4 +22,5 @@ def build_core():
     core.register_link("MonodKinetics", MonodKinetics)
     core.register_link("NutrientDiffusion", NutrientDiffusion)
     core.register_link("WholeCellBridge", WholeCellBridge)
+    core.register_link("PlateNutrientEPS", PlateNutrientEPS)
     return core

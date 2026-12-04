@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1180" viewBox="0 0 1900 1180">
+  <defs>
+    <style>
+      text        { font-family: Helvetica, Arial, sans-serif; font-size: 20px; fill: #1a1a1a; }
+      .t          { font-size: 28px; font-weight: 700; }
+      .h          { font-size: 22px; font-weight: 700; }
+      .b          { font-weight: 700; }
+      .i          { font-style: italic; }
+      .s          { font-size: 17px; }
+      .m          { font-family: Menlo, Consolas, monospace; }
+      .mid        { text-anchor: middle; }
+      .end        { text-anchor: end; }
+      .muted      { fill: #555; }
+      .blue       { fill: #1f5fa8; }
+      .orange     { fill: #b9561a; }
+      .green      { fill: #2e7d4f; }
+      .proc       { fill: #ffffff; stroke: #333; stroke-width: 2; }
+      .step       { fill: #ffffff; stroke: #333; stroke-width: 2; stroke-dasharray: 9 5; }
+      .store      { fill: #fffdf3; stroke: #8a7a3a; stroke-width: 1.6; }
+      .box        { fill: #f4f6f9; stroke: #9aa7b8; stroke-width: 1.4; }
+      .box-blue   { fill: #eaf2fc; stroke: #2f7fd1; stroke-width: 1.6; }
+      .box-orange { fill: #fdf1e6; stroke: #e07b28; stroke-width: 1.6; }
+      .box-green  { fill: #ecf6ef; stroke: #3f9a63; stroke-width: 1.6; }
+      .box-grey   { fill: #f2f2f2; stroke: #aaa; stroke-width: 1.4; }
+      .note       { fill: #fffbe6; stroke: #d8c66a; stroke-width: 1.2; }
+      .lane       { fill: #fafafa; stroke: #ddd; stroke-width: 1; }
+      .edge       { fill: none; stroke: #444; stroke-width: 1.8; }
+      .place      { fill: none; stroke: #666; stroke-width: 1.6; }
+      .wire-in    { fill: none; stroke: #e07b28; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-out   { fill: none; stroke: #2f7fd1; stroke-width: 2.4; stroke-dasharray: 8 4; }
+      .wire-read  { fill: none; stroke: #888; stroke-width: 1.8; stroke-dasharray: 3 4; }
+      .port       { stroke: #fff; stroke-width: 2; }
+      .port-in    { fill: #e07b28; }
+      .port-out   { fill: #2f7fd1; }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f7fd1"/></marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e07b28"/></marker>
+    <marker id="arrGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+  </defs>
+  <rect id="background" width="1900" height="1180" fill="#ffffff"/>
+  <text x="40.0" y="52.0" class="t">4. Inside biology: PlateNutrientEPS.update(state)</text>
+  <text x="40.0" y="84.0" class="i muted">for every rod i, from the stores written by simbiotics at time t</text>
+  <g id="flow">
+  <rect x="60.0" y="130.0" width="560.0" height="154.0" rx="10" class="box-blue"/>
+  <text x="76.0" y="164.0" class="h">inputs (from stores)</text>
+  <text x="76.0" y="196.0" class="m s">time</text>
+  <text x="76.0" y="220.0" class="m s">agent_ids</text>
+  <text x="76.0" y="244.0" class="m s">agent_ends   [[p0, p1], ...]</text>
+  <text x="76.0" y="268.0" class="m s">agent_masses  m_i</text>
+  <polygon points="870,150 1040,220 870,290 700,220" class="note"/>
+  <text x="870.0" y="214.0" class="s mid">time == time of</text>
+  <text x="870.0" y="238.0" class="s mid">last update?</text>
+  <line x1="620.0" y1="220.0" x2="696.0" y2="220.0" class="edge" marker-end="url(#arr)"/>
+  <line x1="1040.0" y1="220.0" x2="1170.0" y2="220.0" class="edge" marker-end="url(#arr)"/>
+  <text x="1052.0" y="208.0" class="s b">yes</text>
+  <rect x="1174.0" y="172.0" width="520.0" height="74.0" rx="10" class="box-grey"/>
+  <text x="1190.0" y="204.0" class="s">return the cached update</text>
+  <text x="1190.0" y="228.0" class="s">(no nutrient drawn)</text>
+  <line x1="870.0" y1="290.0" x2="870.0" y2="346.0" class="edge" marker-end="url(#arr)"/>
+  <text x="882.0" y="326.0" class="s b">no</text>
+  <rect x="500.0" y="350.0" width="1300.0" height="82.0" rx="10" class="box"/>
+  <text x="514.0" y="382.0" class="b">centre height</text>
+  <text x="514.0" y="414.0">y<tspan baseline-shift="sub" font-size="14">i</tspan> = mean of the two end-cap heights</text>
+  <line x1="870.0" y1="432.0" x2="870.0" y2="468.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="500.0" y="472.0" width="1300.0" height="82.0" rx="10" class="box"/>
+  <text x="514.0" y="504.0" class="b">nutrient</text>
+  <text x="514.0" y="536.0">n<tspan baseline-shift="sub" font-size="14">i</tspan> = S · exp( −max(y<tspan baseline-shift="sub" font-size="14">i</tspan> − y<tspan baseline-shift="sub" font-size="14">floor</tspan> − r, 0) / DECAY ),   DECAY = 0.5 µm,  r = 0.4 µm</text>
+  <line x1="870.0" y1="554.0" x2="870.0" y2="590.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="500.0" y="594.0" width="1300.0" height="82.0" rx="10" class="box"/>
+  <text x="514.0" y="626.0" class="b">Monod</text>
+  <text x="514.0" y="658.0">g<tspan baseline-shift="sub" font-size="14">i</tspan> = n<tspan baseline-shift="sub" font-size="14">i</tspan> / (K<tspan baseline-shift="sub" font-size="14">S</tspan> + n<tspan baseline-shift="sub" font-size="14">i</tspan>),   K<tspan baseline-shift="sub" font-size="14">S</tspan> = 0.15</text>
+  <line x1="870.0" y1="676.0" x2="820.0" y2="712.0" class="edge" marker-end="url(#arr)"/>
+  <line x1="870.0" y1="676.0" x2="1480.0" y2="712.0" class="edge" marker-end="url(#arr)"/>
+  <rect x="500.0" y="716.0" width="640.0" height="198.0" rx="10" class="box-orange"/>
+  <text x="516.0" y="750.0" class="b">growth</text>
+  <text x="516.0" y="782.0">μ<tspan baseline-shift="sub" font-size="14">i</tspan> = μ<tspan baseline-shift="sub" font-size="14">max</tspan> · g<tspan baseline-shift="sub" font-size="14">i</tspan> · f<tspan baseline-shift="sub" font-size="14">i</tspan>,   μ<tspan baseline-shift="sub" font-size="14">max</tspan> = ln 2 / 1200 s</text>
+  <text x="516.0" y="810.0">rate<tspan baseline-shift="sub" font-size="14">i</tspan> = μ<tspan baseline-shift="sub" font-size="14">i</tspan> · m<tspan baseline-shift="sub" font-size="14">i</tspan>   (mass/s)</text>
+  <text x="516.0" y="838.0">f<tspan baseline-shift="sub" font-size="14">i</tspan> ~ N(1, 0.15), clipped 0.5–1.5: drawn when</text>
+  <text x="516.0" y="866.0">a cell is first seen, redrawn when its mass</text>
+  <text x="516.0" y="894.0">drops below 0.7× its last value (it divided)</text>
+  <rect x="1160.0" y="716.0" width="640.0" height="142.0" rx="10" class="box-orange"/>
+  <text x="1176.0" y="750.0" class="b">EPS level</text>
+  <text x="1176.0" y="782.0">e<tspan baseline-shift="sub" font-size="14">i</tspan> = 0.01 + 0.99 · (1 − g<tspan baseline-shift="sub" font-size="14">i</tspan>)</text>
+  <text x="1176.0" y="810.0">well fed (bottom layer) → low EPS, soft bonds;</text>
+  <text x="1176.0" y="838.0">starved (upper layers) → high EPS, stiff bonds</text>
+  <line x1="820.0" y1="914.0" x2="820.0" y2="950.0" class="edge" marker-end="url(#arr)"/>
+  <text x="832.0" y="940.0" class="s">Σ<tspan baseline-shift="sub" font-size="14">i</tspan> rate<tspan baseline-shift="sub" font-size="14">i</tspan></text>
+  <rect x="500.0" y="954.0" width="1300.0" height="114.0" rx="10" class="box-green"/>
+  <text x="516.0" y="988.0" class="b">plate (internal state of the step)</text>
+  <text x="516.0" y="1020.0">left ← left − Σ<tspan baseline-shift="sub" font-size="14">i</tspan> rate<tspan baseline-shift="sub" font-size="14">i</tspan> · 20 s,        S = left / N<tspan baseline-shift="sub" font-size="14">plate</tspan>,   N<tspan baseline-shift="sub" font-size="14">plate</tspan> = 10<tspan baseline-shift="super" font-size="14">5</tspan></text>
+  <text x="516.0" y="1048.0">one well-mixed pool: the same S under every cell; S = 1 at t = 0;  S feeds the next update's nutrient</text>
+  </g>
+  <g id="outputs">
+  <rect x="60.0" y="470.0" width="380.0" height="250.0" rx="10" class="box-grey"/>
+  <text x="76.0" y="504.0" class="h">outputs (replace stores)</text>
+  <text x="76.0" y="536.0" class="m s">cell_growth_rates</text>
+  <text x="76.0" y="560.0" class="m s">  {id: rate_i}</text>
+  <text x="76.0" y="584.0" class="m s">cell_eps_levels</text>
+  <text x="76.0" y="608.0" class="m s">  {id: e_i}</text>
+  <text x="76.0" y="632.0" class="m s">plate_level</text>
+  <text x="76.0" y="656.0" class="m s">  S before this draw</text>
+  <text x="76.0" y="680.0" class="m s">cell_eps</text>
+  <text x="76.0" y="704.0" class="m s">  [e_i] in agent_ids order</text>
+  <path d="M500,776 C460,776 480,595.0 444,595.0" class="edge" marker-end="url(#arr)"/>
+  </g>
+  <g id="layers-table">
+  <text x="60.0" y="770.0" class="b s">with S = 1 (rod centres 0.8 µm apart):</text>
+  <text x="60.0" y="802.0" class="s b">layer</text>
+  <text x="150.0" y="802.0" class="s b">height</text>
+  <text x="250.0" y="802.0" class="s b">n</text>
+  <text x="320.0" y="802.0" class="s b">g</text>
+  <text x="390.0" y="802.0" class="s b">e</text>
+  <text x="60.0" y="829.0" class="s">bottom</text>
+  <text x="150.0" y="829.0" class="s">0.4 µm</text>
+  <text x="250.0" y="829.0" class="s">1.00</text>
+  <text x="320.0" y="829.0" class="s">0.87</text>
+  <text x="390.0" y="829.0" class="s">0.14</text>
+  <text x="60.0" y="856.0" class="s">2nd</text>
+  <text x="150.0" y="856.0" class="s">1.2 µm</text>
+  <text x="250.0" y="856.0" class="s">0.20</text>
+  <text x="320.0" y="856.0" class="s">0.57</text>
+  <text x="390.0" y="856.0" class="s">0.43</text>
+  <text x="60.0" y="883.0" class="s">3rd</text>
+  <text x="150.0" y="883.0" class="s">2.0 µm</text>
+  <text x="250.0" y="883.0" class="s">0.04</text>
+  <text x="320.0" y="883.0" class="s">0.21</text>
+  <text x="390.0" y="883.0" class="s">0.79</text>
+  </g>
+</svg>
