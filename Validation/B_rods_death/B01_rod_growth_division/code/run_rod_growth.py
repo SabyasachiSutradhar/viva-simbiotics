@@ -15,7 +15,8 @@ SYSTEM (composite.yaml, then edited per part)
       B. division geometry: a rod 200 steps before division is divided by
          World.divide_cell (the call SimbioticsProcess makes for its
          `divide_cells` input) with ratio 0.3; positions read at once.
-      C. colony: one rod, 5 generations (3600 s), every 1 s.
+      C. colony: one rod, 5 generations (3600 s), every 1 s; and the same
+         colony with PORT_ROD_DIVISION_JAVA = 1 (Java's rule), for comparison.
       D. site bonds: two parallel rods 0.1 um apart (surface gap), both
          growing; site_adhesion (3 sites, 4 slots, range 0.5, rate 5,
          strength 20, k0 = 0: no detachment), eps_level 0.7; two generations.
@@ -27,26 +28,33 @@ PREDICTION (agent.rs Rod, morphology.rs divide_rod; Java CapsularBody)
     m >= m_thr = rho pi r^2 (3 r + 2 L_b). In a step, growth is applied
     first, then the division (both are effects of the same step), and
     readiness is tested on the mass at the start of the step. So a rod born
-    with m_b = rho pi r^2 (r + L_b) divides at step C, the first n with
-    m_b + (n - 1) g dt >= m_thr (float sum), and every later generation
-    divides exactly C steps after the previous one: N = 2^k at k C.
-    Division (divide_rod): axis u = unit(p1 - p0); centre c = p1 - (L/2) u
-    with L the rest (mass) length, not the node distance. Mother:
-    c + r u and c + (L_b + r) u + jitter (each component U[-0.01, 0.01]);
-    daughter: c - r u and c - (L_b + r) u. Both get length L_b and mass
-    m_b, whatever the ratio. So the inner caps touch, the outer ends keep
-    the old span, and mass m_div - 2 m_b (= rho pi r^3 + g dt at the
-    threshold) is lost at every division (Java does the same).
+    with m_b = rho pi r^2 (r + L_b) divides at step C1, the first n with
+    m_b + (n - 1) g dt >= m_thr (float sum), with mass m_div = m + g dt.
+    Division (divide_rod, port rule): each daughter gets m_div / 2 (exact in
+    floating point) and the length set_mass gives, L_d = m_div/(2 rho pi r^2)
+    - r = L/2 - r/2. Later cycles start from m_div / 2 ~ m_thr / 2, not m_b,
+    so they are shorter; the whole sequence is predicted by iterating the
+    per-step rule on one scalar mass (every cell is identical). Mass is
+    conserved: total = m_0 + g dt sum_k N_k.
+    Placement: axis u = unit(p1 - p0); centre c = p1 - (L/2) u with L the
+    rest (mass) length, not the node distance. Mother: c + r u and
+    c + (L_d + r) u + jitter (each component U[-0.01, 0.01]); daughter:
+    c - r u and c - (L_d + r) u. The ratio is ignored (both halves equal).
+    Java rule (PORT_ROD_DIVISION_JAVA = 1): both daughters reset to L_b and
+    m_b, so m_div - 2 m_b (>= rho pi r^3) is lost at every division and every
+    cycle is C1 steps.
     Site bonds (sitebonds.rs): each bond of a dividing rod moves to the
     nearest site of the two new rods; dropped only if that site is full or
     already bonded to the same partner.
 
 MEASUREMENT AND PASS
-    A: m(n) = m0 + n g dt (summed step by step) to 1e-12; L(m) law exact; division step = C.
+    A: m(n) = m0 + n g dt (summed step by step) to 1e-12; division step =
+       C1; each daughter m_div / 2 with length L_d.
     B: node positions as predicted to 1e-12 (jitter within +-0.01); masses
-       m_b each for ratio 0.3; inner end gap = 2 r.
-    C: every division step a multiple of C; N = 2^k; total mass =
-       N m(t) to 1e-9; the colony stays in z = 0.
+       m/2 each for ratio 0.3; inner end gap = 2 r.
+    C: N(t) and every cell's mass equal the scalar prediction; total mass =
+       m_0 + g dt sum N to 1e-12 (conserved); the colony stays in z = 0.
+       Java mode: cycles of C1 steps, cell mass m_b + (k mod C1) g dt.
     D: no bond dropped or broken at any division step (ended counter
        unchanged), every cell bonded after each division, max surface gap of
        any bond < range.
@@ -82,10 +90,12 @@ def check(part, name, ok, detail):
     return ok
 
 
-def make(cells=None, interval=1.0, forces_extra=None, eps=None, seed=1):
+def make(cells=None, interval=1.0, forces_extra=None, eps=None, seed=1, java=False):
     doc = vk.load_composite_doc(HERE / "composite.yaml")
     cfg = vk.sim_config(doc)
     sp = cfg["spec"]
+    if java:
+        sp["constants"]["PORT_ROD_DIVISION_JAVA"] = 1
     if cells is not None:
         sp["cells"] = cells
     if forces_extra:
@@ -111,6 +121,27 @@ def cycle_steps():
     return n, m
 
 
+def ready(m):
+    return length_of(m) >= 2 * LB + 2 * RAD
+
+
+def predict_cell(nsteps, java=False):
+    """per-step rule on one cell's mass: growth, then division if the mass at
+    the start of the step was ready. Returns mass after each step (index 0 =
+    initial) and the division steps."""
+    m = M_B
+    out = [m]
+    divs = []
+    for k in range(1, nsteps + 1):
+        r = ready(m)
+        m += G * DT
+        if r:
+            m = M_B if java else m / 2.0
+            divs.append(k)
+        out.append(m)
+    return np.array(out), divs
+
+
 def step_by_step(c, w, nsteps, every=lambda w: None):
     start = w.step_count()
     while w.step_count() < start + nsteps:
@@ -132,6 +163,9 @@ def part_a():
         m.append(w.masses()[0])
         L.append(np.linalg.norm(np.subtract(*w.rod_ends()[0])))
         pop.append(w.population())
+        if pop[-1] == 2 and pop[-2] == 1:
+            first_daughters.extend(w.masses())
+    first_daughters = []
     step_by_step(c, w, C + 5, rec)
     m, L, pop = np.array(m), np.array(L), np.array(pop)
     n_div = int(np.flatnonzero(pop == 2)[0])
@@ -143,6 +177,13 @@ def part_a():
     check("A", "mass grows by g dt per step", err_m < 1e-12, f"max |m - m_pred| {err_m:.1e}")
     check("A", "division step = C", n_div == C,
           f"step {n_div} vs C = {C} ({C*DT:.2f} s); m before = {m[n_div-1]:.6f} >= m_thr {M_THR:.6f}")
+    m_div = m[n_div - 1] + G * DT
+    md = np.array(first_daughters)              # read on the division step
+    ok = len(md) == 2 and np.all(md == m_div / 2)
+    ld = length_of(m_div / 2)
+    check("A", "daughters each m_div / 2, length L_d", ok,
+          f"{md[0]:.9f}, {md[1]:.9f} vs m_div/2 {m_div/2:.9f}; L_d = {ld:.4f} (L_b {LB}); "
+          f"sum = m_div to {abs(md[:2].sum() - m_div):.0e}")
     lag = L[pre] - length_of(m[pre])
     vk.write_csv(DATA / "A_growth.csv", ["step", "time_s", "mass", "rest_length", "node_distance"],
                  [[k, k * DT, m[k], length_of(m[k]), L[k]] for k in range(0, len(m), 64)])
@@ -171,16 +212,17 @@ def part_b():
     cen = p1 - (L_rest / 2) * u
     ma, mb = np.array(ends[jm][0]), np.array(ends[jm][1])
     da, db = np.array(ends[jd][0]), np.array(ends[jd][1])
-    jit = mb - (cen + (LB + RAD) * u)
+    LD = length_of(m_before / 2)
+    jit = mb - (cen + (LD + RAD) * u)
     errs = [np.abs(ma - (cen + RAD * u)).max(), np.abs(da - (cen - RAD * u)).max(),
-            np.abs(db - (cen - (LB + RAD) * u)).max()]
+            np.abs(db - (cen - (LD + RAD) * u)).max()]
     check("B", "node positions (mother inner, daughter both)", max(errs) < 1e-12,
           f"max error {max(errs):.1e}")
     check("B", "mother outer end jitter within +-0.01", np.all(np.abs(jit) <= 0.01 + 1e-12),
           f"jitter ({jit[0]:+.4f}, {jit[1]:+.4f}, {jit[2]:+.4f})")
-    ok_m = abs(masses[jm] - M_B) < 1e-12 and abs(masses[jd] - M_B) < 1e-12
-    check("B", "both masses m_b (ratio 0.3 ignored)", ok_m,
-          f"{masses[jm]:.6f}, {masses[jd]:.6f} vs m_b {M_B:.6f}; mother had {m_before:.6f}")
+    ok_m = masses[jm] == m_before / 2 and masses[jd] == m_before / 2
+    check("B", "both masses m/2 (ratio 0.3 ignored)", ok_m,
+          f"{masses[jm]:.6f}, {masses[jd]:.6f}; mother had {m_before:.6f}")
     gap = np.linalg.norm(ma - da)
     check("B", "inner ends 2 r apart (caps touch)", abs(gap - 2 * RAD) < 1e-12, f"{gap:.12f}")
     span_old = np.linalg.norm(p1 - p0)
@@ -188,60 +230,68 @@ def part_b():
     mid_old = (p0 + p1) / 2
     rows = [["mass_before", m_before], ["mass_mother_after", masses[jm]],
             ["mass_daughter_after", masses[jd]], ["mass_lost", m_before - masses[jm] - masses[jd]],
-            ["rest_length_before", L_rest], ["node_distance_before", span_old],
+            ["rest_length_before", L_rest], ["daughter_length", LD], ["node_distance_before", span_old],
             ["new_outer_span", span_new], ["centre_used_minus_node_midpoint",
                                            float(np.linalg.norm(cen - mid_old))],
             ["max_position_error", max(errs)], ["jitter_x", jit[0]], ["jitter_y", jit[1]],
             ["jitter_z", jit[2]], ["inner_gap", gap]]
     vk.write_csv(DATA / "B_division_geometry.csv", ["quantity", "value"], rows)
+    check("B", "outer span grows by r (two new caps, volume counts one)",
+          abs((span_new - span_old) - RAD) < 0.02,
+          f"span {span_old:.4f} -> {span_new:.4f} (L + 2r -> 2 L_d + 4r = L + 3r)")
     return {"p": (p0, p1), "m": (ma, mb), "d": (da, db), "cen": cen, "u": u,
             "m_before": m_before, "L_rest": L_rest, "v": v_before}
 
 
 # ------------------------------------------------------------------ C
-def part_c():
-    C, m_ready = cycle_steps()
-    c, w = make(interval=1.0)
+def part_c(java=False):
     T = 3600.0
-    nper = 64
+    nsteps = int(round(T / DT))
+    m_cell, divs = predict_cell(nsteps, java)
+    n_pred = np.ones(nsteps + 1)
+    for k in divs:
+        n_pred[k:] *= 2
+    # the mass a colony would have if nothing were lost: m_0 + g dt sum N
+    # (the N after step k-1 grows in step k), summed as the engine does
+    noloss = np.empty(nsteps + 1)
+    noloss[0] = M_B
+    tot = M_B
+    for k in range(1, nsteps + 1):
+        tot += n_pred[k - 1] * G * DT
+        noloss[k] = tot
+    c, w = make(interval=1.0, java=java)
     rows = []
-    t_prev_pop = 1
-    div_steps = []
     max_z = 0.0
-    totals = []
+    bad_n = 0
+    worst_m = 0.0
     while w.time() < T - 1e-9:
         c.run(1.0)
-        n = w.population()
         k = w.step_count()
+        n = w.population()
         masses = np.array(w.masses())
-        if n != t_prev_pop:
-            div_steps.append((k, t_prev_pop, n))
-            t_prev_pop = n
+        bad_n += n != n_pred[k]
+        worst_m = max(worst_m, np.max(np.abs(masses - m_cell[k])))
         ends = w.rod_ends()
         max_z = max(max_z, max(abs(e[0][2]) for e in ends), max(abs(e[1][2]) for e in ends))
-        # every cell has the same mass: births at k C, growth g dt per step
-        steps_since = k % C                      # births at steps j C, mass m_b
-        m_pred = M_B + steps_since * G * DT
-        totals.append([k * DT, n, masses.sum(), n * m_pred, masses.max() - masses.min()])
-        rows.append([k * DT, n, masses.sum()])
-    totals = np.array(totals)
-    gens = [d for d in div_steps]
-    # a doubling may be detected one 1-s chunk late: the division step is the
-    # first multiple of C at or before the detection step
-    ok_steps = all(any((k - j) % C == 0 and 0 <= k - j < nper for j in range(nper)) for k, _, _ in gens)
-    ok_double = all(b == 2 * a for _, a, b in gens)
-    expect_gens = int((T / DT) // C)
-    check("C", "divisions synchronous, every C steps", ok_double and len(gens) == expect_gens,
-          f"{len(gens)} doublings (expected {expect_gens}), N = {gens[-1][2] if gens else 1}")
-    dev = np.max(np.abs(totals[:, 2] - totals[:, 3]) / totals[:, 3])
-    check("C", "total mass = N m(t)", dev < 1e-9 and totals[:, 4].max() < 1e-9,
-          f"max rel dev {dev:.1e}; max spread of cell masses {totals[:, 4].max():.1e}")
-    check("C", "monolayer (z = 0)", max_z < 1e-12, f"max |z| {max_z:.1e}")
-    lost_per_div = M_THR + 0 - 2 * M_B
-    vk.write_csv(DATA / "C_colony.csv", ["time_s", "cells", "total_mass", "total_mass_predicted",
-                                         "cell_mass_spread"], totals)
-    final = w.rod_ends()
-    return {"totals": totals, "C": C, "m_ready": m_ready, "ends": final, "gens": gens}
+        rows.append([k * DT, n, masses.sum(), n_pred[k] * m_cell[k], noloss[k]])
+    rows = np.array(rows)
+    tag = "C" + (" Java" if java else "")
+    cyc = np.diff([0] + divs)
+    check(tag, "N(t) and every cell mass = per-step prediction", bad_n == 0 and worst_m < 1e-9,
+          f"{len(divs)} doublings at steps {divs}; cycles {list(map(int, cyc))}; "
+          f"N = {int(rows[-1, 1])}; max |m - m_pred| {worst_m:.0e}")
+    rel = np.abs(rows[:, 2] - rows[:, 4]) / rows[:, 4]
+    if java:
+        check(tag, "cycle = C1 every generation; mass lost at each division",
+              len(set(cyc)) == 1 and np.max(np.abs(rows[:, 2] - rows[:, 3]) / rows[:, 3]) < 1e-9,
+              f"total mass {rows[-1, 2]:.3f} vs no-loss {rows[-1, 4]:.3f}: {100*rel[-1]:.1f} % low")
+    else:
+        check(tag, "mass conserved: total = m_0 + g dt sum N", rel.max() < 1e-12,
+              f"max rel dev {rel.max():.1e}; total {rows[-1, 2]:.6f} vs {rows[-1, 4]:.6f}")
+        check(tag, "monolayer (z = 0)", max_z < 1e-12, f"max |z| {max_z:.1e}")
+    vk.write_csv(DATA / ("C_colony_java.csv" if java else "C_colony.csv"),
+                 ["time_s", "cells", "total_mass", "total_mass_predicted", "total_mass_no_loss"], rows)
+    return {"totals": rows, "divs": divs, "ends": w.rod_ends()}
 
 
 # ------------------------------------------------------------------ D
@@ -251,7 +301,7 @@ def part_d():
     cells = [{"species": "rod", "position": [0.0, 0.45, 0.0], "orientation": [1.0, 0.0, 0.0]},
              {"species": "rod", "position": [0.0, -0.45, 0.0], "orientation": [1.0, 0.0, 0.0]}]
     c, w = make(cells=cells, interval=DT, forces_extra=[site], eps=[0.7, 0.7], seed=5)
-    C, _ = cycle_steps()
+    _, divs = predict_cell(int(3000 / DT))
     log = []
     prev = {"n": 2, "ended": 0, "formed": 0, "bonds": 0, "bad": 0}
     events = []
@@ -275,7 +325,7 @@ def part_d():
         prev["n"], prev["ended"], prev["formed"], prev["bonds"] = n, ended, formed, nb
         if k % 64 == 0:
             log.append([k * DT, n, w.site_bond_count(), formed, ended])
-    step_by_step(c, w, 2 * C + 64, rec)
+    step_by_step(c, w, divs[1] + 64, rec)
     ok_drop = all(e[4] == 0 for e in events)
     ok_bonded = all(e[5] >= 1 for e in events)
     check("D", "no bond dropped or broken at division", ok_drop and len(events) == 2,
@@ -299,7 +349,7 @@ def draw_rods(ax, ends, color, lw=None):
         ax.plot([a[0], b[0]], [a[1], b[1]], "-", color=color, lw=lw or 7, solid_capstyle="round", alpha=0.7)
 
 
-def figure(A, B, Cc, D):
+def figure(A, B, Cc, Cj, D):
     fig, ax = vk.plt.subplots(2, 2, figsize=(11, 9))
     a = ax[0, 0]
     t = np.arange(len(A["m"])) * DT
@@ -321,18 +371,18 @@ def figure(A, B, Cc, D):
     a.set_aspect("equal")
     a.set_xlabel(r"x ($\mu$m)")
     a.set_ylabel(r"y ($\mu$m)")
-    a.set_title("(b) division: before (grey), mother, daughter")
+    a.set_title("(b) division: before (grey), mother, daughter\n(each m/2; span grows by r)")
     a = ax[1, 0]
-    T = Cc["totals"]
-    a.plot(T[:, 0], T[:, 1], "-", color=vk.COLORS[0], label="cells")
-    a.plot(T[:, 0], T[:, 2] / M_B, "-", color=vk.COLORS[2], label="total mass / m$_b$")
-    tt = T[:, 0]
-    noloss = M_B + G * np.concatenate([[0.0], np.cumsum(T[1:, 1] * np.diff(tt))]) + G * tt[0]
-    a.plot(tt, noloss / M_B, ":", color=vk.COLORS[1], label=r"no loss at division: $m_b + g\int N dt$")
+    T, J = Cc["totals"], Cj["totals"]
+    a.plot(T[:, 0], T[:, 1], "-", color=vk.COLORS[0], label="cells (port rule)")
+    a.plot(J[:, 0], J[:, 1], "--", color=vk.COLORS[0], lw=1, label="cells (Java rule)")
+    a.plot(T[:, 0], T[:, 2] / M_B, "-", color=vk.COLORS[2], label="total mass / m$_b$ (port rule)")
+    a.plot(J[:, 0], J[:, 2] / M_B, "--", color=vk.COLORS[2], lw=1, label="total mass / m$_b$ (Java rule)")
+    a.plot(T[:, 0], T[:, 4] / M_B, ":", color="k", lw=1.5, label=r"$m_0 + g\,dt\sum N$ (no loss)")
     a.set_yscale("log", base=2)
     a.set_xlabel("time (s)")
-    a.set_title("(c) colony: synchronous doublings")
-    a.legend(fontsize=9)
+    a.set_title("(c) colony: port rule conserves mass, Java's loses it")
+    a.legend(fontsize=8, loc="upper left")
     ins = a.inset_axes([0.55, 0.08, 0.42, 0.42])
     draw_rods(ins, Cc["ends"], vk.COLORS[0], lw=2.5)
     ins.set_aspect("equal")
@@ -355,8 +405,9 @@ def main():
     A = part_a()
     B = part_b()
     Cc = part_c()
+    Cj = part_c(java=True)
     D = part_d()
-    figure(A, B, Cc, D)
+    figure(A, B, Cc, Cj, D)
     vk.write_csv(DATA / "checks.csv", ["part", "check", "detail", "verdict"], CHECKS)
     n_ok = sum(c[3] == vk.verdict(True) for c in CHECKS)
     print(f"\n{n_ok}/{len(CHECKS)} checks pass")

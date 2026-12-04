@@ -1,11 +1,12 @@
 quantity,value
 mass_before,2.607590328979532
-mass_mother_after,1.2063715789784806
-mass_daughter_after,1.2063715789784806
-mass_lost,0.194847171022571
+mass_mother_after,1.303795164489766
+mass_daughter_after,1.303795164489766
+mass_lost,0.0
 rest_length_before,4.787636130196425
+daughter_length,2.193818065098213
 node_distance_before,4.7873004127383325
-new_outer_span,4.804438516302411
+new_outer_span,5.19207433237834
 centre_used_minus_node_midpoint,0.00016785872904638842
 max_position_error,0.0
 jitter_x,-0.0002540674291688916

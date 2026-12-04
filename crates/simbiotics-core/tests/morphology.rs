@@ -39,10 +39,13 @@ fn rod_body_matches_capsular_body() {
 }
 
 /// Growth lengthens the spine; at L >= 2 L_b + 2 r the rod splits into two
-/// birth-length rods laid end to end along its axis.
-#[test]
-fn rod_grows_and_divides_along_its_axis() {
+/// rods laid end to end along its axis, each with half the mother's mass
+/// (and the length that mass gives).
+fn grow_until_division(java: bool) -> (World, f64) {
     let mut w = rod_world(2);
+    if java {
+        w.define_constant("PORT_ROD_DIVISION_JAVA", 1.0);
+    }
     w.add_force(Force::Interactions);
     w.add_force(Force::Friction { constant: 2.0 });
     let mut sp = rod_species("rod", 2.0, 0.5);
@@ -57,14 +60,20 @@ fn rod_grows_and_divides_along_its_axis() {
     assert!((w.bonds[0].resting_length - l1).abs() < 1e-12);
     // run until it divides: need L = 2*2 + 1 = 5
     let mut t = 0;
+    let mut m_before = 0.0;
     while w.agents.len() == 1 && t < 20_000 {
+        m_before = w.agents[0].rod.unwrap().mass;
         w.step();
         t += 1;
     }
     assert_eq!(w.agents.len(), 2, "never divided");
+    // growth is applied in the division step before the division
+    let m_div = m_before + 0.2 * 0.01; // TIME_STEP 0.01
+    (w, m_div)
+}
+
+fn check_daughters_on_axis(w: &World) {
     for a in &w.agents {
-        let r = a.rod.unwrap();
-        assert!((r.length - 2.0).abs() < 1e-9);
         let p: Vec<_> = a
             .nodes
             .iter()
@@ -83,6 +92,36 @@ fn rod_grows_and_divides_along_its_axis() {
     let x0 = w.agent_position(0)[0];
     let x1 = w.agent_position(1)[0];
     assert!(x0 * x1 < 0.0 || (x0 - x1).abs() > 2.0, "{x0} {x1}");
+}
+
+#[test]
+fn rod_grows_and_divides_along_its_axis_conserving_mass() {
+    let (w, m_div) = grow_until_division(false);
+    let total: f64 = w.agents.iter().map(|a| a.rod.unwrap().mass).sum();
+    assert!((total - m_div).abs() < 1e-12, "mass {total} vs {m_div}");
+    let l_half = (m_div / 2.0) / (std::f64::consts::PI * 0.25) - 0.5;
+    for a in &w.agents {
+        let r = a.rod.unwrap();
+        assert!((r.mass - m_div / 2.0).abs() < 1e-12);
+        assert!((r.length - l_half).abs() < 1e-9, "{} vs {l_half}", r.length);
+        assert!((r.birth_length - 2.0).abs() < 1e-12, "birth length is the species'");
+    }
+    check_daughters_on_axis(&w);
+}
+
+/// `PORT_ROD_DIVISION_JAVA = 1`: Java's CapsularBody.divide - both daughters
+/// reset to the birth length and its mass (mass is lost).
+#[test]
+fn rod_division_java_mode_resets_to_birth_length() {
+    let (w, m_div) = grow_until_division(true);
+    let m_b = std::f64::consts::PI * 0.25 * (0.5 + 2.0);
+    for a in &w.agents {
+        let r = a.rod.unwrap();
+        assert!((r.length - 2.0).abs() < 1e-9);
+        assert!((r.mass - m_b).abs() < 1e-12);
+    }
+    assert!(m_div - 2.0 * m_b > 0.9 * std::f64::consts::PI * 0.125, "Java loses ~rho pi r^3");
+    check_daughters_on_axis(&w);
 }
 
 /// Overlapping parallel rods are pushed apart by `collisions_extended`.

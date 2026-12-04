@@ -7,6 +7,43 @@ exactly as before.
 
 ---
 
+## 2026-12-03: rod division conserves mass (branch `validation-v2`)
+
+**Not opt-in; affects every model with dividing rods** (including
+`playground/biofilm_wrinkles/`). Set `PORT_ROD_DIVISION_JAVA = 1` to get the
+old behaviour back.
+
+Validation B01 found that Java's `CapsularBody.divide`, copied in
+`divide_rod`, reset both daughters to the birth length and mass. The mother
+had at least `rho pi r^2 (3r + 2 L_b)`, so `rho pi r^3` (7.7 % of the rod at
+L_b = 2, r = 0.4) vanished at every division, and a colony was 12.5 % light
+after five generations. `divide_rod` (`morphology.rs`) now gives each
+daughter half the mother's mass, with the length `Rod::set_mass` gives
+(L/2 - r/2, i.e. L_b + r/2 at the threshold). The division threshold
+2 L_b + 2 r is unchanged. After the first generation the cycle is
+(m_thr/2)/g, about 7 % shorter than Java's (m_thr - m_b)/g. The pair of
+daughters is r longer than the mother (four caps against two, while the
+volume law counts r of length for the caps), and the outer ends move out by
+r/2 each. Tests: `rod_grows_and_divides_along_its_axis_conserving_mass` and
+`rod_division_java_mode_resets_to_birth_length` (`tests/morphology.rs`);
+validation: `Validation/B_rods_death/B01_rod_growth_division/`.
+
+---
+
+## 2026-12-03: specific growth rates for Monod-driven growth (branch `validation-v2`)
+
+**Opt-in.** `constant_growth` takes `specific: true`: `rate` is then a
+specific rate mu (1/s), and each step adds dt mu m. `World.set_cell_specific_growth_rates(ids, mus)`
+switches cells to it; the absolute setters switch them back. On
+`SimbioticsProcess` it is the input `cell_specific_growth_rates`;
+`MonodKinetics` sends it with `growth_output: specific`. Daughters inherit mu,
+which stays correct for them, where an inherited absolute rate made biomass
+the nutrient did not pay for (5.6 % of a batch culture; 3.1 % with specific
+rates). Test: `specific_growth_compounds_and_is_inherited`
+(`tests/world.rs`); validation: `Validation/A_core/A04_growth_monod/` part D.
+
+---
+
 ## 2026-12-03: `max_cell_bonds` counts bonds as they form, as Java (branch `validation-v2`)
 
 **Not opt-in; affects models where several cells can bond one cell in the

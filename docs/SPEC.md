@@ -43,6 +43,9 @@ Port-only constants (they never change the science):
   the Java value does to growth and division.
 * `PORT_RANDOM_ORIENTATION` set to 1 randomises the orientation of new rods. Java's spawner has this commented out.
 
+Port constant that changes the science:
+* `PORT_ROD_DIVISION_JAVA` set to 1 restores Java's rod division, which resets both daughters to the birth length and mass and so loses at least `rho pi r^3` per division. By default each daughter gets half the mother's mass and the length that mass gives (Validation B01).
+
 ## Forces
 
 `"forces": [{"type": ..., params}]`. The type may also be given as Java's `id`.
@@ -139,7 +142,7 @@ or define them inline. Every behaviour takes `behaviour_id`, `active` and
 
 | `behaviour_type` | Java | main params |
 |---|---|---|
-| `constant_growth` | `ConstantGrowth` | `growth_rate`, `deviation`. The rate can be changed during a run: `World.set_growth_rate(rate, species=None)`, or the `SimbioticsProcess` input `growth_rates` (`{species: rate}` or `{"all": rate}`) |
+| `constant_growth` | `ConstantGrowth` | `growth_rate`, `deviation`, `specific` (port extension: the rate is mu in 1/s and each step adds dt mu m; daughters inherit mu). The rate can be changed during a run: `World.set_growth_rate(rate, species=None)`, or the `SimbioticsProcess` input `growth_rates` (`{species: rate}` or `{"all": rate}`) |
 | `mitosis` | `Mitosis` | `action_id` (run after dividing) |
 | `membrane` | `Membrane` + `MembraneFlux` | `membrane_fluxes: [{chemical_id, permeation_coefficient, osmotic, poisson, interpolated}]` |
 | `secretor` / `degrader` | `Secretor` / `Degrader` | `chemical_id`, `rate` |
@@ -147,7 +150,7 @@ or define them inline. Every behaviour takes `behaviour_id`, `active` and
 | `pressure_death` | `PressureDeath` | `threshold` |
 | `random_death` | port extension (not in Java) | `rate` (1/s): dies with probability `rate * dt` per step. Settable during a run: `World.set_death_rate(rate, species=None)` or the `SimbioticsProcess` input `death_rates` |
 
-**Per-cell growth rates** (port extension): `World.set_cell_growth_rates(ids, rates)` sets the `constant_growth` rate (mass/s) of individual cells; the `SimbioticsProcess` input `cell_growth_rates` (`{cell_id: rate}`) does the same each update, and the output `agent_volumes` reports each cell's volume. `MonodKinetics` and `NutrientDiffusion` (in `viva_simbiotics/processes`) use these to drive growth from a nutrient field; `Validation/A_core/A04_growth_monod` runs the three together as a composite and checks every hand-off.
+**Per-cell growth rates** (port extension): `World.set_cell_growth_rates(ids, rates)` sets the `constant_growth` rate (mass/s) of individual cells; the `SimbioticsProcess` input `cell_growth_rates` (`{cell_id: rate}`) does the same each update, and the output `agent_volumes` reports each cell's volume. `World.set_cell_specific_growth_rates(ids, mus)` and the input `cell_specific_growth_rates` set a specific rate mu (1/s) instead, switching the cells' `constant_growth` to specific mode; `MonodKinetics` sends that with `growth_output: specific`, which A04 recommends (daughters inherit mu, not an absolute rate). `MonodKinetics` and `NutrientDiffusion` (in `viva_simbiotics/processes`) use these to drive growth from a nutrient field; `Validation/A_core/A04_growth_monod` runs the three together as a composite and checks every hand-off.
 
 **EPS as a concentration field** (port extensions). The alternative to EPS particles: declare a chemical with slow diffusion `D` and turnover `k`, and have cells `secretor` into it. A steadily secreting cell then sits in a halo whose steady state falls off as `exp(-r/lambda)/r` with **lambda = sqrt(D/k)**, so the gradient's steepness is a physical parameter rather than a cutoff (total at steady state = secretion/degradation, a useful check). `World.set_cell_secretion_rates(ids, rates, chem)` sets the `secretor` rate of individual cells, exposed as the `SimbioticsProcess` input `cell_secretion_rates` (the chemical is the config entry `secreted_chemical`).
 
@@ -200,7 +203,7 @@ them.
 |---|---|
 | `sphere` | `diameter` (a bare `Sphere(d)`, no size variation) |
 | `coccus` | `radius` (`CoccusMorphology`: target size varied by `INITIAL_VOLUME_VARIATION`) |
-| `bacillus` | `length`, `radius`, or `ends: [[x,y,z],[x,y,z]]` (`BacillusMorphology`/`CapsularBody` rod). The spine spring needs `(INTERNAL_SPRING_CONSTANT * TIME_STEP^2 + friction * TIME_STEP) / half-mass < 2` (derivation in `docs/Method`): end caps at least 2.3 um apart for a 0.5 um radius at the defaults with friction 2 and TIME_STEP 0.1; shorter rods are refused at load. Use `collisions_complete` (spheres and rods together) or `collisions_extended` (rods only) plus `interactions` |
+| `bacillus` | `length`, `radius`, or `ends: [[x,y,z],[x,y,z]]` (`BacillusMorphology`/`CapsularBody` rod). The spine spring needs `(INTERNAL_SPRING_CONSTANT * TIME_STEP^2 + friction * TIME_STEP) / half-mass < 2` (derivation in `docs/Method`): end caps at least 2.3 um apart for a 0.5 um radius at the defaults with friction 2 and TIME_STEP 0.1; shorter rods are refused at load. A rod divides when L >= 2 L_b + 2 r into two rods end to end, each with half the mass (see `PORT_ROD_DIVISION_JAVA`). Use `collisions_complete` (spheres and rods together) or `collisions_extended` (rods only) plus `interactions` |
 | `chained` / `branching` | `nodes: [{position, diameter, parent}]` or `segments`, `radius` |
 
 ## Initial conditions

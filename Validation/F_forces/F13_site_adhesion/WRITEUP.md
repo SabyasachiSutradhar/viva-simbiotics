@@ -1,6 +1,6 @@
 # F13: `site_adhesion` (site-to-site spring bonds, the Ridges model's cell–cell adhesion)
 
-**Verdict: PASS.** All six rules in `sitebonds.rs` behave as documented: the bond force, attachment kinetics, slot and partner limits, site placement, Bell detachment, and the hand-over at division. Forces match to within 2×10⁻¹¹ of `strength`. The stochastic parts match their exact discrete-time predictions within 3.4 standard errors at every time point. Two behaviours are worth knowing: attachment does not prefer the nearest site, and a rod divided at birth length doubles its span.
+**Verdict: PASS.** All six rules in `sitebonds.rs` behave as documented: the bond force, attachment kinetics, slot and partner limits, site placement, Bell detachment, and the hand-over at division. Forces match to within 2×10⁻¹¹ of `strength`. The stochastic parts match their exact discrete-time predictions within 3.4 standard errors at every time point. Two behaviours are worth knowing: attachment does not prefer the nearest site, and a rod divided before it is ready yields two short daughters whose span is r longer than its own.
 
 ## Goal
 
@@ -58,4 +58,9 @@ The engine implements every documented rule of `site_adhesion` exactly. Attachme
 1. **Attachment doesn't prefer the nearest site.** Every free site pair in range attaches with the same probability, and the order in which successes are committed is pseudo-random, not by distance. In A, the sphere above a rod's middle bonded to an end site 0.662 µm away instead of the middle site 0.3 µm away, so it started 2.2 times more stretched. Likewise, 8 of 40 parallel rod pairs formed a diagonal bond (a₀–b₁) that blocked a third bond. The sitebonds header intends this: stretched bonds detach faster under Bell kinetics, so the network relaxes towards unstretched bonds over time. Formation rates should therefore be read as "per pair in range", not "per nearest pair".
 2. **A bond formed in a step acts from the next step, and slack bonds form too.** Cells already overlapping (gap −0.1) bond and feel nothing until they separate past contact.
 3. **The levels are clipped before averaging.** Levels (2, 2) give e = 1, and an unset level counts as 0, as in `rod_harmonic_adhesion` (F12) and unlike `eps_adhesion` (F11). A cell with no level never attaches.
-4. **A rod divided at birth length doubles its span.** `divide_rod` follows Java's `CapsularBody.divide`: it lays out two rods of *birth* length end to end around the old centre, so a rod forced to divide at birth length (as in F) yields daughters spanning 5.6 µm where the parent spanned 2.8. The hand-over rule is still verified, since it is defined on whatever geometry division produces. In a colony a rod divides at about twice its birth length and the daughters fill the parent's space; B01 (growth and division) will check the hand-over there.
+4. **A rod divided at birth length yields two short daughters, r longer in total.**
+   - Since B01, `divide_rod` gives each daughter half the mother's mass and the length that mass gives: L_d = L/2 − r/2.
+   - A rod forced to divide at birth length (as in F: L = 2, r = 0.4) yields two 0.8 µm rods spanning 3.2 µm, where the parent spanned 2.8.
+   - Java's rule (`PORT_ROD_DIVISION_JAVA = 1`) lays out two *birth-length* rods instead: a 5.6 µm span. That is what this validation used before B01.
+   - The hand-over rule is verified either way, since it is defined on whatever geometry division produces. Under the new geometry, the bonds off the outer sites land on the new inner ends' neighbours (x = ±0.80 rather than ±1.40), still as predicted.
+   - B01 checks the hand-over under real growth.

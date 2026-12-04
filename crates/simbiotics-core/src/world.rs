@@ -972,7 +972,8 @@ impl World {
 
     /// The `constant_growth` rate (mass per second) of each living cell, in
     /// the same order as the other per-cell readouts; 0 for a cell with no
-    /// `constant_growth` behaviour.
+    /// `constant_growth` behaviour. A specific-mode rate is reported as
+    /// mu * mass (its rate this step, without the deviation noise).
     pub fn cell_growth_rates(&self) -> Vec<f64> {
         (0..self.agents.len())
             .filter(|&i| self.agents[i].alive && self.agents[i].kind == AgentKind::Cell)
@@ -981,7 +982,13 @@ impl World {
                     .behaviours
                     .iter()
                     .find_map(|b| match &b.kind {
-                        crate::behaviour::Kind::ConstantGrowth { rate, .. } => Some(*rate),
+                        crate::behaviour::Kind::ConstantGrowth { rate, specific, .. } => Some(
+                            if *specific {
+                                *rate * crate::morphology::mass(&self.agents[i], &self.nodes)
+                            } else {
+                                *rate
+                            },
+                        ),
                         _ => None,
                     })
                     .unwrap_or(0.0)
@@ -1034,8 +1041,30 @@ impl World {
         for (&id, &rate) in ids.iter().zip(rates) {
             if let Some(a) = self.agent_by_id(id) {
                 for b in self.agents[a].behaviours.iter_mut() {
-                    if let crate::behaviour::Kind::ConstantGrowth { rate: r, .. } = &mut b.kind {
+                    if let crate::behaviour::Kind::ConstantGrowth { rate: r, specific, .. } = &mut b.kind {
                         *r = rate;
+                        *specific = false;
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n
+    }
+
+    /// Set a specific growth rate mu (1/s) on individual living cells, by
+    /// agent id: their `constant_growth` switches to specific mode, adding
+    /// dt * mu * mass per step. Daughters inherit mu, which stays right for
+    /// them (mu is intensive), unlike an absolute rate. Returns how many
+    /// behaviours changed.
+    pub fn set_cell_specific_growth_rates(&mut self, ids: &[u64], mus: &[f64]) -> usize {
+        let mut n = 0;
+        for (&id, &mu) in ids.iter().zip(mus) {
+            if let Some(a) = self.agent_by_id(id) {
+                for b in self.agents[a].behaviours.iter_mut() {
+                    if let crate::behaviour::Kind::ConstantGrowth { rate, specific, .. } = &mut b.kind {
+                        *rate = mu;
+                        *specific = true;
                         n += 1;
                     }
                 }
@@ -1048,8 +1077,9 @@ impl World {
         let mut n = 0;
         let mut set = |b: &mut Behaviour| {
             match &mut b.kind {
-                crate::behaviour::Kind::ConstantGrowth { rate: r, .. } if !death => {
+                crate::behaviour::Kind::ConstantGrowth { rate: r, specific, .. } if !death => {
                     *r = rate;
+                    *specific = false;
                     n += 1;
                 }
                 crate::behaviour::Kind::RandomDeath { rate: r } if death => {

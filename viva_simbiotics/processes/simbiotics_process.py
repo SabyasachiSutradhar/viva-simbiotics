@@ -41,6 +41,11 @@ Port semantics
 * ``cell_growth_rates`` input: ``{cell_id (str): rate}`` sets the
   ``constant_growth`` rate (mass/s) of individual cells, e.g. from a per-cell
   nutrient model such as ``MonodKinetics``. Applied after ``growth_rates``.
+  Daughters inherit the absolute rate, so a controller must reset them.
+* ``cell_specific_growth_rates`` input: ``{cell_id (str): mu}`` (1/s) switches
+  those cells' ``constant_growth`` to specific mode, adding dt * mu * mass
+  per step; daughters inherit mu (``MonodKinetics`` with
+  ``growth_output: specific``). Applied after ``cell_growth_rates``.
 * ``agent_volumes`` / ``agent_masses`` report each cell's volume (um^3) and mass.
 * ``cell_eps_rates`` input: ``{cell_id (str): rate}`` sets the ``eps_secretion``
   rate (inert volume/s) of individual cells, so an EPS model outside Simbiotics
@@ -113,6 +118,7 @@ class SimbioticsProcess(Process):
             "growth_rates": "map[string,float]",      # {"species_a": 0.001} or {"all": 0.001}
             "death_rates": "map[string,float]",       # {"species_a": 1e-4} or {"all": 1e-4}, per second
             "cell_growth_rates": "map[float]",        # {"17": 0.002, ...} per cell id, mass per second
+            "cell_specific_growth_rates": "map[float]",  # {"17": 3.8e-4, ...} per cell id, 1/s (inherited by daughters)
             "divide_cells": "map[float]",             # {"17": 0.5, ...} mother id -> volume ratio kept
             "cell_eps_rates": "map[float]",           # {"17": 0.02, ...} per cell id, inert volume per second
             "cell_secretion_rates": "map[float]",     # {"17": 1.0, ...} per cell id, quantity per second into the field
@@ -218,6 +224,10 @@ class SimbioticsProcess(Process):
         per_cell = state.get("cell_growth_rates") or {}
         if per_cell:
             self.world.set_cell_growth_rates([int(k) for k in per_cell], [float(v) for v in per_cell.values()])
+        per_cell_mu = state.get("cell_specific_growth_rates") or {}
+        if per_cell_mu:
+            self.world.set_cell_specific_growth_rates([int(k) for k in per_cell_mu],
+                                                      [float(v) for v in per_cell_mu.values()])
         self._divisions = {}
         for mother, ratio in (state.get("divide_cells") or {}).items():
             try:

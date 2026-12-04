@@ -60,9 +60,13 @@ pub struct Behaviour {
 pub enum Kind {
     // ---- M1: metabolism ----------------------------------------------------
     /// `ConstantGrowth(rate, deviation)`: mass += dt * U[rate(1-dev), rate(1+dev)].
+    /// Port extension: with `specific`, `rate` is a specific rate mu (1/s)
+    /// and the step adds dt * U[...] * mass, so growth scales with the
+    /// cell's own mass and a daughter inherits mu, not an absolute rate.
     ConstantGrowth {
         rate: f64,
         deviation: f64,
+        specific: bool,
     },
     /// `Mitosis`: divide when the morphology says so (cocci: volume >= 2 x
     /// volume at birth diameter; rods: length >= 2 x birth length + diameter).
@@ -183,7 +187,7 @@ impl Behaviour {
 
     // Convenience constructors (id = Java behaviour_type).
     pub fn constant_growth(rate: f64, deviation: f64) -> Self {
-        Behaviour::new("constant_growth", Kind::ConstantGrowth { rate, deviation })
+        Behaviour::new("constant_growth", Kind::ConstantGrowth { rate, deviation, specific: false })
     }
     pub fn mitosis() -> Self {
         Behaviour::new("mitosis", Kind::Mitosis)
@@ -215,9 +219,12 @@ impl Behaviour {
         let agent = &ctx.agents[me];
         let node = &ctx.nodes[agent.parent()];
         match &mut self.kind {
-            Kind::ConstantGrowth { rate, deviation } => {
-                let dm =
+            Kind::ConstantGrowth { rate, deviation, specific } => {
+                let mut dm =
                     dt * (*rate - *rate * *deviation + rng.next_f64() * 2.0 * *rate * *deviation);
+                if *specific {
+                    dm *= crate::morphology::mass(agent, ctx.nodes);
+                }
                 if dm != 0.0 {
                     s.fx.push(Effect::ChangeMass(me, dm));
                 }
@@ -496,6 +503,7 @@ impl Behaviour {
             "constant_growth" => Kind::ConstantGrowth {
                 rate: j.f("rate", j.f("growth_rate", 0.1)),
                 deviation: j.f("deviation", w.constants.get("DEFAULT_GROWTH_DEVIATION")),
+                specific: j.b("specific", false),
             },
             "mitosis" => match j.s("action_id", "") {
                 "" => Kind::Mitosis,

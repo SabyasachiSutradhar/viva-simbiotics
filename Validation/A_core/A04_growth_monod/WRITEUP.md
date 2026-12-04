@@ -1,11 +1,13 @@
 # A04: Growth and division, alone and driven by Monod kinetics
 
-**Verdict: PASS (65/65)** for everything the code specifies:
+**Verdict: PASS (70/70)** for everything the code specifies:
 - `constant_growth` adds mass exactly;
 - `mitosis` divides on the predicted step with the documented random split and conserves mass;
 - in the Monod composite every hand-off (Monod rate, per-cell rate, uptake, reservoir, per-cell growth) is exact to 10⁻¹².
 
-**One modelling problem is reported and needs your decision.** The Monod composite makes 5.6 % more biomass than the nutrient it consumes (Finding 1).
+**One modelling problem is reported.**
+- With absolute growth rates, the Monod composite makes 5.6 % more biomass than the nutrient it consumes (Finding 1).
+- Option (a), the new specific-rate mode (Part D), reduces this to **3.1 %**. That is below the 5 % threshold, so option (c) was not added.
 
 ## Goal
 
@@ -30,6 +32,7 @@ This is the composite port of validation 04. v1 drove the rates from a Python lo
 | A | Simbiotics alone. One cell at g = 2·10⁻⁴, 5·10⁻⁴, 10⁻³ µm³/s until it divides; 400 cells at g = 10⁻³ for the division split; 400 cells at g = 10⁻³ with deviation 0.5 for 25 s |
 | B | buffered: the composite without the reservoir, S held at 0.1, 0.25, 0.5, 1, 2, 5, 20; 8 cells; 2 h |
 | C | batch: the full composite; S0 = 30; 8 cells; 6 h |
+| D | batch as C with the specific-rate mode (option a): `MonodKinetics` `growth_output: specific` sends μ to the `SimbioticsProcess` input `cell_specific_growth_rates` |
 
 ## Prediction
 
@@ -48,6 +51,12 @@ The first growth therefore starts at t = 128 s.
 
 **Daughters.** A daughter inherits a copy of its mother's `constant_growth` rate (µm³/s, Java's `getCopy()`), and the mother keeps hers. In its birth interval the pair therefore adds between 0 and rate·64 s more biomass than Monod asked for.
 
+**Specific-rate mode (D).**
+- `constant_growth` in specific mode adds dt·μ·m each step. Over an interval a cell's lineage therefore grows by (1 + μ·dt)²⁵⁶, through divisions too: daughters inherit μ, and division conserves mass.
+- `MonodKinetics` charges the compounded growth, uptake = Σ Vᵢ(e^{μT} − 1)/Y. Its cap scales e^{μT} − 1.
+- The same one-interval hand-off applies: Monod's μ from record k − 1 is grown with in interval k.
+- A cell born in the interval before Monod's record is not in its map. It keeps the μ it inherited, which is one interval older.
+
 ## Results
 
 | Part | Check | Result |
@@ -60,6 +69,9 @@ The first growth therefore starts at t = 128 s.
 | B, C | Monod μ, rate = μV, uptake, reservoir | exact (≤ 1.1·10⁻¹⁴) in every interval for every cell |
 | B, C | non-dividing cells' growth | exact (≤ 2.8·10⁻¹⁴); the cells that broke the rule were exactly the dividing mothers |
 | B, C | birth-interval excess | within [0, rate·64 s] in every interval |
+| D | lineage growth Σ m(1 + μ·dt)²⁵⁶ | exact (2.9·10⁻¹⁴) in every interval, through 42 divisions |
+| D | μ used = Monod's μ of the record before | every cell in Monod's map; 42 cell-intervals ran on an inherited, older μ (up to 31 % off, at exhaustion) |
+| D | uptake = Σ V·expm1(μT)/Y; reservoir | exact (4.5·10⁻¹⁶; 1.1·10⁻¹⁴) |
 
 **B. Buffered substrate.** Biomass growth rate over the second hour:
 
@@ -99,14 +111,40 @@ A Monod fit to the measured rates returns μ_max +1.6 % and K_s +1.3 %.
      - The size scales with Δ/T_gen, and in colonies that grow all the time it never stops accumulating.
    - **Stale S at exhaustion.** Monod caps uptake against S(k−1), which still contains the uptake the reservoir has not yet subtracted. So in the last interval before exhaustion it can grant more than is left, and the reservoir then clamps S to 0.
 
-   **Options (not implemented; your call):**
-   - (a) Give `constant_growth` a *specific* rate mode (mass·μ·dt per step) and have `MonodKinetics` send μ instead of μV. Daughters then inherit μ, which is correct, and growth within an interval becomes exponential. Uptake must then be V(e^{μΔ} − 1)/Y.
-   - (b) Split the rate at division by the volume ratio for cells whose rate was set from outside (`set_cell_growth_rates`).
-   - (c) In either case, let `MonodKinetics` subtract its own pending uptake from S before capping.
-2. **A one-interval lag between processes.** Each process reads the others' outputs from the previous update, so rates act on volumes one interval old. Without divisions this lowers the growth rate by about μΔ (0.2 – 2.4 % here), and the culture starts growing only at 2Δ = 128 s. A shorter coupling interval reduces both.
-3. **6/π is written as 1.90985932 (Java).** A sphere's volume, computed from its diameter, is therefore 1.5·10⁻⁹ larger than its mass. Copied from Java; harmless. The growth checks use mass.
-4. **Division timing and split are as in Java:** the step after reaching 2·m_birth, with the mother keeping U[0.4, 0.6]. Asymmetric daughters therefore desynchronise over generations, as the population steps in C show.
+   Options considered:
+   - (a) a *specific* rate mode;
+   - (b) splitting the rate at division;
+   - (c) letting `MonodKinetics` subtract its own pending uptake from S before capping.
+
+   (b) alone would remove only the birth-interval term, so (a) was implemented (Finding 2).
+
+2. **Option (a), specific rates: 3.1 % unpaid** (Part D, `data/D_mass_balance_specific.csv`, `figures/specific_rate.svg`).
+   - **Engine:** `constant_growth` has a `specific` flag (spec key `specific: true`). With it, `rate` is μ in 1/s and each step adds dt·μ·m. `World.set_cell_specific_growth_rates` sets μ and turns the flag on. `set_cell_growth_rates` and `set_growth_rate` turn it off again.
+   - **Process:** `SimbioticsProcess` has a new input, `cell_specific_growth_rates`. `MonodKinetics` has `growth_output: specific`.
+   - Both inherited-rate terms disappear. Two terms remain:
+
+   | Term | Absolute (C) | Specific (D) |
+   |---|---|---|
+   | gain | 31.78 | 30.96 |
+   | paid by nutrient consumed | 30.00 | 30.00 |
+   | granted on a stale S and clamped away | 0.27 | 0.27 |
+   | inherited rates (birth + following interval) | 1.51 | 0 |
+   | one-interval lag: μ charged on V(k−1), grown on V(k); stale μ of unseen daughters | 0 | 0.69 |
+   | **unpaid, % of gain** | **5.6 %** | **3.1 %** |
+
+   - **The lag term** is about μT (2.5 %) of the growth in each interval. Monod charges uptake for the volume it saw, but the cells grow from the volume they have one interval later.
+   - It is a property of the one-interval coupling, not of the growth law. It would vanish if Monod charged from the volumes at the start of the interval in which its μ is applied, or with a shorter coupling interval.
+   - Option (c) would remove the 0.27 clamp term, i.e. 0.9 % of the gain. That would leave about 2.2 %.
+   - Per the instruction (run (a)+(c) only if (a) leaves more than 5 %), (c) was not implemented.
+3. **A one-interval lag between processes.** Each process reads the others' outputs from the previous update, so rates act on volumes one interval old. Without divisions this lowers the growth rate by about μΔ (0.2 – 2.4 % here), and the culture starts growing only at 2Δ = 128 s. A shorter coupling interval reduces both.
+4. **6/π is written as 1.90985932 (Java).** A sphere's volume, computed from its diameter, is therefore 1.5·10⁻⁹ larger than its mass. Copied from Java; harmless. The growth checks use mass.
+5. **Division timing and split are as in Java:** the step after reaching 2·m_birth, with the mother keeping U[0.4, 0.6]. Asymmetric daughters therefore desynchronise over generations, as the population steps in C show.
 
 ## Conclusion
 
-Growth and division do exactly what the code says, and the three-process Monod composite passes every quantity along exactly. At the population level it reproduces Monod kinetics to within 3 % in rate. But the composite does not conserve mass: daughters inherit growth rates in absolute units, and Monod caps against stale S, so 5.6 % of the batch biomass is unpaid. How to fix that is a modelling choice, listed under Finding 1.
+Growth and division do exactly what the code says, and the three-process Monod composite passes every quantity along exactly. At the population level it reproduces Monod kinetics to within 3 % in rate. But the composite does not conserve mass exactly.
+- With absolute rates, 5.6 % of the batch biomass is unpaid: daughters inherit absolute rates, and Monod caps against stale S.
+- With the new specific-rate mode (option a), daughters inherit μ and the error falls to 3.1 %.
+- What remains is the one-interval coupling lag (2.2 %) and the stale-S clamp (0.9 %).
+
+Use `growth_output: specific` for Monod-driven growth.

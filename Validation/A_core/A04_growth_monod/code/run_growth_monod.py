@@ -19,6 +19,9 @@ SYSTEM (composite.yaml; see its header)
       B. buffered Monod: the composite without the reservoir (S held at
          0.1, 0.25, 0.5, 1, 2, 5, 20), 8 cells, 2 h.
       C. batch: the full composite, S0 = 30, 8 cells, 6 h.
+      D. batch as C with the specific-rate mode (option a of Finding 1):
+         MonodKinetics growth_output "specific" sends mu to the
+         SimbioticsProcess input cell_specific_growth_rates.
     All processes update every 64 s.
 
 PREDICTION
@@ -38,6 +41,16 @@ PREDICTION
     the next Monod update, so each division adds rate * t_remaining of
     biomass the nutrient did not pay for: 0 <= excess <= rate * 64 s.
 
+    Specific mode (D): each step a cell gains dt mu m, so over an interval
+    m(k) = m(k-1) (1 + mu dt)^256, through divisions too (daughters inherit
+    mu, division conserves mass); every cell of the one voxel has the same
+    mu. Uptake(k) = sum V_i(k-1) (e^{mu T} - 1) / Y, with mu capped so that
+    e^{mu T} - 1 scales by the cap factor. Remaining unpaid biomass: the mu
+    sent at record k is charged on V(k-1) but grows V(k) during the next
+    interval (undercharge ~ mu T per interval); a cell born the interval
+    before Monod saw it keeps an inherited, one-interval-older mu; plus the
+    stale-S clamp.
+
 PASS
     A: mass linear to 1e-12; division at the predicted step; mass conserved
        at division to 1e-12; split fraction uniform on [0.4, 0.6] (KS
@@ -47,8 +60,11 @@ PASS
        to 1e-12 (relative); every non-dividing cell's mass gain exact to 1e-12;
        the number of cells that broke that rule equals the number of
        divisions; the division excess of every interval within its bounds.
-    Reported: population growth rate against mu (B), and the batch culture
-    against the continuous Monod ODE (C).
+    D: X(k) = X(k-1) (1 + mu dt)^256 to 1e-9 every interval; one mu per
+       interval across all cells (daughters included); uptake = sum V
+       expm1(mu T)/Y and the reservoir exact to 1e-12.
+    Reported: population growth rate against mu (B), the batch culture
+    against the continuous Monod ODE (C), and the unpaid biomass of C and D.
 
 Run:  PYTHONPATH=$PWD python Validation/A_core/A04_growth_monod/code/run_growth_monod.py
 """
@@ -339,7 +355,95 @@ def part_c():
     return t, X, S, n, x_ode, s_ode, e_cum, balance
 
 
-def figures(A, frac, Bres, C):
+# ------------------------------------------------------------------ D
+def part_d():
+    """batch culture with the specific-rate mode (option a)."""
+    doc = vk.load_composite_doc(HERE / "composite.yaml")
+    st = doc["state"]
+    st["monod"]["config"]["growth_output"] = "specific"
+    st["monod"]["outputs"]["cell_specific_growth_rates"] = ["stores", "cell_specific_growth_rates"]
+    st["simbiotics"]["inputs"]["cell_specific_growth_rates"] = ["stores", "cell_specific_growth_rates"]
+    st["stores"]["cell_specific_growth_rates"] = {}
+    c = vk.build(doc)
+    w = vk.world_of(c)
+    sto = c.state["stores"]
+    recs = []
+
+    def snap():
+        ids = list(w.cell_ids())
+        m = np.array(w.masses())
+        recs.append(dict(t=w.time(), step=w.step_count(), ids=ids, X=float(m.sum()),
+                         mass=dict(zip(ids, m)), vol=np.array(w.volumes()),
+                         mu_eng=dict(zip(ids, np.array(w.cell_growth_rates()) / m)),
+                         S=float(np.ravel(sto["nutrient"])[0]),
+                         up=float(np.ravel(sto["nutrient_uptake"])[0]),
+                         mu={int(k): v for k, v in sto["cell_mu"].items()}))
+    snap()
+    for _ in range(int(6 * 3600 / IV)):
+        c.run(IV)
+        snap()
+    nst = round(IV / DT)
+    worst = dict(X=0.0, up=0.0, S=0.0)
+    steps_ok, stale_ok, n_stale, stale_spread = True, True, 0, 0.0
+    for k in range(1, len(recs)):
+        a, b = recs[k - 1], recs[k]
+        steps_ok &= b["step"] - a["step"] == nst
+        # mu is set at the start of the interval; a cell that existed then
+        # keeps its id and its mu, and its daughters inherit that mu, so its
+        # lineage grows by (1 + mu dt)^256 (division conserves mass)
+        pred = sum(a["mass"][i] * (1 + b["mu_eng"][i] * DT) ** nst for i in a["ids"])
+        worst["X"] = max(worst["X"], abs(b["X"] / pred - 1))
+        # the mu grown with in interval k is Monod's output of record k-1
+        # (one-interval hand-off, as in C). A cell born in the interval
+        # before is not in that map: it keeps the mu it inherited, one
+        # interval older
+        if a["mu"]:
+            stale = [i for i in a["ids"] if i not in a["mu"]]
+            fresh = [i for i in a["ids"] if i in a["mu"]]
+            stale_ok &= all(abs(b["mu_eng"][i] - a["mu"][i]) <= 1e-12 * a["mu"][i] for i in fresh)
+            n_stale += len(stale)
+            ref = a["mu"][fresh[0]]
+            if stale and ref > 0:
+                stale_spread = max(stale_spread, max(abs(b["mu_eng"][i] / ref - 1) for i in stale))
+        if b["mu"]:
+            mu = np.array([b["mu"][i] for i in a["ids"]])
+            up = (a["vol"] * np.expm1(mu * IV)).sum() / Y
+            worst["up"] = max(worst["up"], abs(b["up"] - up) / max(up, 1e-300))
+        if k >= 2:
+            worst["S"] = max(worst["S"], abs(b["S"] - max(a["S"] - a["up"], 0.0)))
+    check("D", "specific: interval = 256 steps", steps_ok, "every interval")
+    check("D", "specific: lineage X = sum m (1 + mu dt)^256", worst["X"] < 1e-9,
+          f"max rel err {worst['X']:.1e} (through {len(recs[-1]['ids']) - 8} divisions)")
+    check("D", "specific: grows with Monod's mu of the record before", stale_ok,
+          f"every cell in the map; {n_stale} cell-intervals on an inherited, one-interval-older "
+          f"mu (cells Monod had not seen), up to {100 * stale_spread:.0f} % off")
+    check("D", "specific: uptake = sum V expm1(mu T) / Y", worst["up"] < 1e-12,
+          f"max rel err {worst['up']:.1e}")
+    check("D", "specific: reservoir S - uptake", worst["S"] < 1e-12, f"max err {worst['S']:.1e}")
+    t = np.array([r["t"] for r in recs])
+    X = np.array([r["X"] for r in recs])
+    S = np.array([r["S"] for r in recs])
+    up = np.array([r["up"] for r in recs])
+    n = np.array([len(r["ids"]) for r in recs])
+    gain, paid = X[-1] - X[0], (30.0 - S[-1]) * Y
+    clamp = sum(max(0.0, up[k - 1] - S[k - 1]) for k in range(2, len(S))) * Y
+    lag = gain - paid - clamp
+    print(f"D final: X {X[-1]:.4f}; cells {n[-1]}; biomass gain {gain:.4f} = paid {paid:.4f} + "
+          f"clamped away {clamp:.4f} + one-interval lag (charged on V(k-1), inherited mu) {lag:.4f}; "
+          f"unpaid {100 * (gain - paid) / gain:.2f} % of the gain  [reported]")
+    vk.write_csv(DATA / "D_mass_balance_specific.csv", ["term", "biomass_um3"],
+                 [("biomass gain", f"{gain:.6f}"), ("paid by nutrient consumed", f"{paid:.6f}"),
+                  ("granted on stale S, clamped away", f"{clamp:.6f}"),
+                  ("one-interval lag: charged on V(k-1), inherited mu", f"{lag:.6f}"),
+                  ("unpaid fraction of gain", f"{(gain - paid) / gain:.6f}")])
+    vk.write_csv(DATA / "D_batch_specific.csv", ["time_s", "cells", "biomass", "substrate",
+                                                 "pending_uptake"],
+                 [(f"{a:g}", b, f"{c:.6f}", f"{d:.6f}", f"{e:.6f}") for a, b, c, d, e in
+                  zip(t, n, X, S, up)])
+    return t, X, S, n, (gain, paid, clamp, lag)
+
+
+def figures(A, frac, Bres, C, D):
     plt = vk.plt
     fig, axs = plt.subplots(1, 3, figsize=(13.5, 3.9))
     a = axs[0]
@@ -399,6 +503,39 @@ def figures(A, frac, Bres, C):
     fig.tight_layout()
     vk.save(fig, FIGS / "batch_culture.svg")
 
+    # absolute (C) against specific (D) growth rates
+    td, Xd, Sd, nd, (gain, paid, clamp, lag) = D
+    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 3.9))
+    for (tt, XX, SS, lab, ls) in ((t, X, S, "absolute rate (C)", "-"),
+                                  (td, Xd, Sd, "specific rate, option a (D)", "--")):
+        a.plot(tt / 3600, XX, color=vk.COLORS[0], ls=ls, lw=2, label=f"biomass, {lab}")
+        a.plot(tt / 3600, SS, color=vk.COLORS[1], ls=ls, lw=2, label=f"substrate, {lab}")
+    a.axhline(X[0] + 30.0 * Y, color="k", lw=0.8, ls=":", label="X0 + Y S0 (mass balance)")
+    a.set_xlabel("time (h)")
+    a.set_ylabel("biomass / substrate (um$^3$)")
+    a.set_title("(a) batch culture: absolute against specific rates", fontsize=10)
+    a.legend(frameon=False, fontsize=7.5)
+    gc = X[-1] - X[0]
+    pc = (30.0 - S[-1]) * Y
+    import csv
+    with open(DATA / "C_mass_balance.csv") as f:
+        terms_c = [float(r[1]) for r in list(csv.reader(f))[1:]]
+    labels = ["stale-S clamp", "inherited rate,\nbirth interval", "inherited rate,\nnext interval",
+              "one-interval\nlag"]
+    vals_c = [terms_c[2], terms_c[3], terms_c[4], 0.0]
+    vals_d = [clamp, 0.0, 0.0, lag]
+    x = np.arange(len(labels))
+    b.bar(x - 0.2, np.array(vals_c) / gc * 100, 0.4, color=vk.COLORS[2],
+          label=f"absolute (C): {100 * (gc - pc) / gc:.1f} % unpaid")
+    b.bar(x + 0.2, np.array(vals_d) / gain * 100, 0.4, color=vk.COLORS[3],
+          label=f"specific (D): {100 * (gain - paid) / gain:.1f} % unpaid")
+    b.set_xticks(x, labels, fontsize=8)
+    b.set_ylabel("% of the biomass gain")
+    b.set_title("(b) biomass the nutrient did not pay for", fontsize=10)
+    b.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    vk.save(fig, FIGS / "specific_rate.svg")
+
 
 def main():
     DATA.mkdir(exist_ok=True)
@@ -407,8 +544,9 @@ def main():
     A, frac = part_a()
     Bres = part_b()
     C = part_c()
+    D = part_d()
     vk.write_csv(DATA / "checks.csv", ["part", "check", "result", "verdict"], CHECKS)
-    figures(A, frac, Bres, C)
+    figures(A, frac, Bres, C, D)
     ok = all(c[3] == "PASS" for c in CHECKS)
     print(f"\nOVERALL: {vk.verdict(ok)}  ({sum(c[3] == 'PASS' for c in CHECKS)}/{len(CHECKS)})")
     return 0 if ok else 1

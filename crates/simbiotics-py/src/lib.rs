@@ -154,6 +154,15 @@ impl World {
         }
         Ok(self.inner.set_cell_growth_rates(&ids, &rates))
     }
+    /// Set a specific growth rate mu (1/s) on individual living cells: their
+    /// constant_growth adds dt * mu * mass per step from now on, and their
+    /// daughters inherit mu. Returns how many changed.
+    fn set_cell_specific_growth_rates(&mut self, ids: Vec<u64>, mus: Vec<f64>) -> PyResult<usize> {
+        if ids.len() != mus.len() {
+            return Err(err("ids and mus must have the same length"));
+        }
+        Ok(self.inner.set_cell_specific_growth_rates(&ids, &mus))
+    }
     /// Set the eps_secretion rate (inert volume/s) of individual living
     /// cells: `ids` and `rates` are parallel lists. The per-cell secretion
     /// cap is lifted so the caller stays in control. Returns how many changed.

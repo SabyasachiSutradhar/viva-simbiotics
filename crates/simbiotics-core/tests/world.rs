@@ -70,3 +70,41 @@ fn growth_and_mitosis_increase_population() {
         assert_eq!(w.nodes[a.parent()].agent as usize, i);
     }
 }
+
+/// Specific growth (port extension): dm = dt * mu * m per step, so mass
+/// compounds as (1 + mu dt)^n; daughters inherit mu, so the colony's total
+/// mass keeps compounding through divisions, and an absolute set switches
+/// the cell back.
+#[test]
+fn specific_growth_compounds_and_is_inherited() {
+    let mut w = World::new([40.0, 40.0, 40.0], 3);
+    w.define_constant("TIME_STEP", 0.25);
+    w.add_force(Force::Friction { constant: 2.0 });
+    let mut sp = Species::sphere("a", 1.0);
+    sp.behaviours = vec![Behaviour::constant_growth(0.0, 0.0), Behaviour::mitosis()];
+    let s = w.add_species(sp);
+    let id = w.spawn_at(s, [0.0; 3]);
+    let mu = 0.002;
+    assert_eq!(w.set_cell_specific_growth_rates(&[id], &[mu]), 1);
+    let m0 = w.total_mass();
+    let mut m = m0;
+    for _ in 0..2000 {
+        w.step();
+        m += 0.25 * mu * m; // total compounds: each cell adds dt mu m_i
+    }
+    assert!(w.population() >= 2, "no division");
+    assert!(((w.total_mass() - m) / m).abs() < 1e-9, "{} vs {m}", w.total_mass());
+    // every cell reports rate = mu * mass
+    let cells: Vec<_> = w.agents.iter().filter(|a| a.alive && a.rod.is_none()).collect();
+    let rates = w.cell_growth_rates();
+    assert_eq!(rates.len(), cells.len());
+    for (r, a) in rates.iter().zip(&cells) {
+        assert!((r - mu * w.nodes[a.parent()].body.mass).abs() < 1e-12);
+    }
+    // an absolute rate switches a cell back to constant mode
+    let (id0, n0) = (cells[0].id, cells[0].parent());
+    w.set_cell_growth_rates(&[id0], &[0.0]);
+    let before = w.nodes[n0].body.mass;
+    w.step();
+    assert_eq!(w.nodes[n0].body.mass, before);
+}

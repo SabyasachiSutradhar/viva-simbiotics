@@ -1,7 +1,7 @@
 part,case,result,_,__,verdict
-F,middle sphere at +0.2,sphere at x = +1.0: old site x = +1.00 -> new cell 0 site 1 (x = +1.401; 1 tied),,,PASS
+F,middle sphere at +0.2,sphere at x = +1.0: old site x = +1.00 -> new cell 0 site 1 (x = +0.801; 1 tied),,,PASS
 F,middle sphere at +0.2,sphere at x = +0.2: old site x = +0.00 -> new cell 0 site 0 (x = +0.400; 2 tied),,,PASS
-F,middle sphere at +0.2,sphere at x = -1.0: old site x = -1.00 -> new cell 1 site 1 (x = -1.400; 1 tied),,,PASS
-F,middle sphere at -0.2,sphere at x = +1.0: old site x = +1.00 -> new cell 0 site 1 (x = +1.401; 1 tied),,,PASS
+F,middle sphere at +0.2,sphere at x = -1.0: old site x = -1.00 -> new cell 1 site 1 (x = -0.800; 2 tied),,,PASS
+F,middle sphere at -0.2,sphere at x = +1.0: old site x = +1.00 -> new cell 0 site 1 (x = +0.801; 1 tied),,,PASS
 F,middle sphere at -0.2,sphere at x = -0.2: old site x = +0.00 -> new cell 1 site 0 (x = -0.400; 2 tied),,,PASS
-F,middle sphere at -0.2,sphere at x = -1.0: old site x = -1.00 -> new cell 1 site 1 (x = -1.400; 1 tied),,,PASS
+F,middle sphere at -0.2,sphere at x = -1.0: old site x = -1.00 -> new cell 1 site 1 (x = -0.800; 2 tied),,,PASS

@@ -19,11 +19,24 @@ If the cells in a voxel would take more than ``max_uptake_fraction`` of the
 nutrient it holds during one interval, their uptake and growth are scaled down
 together (mass balance: a cell cannot eat nutrient that is not there).
 
+``growth_output`` chooses what is handed to Simbiotics:
+
+* ``"absolute"`` (default): ``cell_growth_rates`` = mu V (volume/s), held
+  constant over the interval; uptake mu V dt / Y. A daughter born during the
+  interval inherits its mother's absolute rate, and keeps it in the next
+  interval (Monod's map has only the mother's id), so divisions add biomass
+  the nutrient did not pay for (Validation A04).
+* ``"specific"``: ``cell_specific_growth_rates`` = mu (1/s); Simbiotics adds
+  dt mu m per step, so growth compounds and daughters inherit mu. Uptake
+  charges the compounded growth, V (exp(mu dt) - 1) / Y, and the cap scales
+  that growth (mu is reduced so that exp(mu dt) - 1 shrinks by the factor).
+
 Ports
 -----
 inputs:  agent_ids, agent_positions, agent_volumes (from SimbioticsProcess),
          nutrient (concentration field, from NutrientDiffusion)
-outputs: cell_growth_rates {id: dV/dt}  -> SimbioticsProcess
+outputs: cell_growth_rates {id: dV/dt}  -> SimbioticsProcess (growth_output "absolute")
+         cell_specific_growth_rates {id: mu} -> SimbioticsProcess (growth_output "specific")
          nutrient_uptake   field of concentration removed this interval -> NutrientDiffusion
          cell_mu           {id: mu} (1/s), for analysis
 """
@@ -51,6 +64,7 @@ class MonodKinetics(Process):
         "max_uptake_fraction": {"_type": "float", "_default": 0.9},
         "mu_cv": {"_type": "float", "_default": 0.0},     # cell-to-cell variation of mu_max
         "seed": {"_type": "integer", "_default": 0},
+        "growth_output": {"_type": "string", "_default": "absolute"},  # or "specific"
     }
 
     def initialize(self, config):
@@ -85,6 +99,7 @@ class MonodKinetics(Process):
     def outputs(self):
         return {
             "cell_growth_rates": "overwrite[map[float]]",
+            "cell_specific_growth_rates": "overwrite[map[float]]",
             "nutrient_uptake": "overwrite[node]",
             "cell_mu": "overwrite[map[float]]",
         }
@@ -94,7 +109,9 @@ class MonodKinetics(Process):
         field = np.asarray(state["nutrient"], dtype=float)
         uptake = np.zeros(self.shape)
         if not ids:
-            return {"cell_growth_rates": {}, "nutrient_uptake": uptake, "cell_mu": {}}
+            return {"cell_growth_rates": {}, "cell_specific_growth_rates": {},
+                    "nutrient_uptake": uptake, "cell_mu": {}}
+        specific = self.config["growth_output"] == "specific"
         vol = np.asarray(state["agent_volumes"], dtype=float)
         ijk = voxel_index(state["agent_positions"], self.bmin, self.h, self.shape)
         flat = np.ravel_multi_index(ijk.T, self.shape)
@@ -103,18 +120,32 @@ class MonodKinetics(Process):
         mu = self.config["mu_max"] * self._factors(ids) * s / (self.config["ks"] + s)
 
         # demand per voxel (concentration units) and the mass-balance cap
-        demand_cell = mu * vol * interval / self.config["yield"] / self.voxel_volume
+        if specific:   # growth compounds over the interval: V (e^{mu dt} - 1)
+            demand_cell = vol * np.expm1(mu * interval) / self.config["yield"] / self.voxel_volume
+        else:
+            demand_cell = mu * vol * interval / self.config["yield"] / self.voxel_volume
         demand = np.bincount(flat, weights=demand_cell, minlength=field.size)
         avail = self.config["max_uptake_fraction"] * np.maximum(field.ravel(), 0.0)
         scale = np.ones(field.size)
         over = demand > avail
         scale[over] = np.where(demand[over] > 0, avail[over] / demand[over], 0.0)
-        mu = mu * scale[flat]
+        if specific:
+            mu = np.log1p(scale[flat] * np.expm1(mu * interval)) / interval
+        else:
+            mu = mu * scale[flat]
 
         uptake = np.bincount(flat, weights=demand_cell * scale[flat], minlength=field.size).reshape(self.shape)
         keys = [str(int(i)) for i in ids]
+        if specific:
+            return {
+                "cell_growth_rates": {},
+                "cell_specific_growth_rates": dict(zip(keys, mu.tolist())),
+                "nutrient_uptake": uptake,
+                "cell_mu": dict(zip(keys, mu.tolist())),
+            }
         return {
             "cell_growth_rates": dict(zip(keys, (mu * vol).tolist())),
+            "cell_specific_growth_rates": {},
             "nutrient_uptake": uptake,
             "cell_mu": dict(zip(keys, mu.tolist())),
         }

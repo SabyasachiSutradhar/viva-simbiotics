@@ -64,3 +64,8 @@ C,batch S0 = 30: reservoir S - uptake,max err 1.1e-14,PASS
 C,batch S0 = 30: non-dividing growth = rate * 64 s,max err 2.8e-14; cells off the rule = divisions in all intervals,PASS
 C,"batch S0 = 30: division excess within [0, rate * 64 s]","45 divisions, excess 0.5307",PASS
 C,nutrient never negative,min S 0.000e+00,PASS
+D,specific: interval = 256 steps,every interval,PASS
+D,specific: lineage X = sum m (1 + mu dt)^256,max rel err 2.9e-14 (through 42 divisions),PASS
+D,specific: grows with Monod's mu of the record before,"every cell in the map; 42 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 31 % off",PASS
+D,specific: uptake = sum V expm1(mu T) / Y,max rel err 4.5e-16,PASS
+D,specific: reservoir S - uptake,max err 1.1e-14,PASS

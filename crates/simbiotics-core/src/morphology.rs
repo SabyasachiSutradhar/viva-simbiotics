@@ -366,7 +366,7 @@ pub fn divide_body(
     prefactor: f64,
 ) -> Option<(Vec<u32>, Vec<Bond>, Option<Rod>)> {
     if let Some(r) = w.agents[a].rod {
-        return Some(divide_rod(w, a, r, rng, prefactor));
+        return divide_rod(w, a, r, rng, prefactor);
     }
     match m {
         Morphology::Chained { .. } | Morphology::Branching { .. } => None,
@@ -387,23 +387,49 @@ pub fn divide_body(
     }
 }
 
-/// `CapsularBody.divide`: two rods of the birth length laid end to end along
-/// the current axis, around the old centre. The parent keeps the `+axis`
+/// `CapsularBody.divide`: two rods laid end to end along the current axis,
+/// around the old centre, inner caps touching. The parent keeps the `+axis`
 /// half (with a +-0.01 jitter on its far end), the daughter the `-axis` half.
+///
+/// Port fix (default): each daughter gets half the mother's mass, and its
+/// length follows from that mass (`Rod::set_mass`), so division conserves
+/// mass. Java (`PORT_ROD_DIVISION_JAVA = 1`) resets both to the birth length
+/// and its mass, which discards `rho pi r^3` (+ any overshoot) per division.
+/// The birth length itself, which sets the division threshold
+/// `2 L_b + 2 r`, is the species' and does not change. Returns None (no
+/// division) if half the mass is too small for a rod (length <= 0).
 fn divide_rod(
     w: &mut World,
     a: usize,
     r: Rod,
     rng: &mut Rng,
     prefactor: f64,
-) -> (Vec<u32>, Vec<Bond>, Option<Rod>) {
+) -> Option<(Vec<u32>, Vec<Bond>, Option<Rod>)> {
+    let java = w.constants.try_get("PORT_ROD_DIVISION_JAVA").unwrap_or(0.0) != 0.0;
+    let mut rod = Rod {
+        length: r.birth_length,
+        birth_length: r.birth_length,
+        mass: 0.0,
+        radius: r.radius,
+        density: r.density,
+    };
+    if java {
+        rod.mass = rod.volume() * rod.density;
+        rod.set_mass(rod.mass);
+    } else {
+        rod.set_mass(r.mass / 2.0);
+        if rod.length <= 0.0 {
+            return None;
+        }
+    }
     let (n0, n1) = (w.agents[a].nodes[0] as usize, w.agents[a].nodes[1] as usize);
     let p0 = w.nodes[n0].body.position;
     let p1 = w.nodes[n1].body.position;
     let axis = vec3::normalize(w.bounds.shortest_vector(p1, p0));
     // CapsularBody.getMassLocation: second + (L/2) * unit(parent - second)
     let centre = vec3::add(p1, vec3::scale(r.length / 2.0, vec3::scale(-1.0, axis)));
-    let (rad, lb) = (r.radius, r.birth_length);
+    // daughter spine length: L_b (Java) or from half the mass (default)
+    let (rad, lb) = (r.radius, if java { r.birth_length } else { rod.length });
     let dev = 0.01;
     let mut jitter = [0.0; 3];
     for j in jitter.iter_mut().rev() {
@@ -422,15 +448,6 @@ fn divide_rod(
     let pb2 = w
         .bounds
         .into_bounds(vec3::add(centre, vec3::scale(-lb - rad, axis)));
-    let mut rod = Rod {
-        length: lb,
-        birth_length: lb,
-        mass: 0.0,
-        radius: rad,
-        density: r.density,
-    };
-    rod.mass = rod.volume() * rod.density;
-    rod.set_mass(rod.mass);
     for (n, p) in [(n0, pa1), (n1, pb1)] {
         let b = &mut w.nodes[n].body;
         b.position = p;
@@ -452,7 +469,7 @@ fn divide_rod(
     let i1 = w.new_node(u32::MAX, d1);
     let k = w.constants.get("INTERNAL_SPRING_CONSTANT");
     let spine = internal_bond(BondKind::Spine, i0, i1, k, 1.25, 0.0, lb);
-    (vec![i0, i1], vec![spine], Some(rod))
+    Some((vec![i0, i1], vec![spine], Some(rod)))
 }
 
 /// `PhysicalBondsRigid`: an angular stiffness term on every node that sits
