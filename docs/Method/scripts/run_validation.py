@@ -82,7 +82,9 @@ def terminal(out):
     g, k, dt, rows = 1.0, 2.0, 0.01, []
     w = one_cell([{"type": "gravity", "constant": g}, {"type": "friction", "constant": k}], dt)
     m = w.masses()[0]
-    for n in range(301):
+    # 6 s = 23 relaxation times m/gamma for the (4/3) pi r^3 mass, so the
+    # remaining transient (1 - gamma dt/m)^n is ~1e-10, below the 1e-6 test
+    for n in range(601):
         t = n * dt
         rows.append((t, -w.velocities()[0][1], m * g / k * (1 - math.exp(-k * t / m)), m * g / k))
         w.step()
@@ -201,8 +203,9 @@ def diffusion(out):
 
 def growth(out):
     """Constant growth G; a sphere divides at twice its birth volume V_b, so
-    the cycle is T = rho V_b / G. Java's initial mass is pi r^3, so the first
-    cycle is (2 rho V_b - pi r^3) / G."""
+    the cycle is T = rho V_b / G. The first cycle is (2 rho V_b - m_0) / G:
+    equal to T with the default birth mass (4/3) pi r^3, longer with Java's
+    pi r^3 (PORT_SPHERE_MASS_PREFACTOR = 1)."""
     g = 0.002
     w = world({"domain": {"size": 400}, "seed": 5, "threads": 2,
                "constants": {"TIME_STEP": 0.1, "DIVISION_OFFSET": 0.0},
