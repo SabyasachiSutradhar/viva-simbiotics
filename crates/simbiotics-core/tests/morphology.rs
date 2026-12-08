@@ -262,7 +262,7 @@ fn chained_and_branching_bodies() {
 /// The spec loader builds rods from `{"type": "bacillus"}`.
 #[test]
 fn spec_bacillus() {
-    let w = simbiotics_core::spec::world_from_json(
+    let w = simbiotics_core::spec::world_from_json_unchecked(
         r#"{"domain": {"size": 50},
             "forces": [{"type": "collisions_extended", "max_range": 5}, {"type": "interactions"}],
             "species": [{"name": "rod", "morphology": {"type": "bacillus", "length": 3.0, "radius": 0.5}}],
@@ -290,7 +290,7 @@ fn spec_rods_keep_their_length_and_short_rods_are_refused() {
                 "populations": [{{"species": "r", "count": 50}}, {{"species": "s", "count": 50}}]}}"#
         )
     };
-    let mut w = simbiotics_core::spec::world_from_json(&spec(
+    let mut w = simbiotics_core::spec::world_from_json_unchecked(&spec(
         r#"{"type": "bacillus", "radius": 0.5, "ends": [[0,0,0],[3,0,0]]}"#,
     ))
     .unwrap();
@@ -302,7 +302,7 @@ fn spec_rods_keep_their_length_and_short_rods_are_refused() {
         let len = simbiotics_core::vec3::norm(simbiotics_core::vec3::sub(e, d));
         assert!((len - 3.0).abs() < 0.5, "rod length {len}");
     }
-    let err = simbiotics_core::spec::world_from_json(&spec(
+    let err = simbiotics_core::spec::world_from_json_unchecked(&spec(
         r#"{"type": "bacillus", "radius": 0.5, "length": 1.0}"#,
     ))
     .err()
@@ -311,7 +311,7 @@ fn spec_rods_keep_their_length_and_short_rods_are_refused() {
 }
 
 fn two_cell_world(extra_force: &str, cells: &str) -> World {
-    simbiotics_core::spec::world_from_json(&format!(
+    simbiotics_core::spec::world_from_json_unchecked(&format!(
         r#"{{"domain": {{"size": 20}}, "seed": 1, "constants": {{"TIME_STEP": 0.01}},
             "forces": [{{"type": "collisions"}}, {{"type": "friction", "constant": 2.0}}, {extra_force}],
             "species": [{{"name": "a", "diameter": 1.0}}, {{"name": "b", "diameter": 1.0}}],
@@ -343,7 +343,7 @@ fn species_pairs_attract_like_and_repel_unlike() {
     let mut far = two_cell_world(force, r#"[{"species": "a", "position": [-3, 0, 0]}, {"species": "a", "position": [3, 0, 0]}]"#);
     far.run_until(2.0);
     assert!((gap(&far) - 5.0).abs() < 1e-9);
-    assert!(simbiotics_core::spec::world_from_json(
+    assert!(simbiotics_core::spec::world_from_json_unchecked(
         r#"{"domain": {"size": 20}, "forces": [{"type": "species_pairs", "pairs": [{"a": "a", "b": "zz", "strength": 1}]}],
             "species": [{"name": "a"}]}"#
     )
@@ -361,7 +361,7 @@ fn wall_repulsion_pushes_off_solid_walls_only() {
     w.run_until(10.0);
     let x = w.nodes[0].body.position[0];
     assert!(10.0 - (x + 0.5) > 1.8, "cell should sit ~2 um off the wall, x = {x}");
-    let mut p = simbiotics_core::spec::world_from_json(
+    let mut p = simbiotics_core::spec::world_from_json_unchecked(
         r#"{"domain": {"size": 20}, "constants": {"TIME_STEP": 0.01}, "boundaries": {"x": "cyclical"},
             "forces": [{"type": "friction", "constant": 2.0}, {"type": "wall_repulsion", "strength": 1.0, "range": 2.0}],
             "species": [{"name": "a"}], "cells": [{"species": "a", "position": [9.2, 0, 0]}]}"#,

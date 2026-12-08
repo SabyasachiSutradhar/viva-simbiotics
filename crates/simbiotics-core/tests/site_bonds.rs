@@ -6,7 +6,7 @@
 //! and the direction-dependent drag.
 
 use simbiotics_core::sitebonds::{site_key, SiteBond};
-use simbiotics_core::spec::world_from_json;
+use simbiotics_core::spec::world_from_json_unchecked;
 use simbiotics_core::World;
 
 const R: f64 = 0.4;
@@ -35,7 +35,7 @@ fn world(range: f64, rate: f64, extra: &str) -> World {
         "populations": []
     }}"#
     );
-    world_from_json(&text).expect("model loads")
+    world_from_json_unchecked(&text).expect("model loads")
 }
 
 fn rod(w: &mut World, p: [f64; 3], dir: [f64; 3], eps: f64) -> usize {
@@ -164,7 +164,7 @@ fn unloaded_bonds_live_one_over_k0() {
         "populations": []
     }}"#
     );
-    let mut w = world_from_json(&text).unwrap();
+    let mut w = world_from_json_unchecked(&text).unwrap();
     let mut ids = Vec::new();
     for k in 0..150 {
         let x = -95.0 + k as f64 * 1.2; // pairs 0.4 um apart: out of range
@@ -365,7 +365,7 @@ fn results_do_not_depend_on_thread_count() {
         }}"#,
             b = side + 10.0
         );
-        let mut w = world_from_json(&text).unwrap();
+        let mut w = world_from_json_unchecked(&text).unwrap();
         let mut ids = Vec::new();
         for i in 0..n {
             let u = ((i as f64) * 0.618_033_988_75).fract();
@@ -407,7 +407,7 @@ fn rod_drag_is_stronger_across_the_axis() {
     }}"#
     );
     let speed_after = |vel: [f64; 3], species: usize| {
-        let mut w = world_from_json(&text).unwrap();
+        let mut w = world_from_json_unchecked(&text).unwrap();
         let a = w.spawn_agent_public(species, [0.0, 0.0, 0.0], Some(X));
         let ns = w.agents[a].nodes.clone();
         for &n in &ns {
@@ -431,7 +431,7 @@ fn rod_drag_is_stronger_across_the_axis() {
 #[test]
 fn bad_parameters_are_refused() {
     let load = |forces: &str| {
-        world_from_json(&format!(
+        world_from_json_unchecked(&format!(
             r#"{{"domain": {{"size": [8, 8, 8]}}, "forces": [{forces}],
                "species": [{{"name": "rod", "morphology": {{"type": "bacillus", "length": 2.0, "radius": {R}}}}}],
                "populations": []}}"#
@@ -478,7 +478,7 @@ fn rod_brownian_noise_is_scaled_across_the_axis() {
             "populations": [{{"species": "rod", "count": 400}}]
         }}"#
         );
-        let mut w = world_from_json(&text).unwrap();
+        let mut w = world_from_json_unchecked(&text).unwrap();
         w.run_steps(500);
         let (mut par, mut perp, mut n) = (0.0, 0.0, 0.0);
         for _ in 0..300 {

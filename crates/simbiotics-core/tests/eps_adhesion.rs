@@ -5,7 +5,7 @@
 //! not pull back). Ties in distance break by node index, so no node is
 //! pulled by more than `max_bonds` partners.
 
-use simbiotics_core::spec::world_from_json;
+use simbiotics_core::spec::world_from_json_unchecked;
 use simbiotics_core::World;
 
 const DT: f64 = 0.01;
@@ -26,7 +26,7 @@ fn world(max_bonds: usize) -> World {
         "populations": []
     }}"#
     );
-    world_from_json(&text).expect("model loads")
+    world_from_json_unchecked(&text).expect("model loads")
 }
 
 /// |F| of one pair at centre distance r (amplitude 1 + 1).

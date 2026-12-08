@@ -323,6 +323,12 @@ pub struct World {
     pub threads: usize,
     /// Temperature (K), used by temperature-dependent models and schedules.
     pub temperature: f64,
+    /// Model mode (`"mode"` in the spec): Java base or the updated physics.
+    pub mode: crate::mode::Mode,
+    /// Updated mode: viscosity, temperature, rod drag, buoyancy.
+    pub dynamics: Option<crate::mode::Dynamics>,
+    /// Non-fatal notes from building the model (e.g. overridden mode defaults).
+    pub warnings: Vec<String>,
     next_node_id: u64,
     next_agent_id: u64,
     /// Species of the agent whose body is being built (see `new_node`).
@@ -412,6 +418,9 @@ impl World {
                 .map(|n| n.get())
                 .unwrap_or(1),
             temperature: 298.15,
+            mode: crate::mode::Mode::Base,
+            dynamics: None,
+            warnings: Vec::new(),
             next_node_id: 0,
             next_agent_id: 0,
             pending_species: 0,
@@ -2145,6 +2154,27 @@ impl World {
             self.rod_drag_anisotropy(factor, scale);
         }
 
+        // Updated mode: overdamped Langevin dynamics. Drag from each node's
+        // current size, buoyant weight, and the thermal displacement.
+        let overdamped: Option<(Vec<crate::overdamped::NodeDrag>, Vec<V3>)> =
+            match (self.mode, self.dynamics) {
+                (crate::mode::Mode::Updated, Some(dyn_)) => {
+                    let (drags, volumes) = crate::overdamped::node_drags(self, &dyn_);
+                    if dyn_.delta_rho != 0.0 {
+                        for (i, v) in volumes.iter().enumerate() {
+                            self.scratch_force[i] = vec3::add(
+                                self.scratch_force[i],
+                                crate::overdamped::buoyant_weight(&dyn_, *v),
+                            );
+                        }
+                    }
+                    let noise = crate::overdamped::thermal_displacements(self, &dyn_, &drags);
+                    Some((drags, noise))
+                }
+                _ => None,
+            };
+        let overdamped = overdamped.as_ref();
+
         // Phase "apply": Verlet + boundary, each thread owns a chunk of nodes.
         let forces = &self.scratch_force;
         let pressures = &self.scratch_pressure;
@@ -2160,9 +2190,17 @@ impl World {
                         b.previous_position = b.position;
                         b.force = forces[i];
                         b.pressure = pressures[i];
-                        let a = vec3::scale(dt * dt / b.mass, b.force);
-                        b.position =
-                            vec3::add(vec3::add(b.position, vec3::scale(dt, b.velocity)), a);
+                        if let Some((drags, noise)) = overdamped {
+                            let dx = vec3::add(
+                                crate::overdamped::mobility_step(b.force, &drags[i], dt),
+                                noise[i],
+                            );
+                            b.position = vec3::add(b.position, dx);
+                        } else {
+                            let a = vec3::scale(dt * dt / b.mass, b.force);
+                            b.position =
+                                vec3::add(vec3::add(b.position, vec3::scale(dt, b.velocity)), a);
+                        }
                         if let Some((axis, value)) = plane {
                             b.position[axis] = value;
                         }

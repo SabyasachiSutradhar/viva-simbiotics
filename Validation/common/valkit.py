@@ -351,3 +351,109 @@ def reference_trajectory(x0, v0, mass, force, dt, n):
 
 def verdict(ok):
     return "PASS" if ok else "FAIL"
+
+
+# --------------------------------------------------------------------------
+# model modes: "base" (Java Simbiotics) and "updated" (overdamped dynamics)
+# --------------------------------------------------------------------------
+# Every case runs in one or both modes. A run script declares the modes it
+# supports in a module-level line `MODES = ("base", "updated")` (run_all.py
+# reads it), takes the mode from `--mode` or the VALIDATION_MODE environment
+# variable (default "base"), and writes to data/<mode>/ and figures/<mode>/.
+#
+# base:    Newtonian x' = x + dt v + dt^2 F/m (Java), sphere mass pi r^3
+#          (Java's integer 4/3 = 1), Java rod division, no port extensions.
+# updated: overdamped x' = x + dt M F + thermal noise, M = 1/gamma for a
+#          sphere (gamma = 6 pi eta r) and uu/g_par + (I-uu)/g_perp for a rod
+#          end node (slender-body drag, half per node); noise variance
+#          2 kT dt / gamma; buoyant weight delta_rho V g 1e-6 pN along -y;
+#          the forces brownian, friction, stokes_law, random_walk, gravity and
+#          rod_drag_anisotropy are refused (the "dynamics" block replaces them).
+
+import os as _os
+import sys as _sys
+
+MODE_CHOICES = ("base", "updated")
+BOLTZMANN = 1.380649e-5          # pN um / K
+UPDATED_FORBIDDEN = ("brownian", "friction", "stokes_law", "stokes", "random_walk",
+                     "gravity", "rod_drag_anisotropy")
+
+
+def current_mode(supported=MODE_CHOICES):
+    """The mode of this run: `--mode X` on the command line, else the
+    VALIDATION_MODE environment variable, else "base". Exits (code 0, with a
+    SKIP line) if the case does not support it."""
+    mode = _os.environ.get("VALIDATION_MODE", "base")
+    if "--mode" in _sys.argv:
+        mode = _sys.argv[_sys.argv.index("--mode") + 1]
+    if mode not in MODE_CHOICES:
+        raise SystemExit(f"unknown mode {mode!r}; use one of {MODE_CHOICES}")
+    if mode not in supported:
+        print(f"SKIP: this case does not run in mode {mode!r} (supports {supported})")
+        raise SystemExit(0)
+    return mode
+
+
+def out_dirs(case_dir, mode):
+    """(data_dir, figures_dir) for a mode, created if needed."""
+    case_dir = pathlib.Path(case_dir)
+    d, f = case_dir / "data" / mode, case_dir / "figures" / mode
+    d.mkdir(parents=True, exist_ok=True)
+    f.mkdir(parents=True, exist_ok=True)
+    return d, f
+
+
+def set_mode(doc, mode, dynamics=None, name="simbiotics"):
+    """Put the mode (and, for "updated", the dynamics block) into the
+    composite's spec. In updated mode the Java drag/noise/gravity forces are
+    removed from the force list (the dynamics block replaces them); pass
+    `dynamics` = {"viscosity": ..., "temperature": ..., "delta_rho": ...}."""
+    spec = sim_config(doc, name)["spec"]
+    spec["mode"] = mode
+    if mode == "updated":
+        if dynamics is None:
+            raise ValueError("updated mode needs a dynamics block")
+        spec["dynamics"] = dict(dynamics)
+        spec["forces"] = [f for f in spec.get("forces", [])
+                          if f.get("type", f.get("id")) not in UPDATED_FORBIDDEN]
+    else:
+        spec.pop("dynamics", None)
+    return doc
+
+
+def kT(temperature=298.15):
+    return BOLTZMANN * temperature
+
+
+def sphere_mass_mode(radius, mode):
+    """A sphere's engine mass in a mode: pi r^3 in base (Java), (4/3) pi r^3
+    in updated."""
+    return (1.0 if mode == "base" else 4.0 / 3.0) * np.pi * radius ** 3
+
+
+def sphere_drag(eta, r):
+    """Stokes drag 6 pi eta r."""
+    return 6.0 * np.pi * eta * r
+
+
+def rod_cap_drag(eta, r, spine):
+    """(gamma_par, gamma_perp) of ONE end node of a rod (slender body, Tirado
+    & Garcia de la Torre; half of the rod's drag). Same formula as the engine
+    (`crates/simbiotics-core/src/drag.rs`), written out independently."""
+    L = max(spine, 0.0) + 2.0 * r
+    p = L / (2.0 * r)
+    if p < 1.5:
+        v = np.pi * r * r * max(spine, 0.0) + 4.0 / 3.0 * np.pi * r ** 3
+        g = sphere_drag(eta, (3.0 * v / (4.0 * np.pi)) ** (1.0 / 3.0)) / 2.0
+        return g, g
+    nu_par = -0.207 + 0.980 / p - 0.133 / p ** 2
+    nu_perp = 0.839 + 0.185 / p + 0.233 / p ** 2
+    g_par = 2.0 * np.pi * eta * L / (np.log(p) + nu_par)
+    g_perp = 4.0 * np.pi * eta * L / (np.log(p) + nu_perp)
+    return g_par / 2.0, g_perp / 2.0
+
+
+def probe_force_overdamped(x0, x1, drag, dt):
+    """Updated mode, temperature 0: F = gamma (x1 - x0) / dt (one step of
+    x' = x + dt F / gamma) for an isotropic node."""
+    return drag * (np.asarray(x1, float) - np.asarray(x0, float)) / dt

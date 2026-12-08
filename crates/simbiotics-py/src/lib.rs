@@ -45,6 +45,15 @@ impl World {
     fn chem(&self, name: &str) -> PyResult<usize> {
         self.inner.chemical_index(name).ok_or_else(|| err(format!("unknown chemical: {name}")))
     }
+    /// Port-extension setters are refused in base mode (Java Simbiotics).
+    fn require_updated(&self, what: &str) -> PyResult<()> {
+        if self.inner.mode == ::simbiotics_core::Mode::Base {
+            return Err(err(format!(
+                "mode base: {what} is a port extension, not in Java Simbiotics; use \"mode\": \"updated\""
+            )));
+        }
+        Ok(())
+    }
     fn species_idx(&self, name: &str) -> PyResult<usize> {
         self.inner.species_index(name).ok_or_else(|| err(format!("unknown species: {name}")))
     }
@@ -158,6 +167,7 @@ impl World {
     /// constant_growth adds dt * mu * mass per step from now on, and their
     /// daughters inherit mu. Returns how many changed.
     fn set_cell_specific_growth_rates(&mut self, ids: Vec<u64>, mus: Vec<f64>) -> PyResult<usize> {
+        self.require_updated("set_cell_specific_growth_rates (specific growth)")?;
         if ids.len() != mus.len() {
             return Err(err("ids and mus must have the same length"));
         }
@@ -167,6 +177,7 @@ impl World {
     /// cells: `ids` and `rates` are parallel lists. The per-cell secretion
     /// cap is lifted so the caller stays in control. Returns how many changed.
     fn set_cell_eps_rates(&mut self, ids: Vec<u64>, rates: Vec<f64>) -> PyResult<usize> {
+        self.require_updated("set_cell_eps_rates")?;
         if ids.len() != rates.len() {
             return Err(err("ids and rates must have the same length"));
         }
@@ -187,6 +198,7 @@ impl World {
     /// by the `eps_adhesion` force: `ids` and `levels` are parallel lists.
     /// Daughters inherit it at division. Returns how many changed.
     fn set_cell_eps_levels(&mut self, ids: Vec<u64>, levels: Vec<f64>) -> PyResult<usize> {
+        self.require_updated("set_cell_eps_levels")?;
         if ids.len() != levels.len() {
             return Err(err("ids and levels must have the same length"));
         }
@@ -511,6 +523,14 @@ impl World {
     }
     fn temperature(&self) -> f64 {
         self.inner.temperature
+    }
+    /// The model mode: "base" (Java Simbiotics) or "updated".
+    fn mode(&self) -> &'static str {
+        self.inner.mode.name()
+    }
+    /// Non-fatal notes from building the model.
+    fn warnings(&self) -> Vec<String> {
+        self.inner.warnings.clone()
     }
 
     // per-cell arrays (cells only, in agent order)

@@ -19,6 +19,51 @@ molecules per cubic micrometre for concentrations.
 
 ---
 
+## Model mode: base or updated
+
+Every model chooses one of two modes with the top-level key `"mode"`.
+A model without it runs in **base**.
+
+| | `"base"` | `"updated"` |
+|---|---|---|
+| Purpose | Java Simbiotics as it is, quirks included | Physically consistent dynamics plus the port extensions |
+| Motion | Newtonian: `x' = x + dt v + dt^2 F/m` (Java) | Overdamped Langevin: `x' = x + dt M F + noise`, no mass |
+| Drag | `friction` or `stokes_law` forces | From each node's size: sphere `6 pi eta r`; rod end node slender-body drag along and across the axis (Tirado and Garcia de la Torre), recomputed every step |
+| Random motion | `brownian` (fixed amplitude, same for all) | Thermal: Gaussian, variance `2 kT dt / gamma` per direction, so `D = kT / gamma` |
+| Gravity | `gravity` force (mass x constant) | Buoyant weight `delta_rho V g 1e-6` pN along -y |
+| Rod division | Java: daughters reset to the birth size | Each daughter gets half the mother's mass |
+| Sphere birth mass | `pi r^3` (Java's integer 4/3) | `(4/3) pi r^3` |
+| Port extensions (marked "port extension" in this file) | Refused at load, with the name of the extension | Allowed |
+| `brownian`, `friction`, `stokes_law`, `random_walk`, `gravity`, `rod_drag_anisotropy` | Allowed (except `rod_drag_anisotropy`, an extension) | Refused (the `dynamics` block replaces them) |
+
+Base sets `PORT_ROD_DIVISION_JAVA = 1` and `PORT_SPHERE_MASS_PREFACTOR = 1`;
+a model that sets either constant itself keeps its value and gets a warning
+(`World.warnings()`). In base the Python setters `set_cell_eps_levels`,
+`set_cell_eps_rates` and `set_cell_specific_growth_rates` (and the matching
+`SimbioticsProcess` inputs) raise an error.
+
+Updated mode needs a `dynamics` block:
+
+```json
+"mode": "updated",
+"dynamics": {"viscosity": 0.75, "temperature": 298.15,
+             "rod_drag": "slender_body", "delta_rho": 100, "g": 9.81}
+```
+
+* `viscosity` (required): pN s/um^2. Water is 0.001; a cell in matrix near agar is far more viscous.
+* `temperature` (K, default `World.temperature` = 298.15); 0 switches the noise off.
+* `rod_drag`: `slender_body` (default) or `isotropic` (one drag, the mean).
+* `delta_rho` (kg/m^3, default 0 = no gravity), `g` (m/s^2, default 9.81).
+
+The load refuses an updated model whose `TIME_STEP` is not below
+`gamma_min / k_max` (smallest node drag over the stiffest spring: spine,
+contact, bond) and states the largest safe step. Example: rods r = 0.4 um,
+spine 2 um, spine k = 200 in water need `TIME_STEP < 3.3e-5 s`; at viscosity
+0.75 they need `< 0.025 s`. `PORT_SKIP_STABILITY_CHECKS = 1` overrides.
+Thermal noise is drawn from one random stream per (step, node), so results
+do not depend on the number of threads. In 2D models there is no noise off
+the plane.
+
 ## World
 
 | key | meaning |

@@ -309,6 +309,19 @@ pub fn world_from_simbiotics(model: &Json, node_depth: u32) -> SpecResult<World>
 }
 
 pub fn world_from_spec(j: &Json) -> SpecResult<World> {
+    build(j, true)
+}
+
+/// Engine-level tests only: build without the model-mode rules (no mode
+/// defaults, no allowed-feature check), i.e. the raw engine with Newtonian
+/// dynamics and every extension available. Models use `world_from_json`.
+#[doc(hidden)]
+pub fn world_from_json_unchecked(text: &str) -> SpecResult<World> {
+    let j = Json::parse(text).map_err(|e| e.to_string())?;
+    build(&j, false)
+}
+
+fn build(j: &Json, mode_rules: bool) -> SpecResult<World> {
     let domain = j.get("domain").ok_or("spec needs a 'domain'")?;
     let size = domain.v3(
         "size",
@@ -323,6 +336,9 @@ pub fn world_from_spec(j: &Json) -> SpecResult<World> {
     if let Some(t) = j.get("threads").and_then(Json::as_f64) {
         w.threads = (t as usize).max(1);
     }
+    // Model mode first: its defaults must be in place before any cell exists.
+    w.mode = crate::mode::Mode::parse(j.s("mode", "base"))?;
+    let mut explicit_constants: Vec<String> = Vec::new();
     if let Some(Json::Obj(m)) = j.get("constants") {
         for (k, v) in m {
             w.define_constant(
@@ -330,7 +346,14 @@ pub fn world_from_spec(j: &Json) -> SpecResult<World> {
                 v.as_f64()
                     .ok_or_else(|| format!("constant {k} is not a number"))?,
             );
+            explicit_constants.push(k.clone());
         }
+    }
+    if mode_rules {
+        crate::mode::apply_defaults(&mut w, &explicit_constants);
+    }
+    if let Some(d) = j.get("dynamics") {
+        w.dynamics = Some(crate::mode::Dynamics::from_json(d)?);
     }
     if let Some(p) = j.get("physics") {
         if p.f("dimensions", 3.0) == 2.0 {
@@ -546,6 +569,26 @@ pub fn world_from_spec(j: &Json) -> SpecResult<World> {
     for f in w.forces.iter_mut() {
         f.resolve_with(&species, &chemicals)?;
     }
+    if mode_rules {
+        crate::mode::check(&w)?;
+    }
+    let check_stability = w.constants.try_get("PORT_SKIP_STABILITY_CHECKS").unwrap_or(0.0) == 0.0;
+    if w.mode == crate::mode::Mode::Updated {
+        if check_stability {
+            crate::overdamped::check_stability(&w)?;
+        }
+        if let Some(f) = w.field.as_ref() {
+            let s = f.stability_number(&w.chemicals, w.dt());
+            if check_stability && s > 1.0 / 6.0 {
+                return Err(format!(
+                    "diffusion: D * TIME_STEP / h^2 = {s:.3} exceeds the stability limit 1/6 \
+                     (h = smallest voxel side); lower the diffusion constant or TIME_STEP, \
+                     or use a coarser grid (smaller diffusion depth)"
+                ));
+            }
+        }
+        return Ok(w);
+    }
     // A rod's two halves are joined by a spine spring (INTERNAL_SPRING_CONSTANT)
     // integrated with the explicit scheme v' = v + dt F/m, x' = x + dt v'.
     // For the two end nodes (mass m each) with friction gamma the update is
@@ -554,7 +597,6 @@ pub fn world_from_spec(j: &Json) -> SpecResult<World> {
     // same limit but no warning.
     // PORT_SKIP_STABILITY_CHECKS = 1 builds the model anyway (used by the
     // validation suite to show where the limits are).
-    let check_stability = w.constants.try_get("PORT_SKIP_STABILITY_CHECKS").unwrap_or(0.0) == 0.0;
     let k = w.constants.get("INTERNAL_SPRING_CONSTANT");
     let dt = w.dt();
     // with `rod_drag_anisotropy` a rod node feels the larger, sideways drag

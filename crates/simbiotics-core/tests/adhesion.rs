@@ -269,7 +269,7 @@ fn non_specific_attraction_closes_the_gap() {
 /// their future daughters.
 #[test]
 fn growth_rate_can_be_set_at_run_time() {
-    let mut w = simbiotics_core::spec::world_from_json(
+    let mut w = simbiotics_core::spec::world_from_json_unchecked(
         r#"{"domain": {"size": 30}, "seed": 1, "constants": {"TIME_STEP": 0.1},
             "forces": [{"type": "collisions"}, {"type": "friction", "constant": 2.0}],
             "species": [{"name": "a", "diameter": 1.0, "behaviours": [{"type": "constant_growth", "growth_rate": 0.0, "deviation": 0}, {"type": "mitosis"}]},
@@ -290,7 +290,7 @@ fn growth_rate_can_be_set_at_run_time() {
 /// decay as exp(-rate * t); `set_death_rate` changes it at run time.
 #[test]
 fn random_death_gives_exponential_survival() {
-    let mut w = simbiotics_core::spec::world_from_json(
+    let mut w = simbiotics_core::spec::world_from_json_unchecked(
         r#"{"domain": {"size": 200}, "seed": 2, "constants": {"TIME_STEP": 0.1},
             "forces": [{"type": "friction", "constant": 2.0}],
             "species": [{"name": "a", "diameter": 1.0, "behaviours": [{"type": "random_death", "rate": 0.01}]},

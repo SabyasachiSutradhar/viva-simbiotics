@@ -4,7 +4,7 @@
 //! towards parallel, and contact left to the collision force.
 
 use simbiotics_core::rodfield::closest_fractions;
-use simbiotics_core::spec::world_from_json;
+use simbiotics_core::spec::world_from_json_unchecked;
 use simbiotics_core::{BondKind, World};
 
 const R: f64 = 0.4;
@@ -34,7 +34,7 @@ fn world() -> World {
         "populations": []
     }}"#
     );
-    world_from_json(&text).expect("model loads")
+    world_from_json_unchecked(&text).expect("model loads")
 }
 
 /// A rod with axis `dir` at `p` and EPS level `eps`; returns its agent index.
@@ -163,7 +163,7 @@ fn rest_length_is_required() {
     let text = r#"{"domain": {"size": [8, 8, 8]},
         "forces": [{"type": "rod_harmonic_adhesion", "range": 1.0}],
         "species": [], "populations": []}"#;
-    let err = world_from_json(text).err().expect("must be refused");
+    let err = world_from_json_unchecked(text).err().expect("must be refused");
     assert!(err.contains("rest_length"), "{err}");
 }
 
@@ -194,7 +194,7 @@ fn colony(n: usize, skin: f64, threads: usize, steps: u64) -> World {
     }}"#,
         b = side + 10.0
     );
-    let mut w = world_from_json(&text).expect("model loads");
+    let mut w = world_from_json_unchecked(&text).expect("model loads");
     // deterministic scatter (no RNG crate in the tests)
     let mut ids = Vec::new();
     for i in 0..n {
@@ -269,7 +269,7 @@ fn substrate_bonds_are_limited_per_cap() {
         "populations": []
     }}"#
     );
-    let mut w = world_from_json(&text).unwrap();
+    let mut w = world_from_json_unchecked(&text).unwrap();
     w.spawn_agent_public(0, [0.0, -8.0 + R, 0.0], Some([1.0, 0.0, 0.0]));
     w.run_steps(200);
     let per_node = |n: u32| {

@@ -4,7 +4,7 @@
 //! step - no push into the face is needed. Java's per-cell mode keeps its
 //! rule (bond only on a step in which the node was pushed into the face).
 
-use simbiotics_core::spec::world_from_json;
+use simbiotics_core::spec::world_from_json_unchecked;
 use simbiotics_core::{BondKind, World};
 
 const R: f64 = 0.4;
@@ -36,7 +36,7 @@ fn world(limits: &str) -> World {
         "populations": []
     }}"#
     );
-    world_from_json(&text).expect("model loads")
+    world_from_json_unchecked(&text).expect("model loads")
 }
 
 fn surface_bonds(w: &World) -> usize {
