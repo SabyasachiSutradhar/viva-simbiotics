@@ -1,0 +1,637 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="1152pt" height="828pt" viewBox="0 0 1152 828" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-07T12:19:16.798257</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 828 
+L 1152 828 
+L 1152 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 480.384 463.68 
+L 671.616 463.68 
+Q 685.44 463.68 685.44 453.744 
+L 685.44 332.856 
+Q 685.44 322.92 671.616 322.92 
+L 480.384 322.92 
+Q 466.56 322.92 466.56 332.856 
+L 466.56 453.744 
+Q 466.56 463.68 480.384 463.68 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #f0f0f0; stroke: #000000; stroke-width: 1.6; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 31.104 325.5696 
+L 435.456 325.5696 
+Q 449.28 325.5696 449.28 315.6336 
+L 449.28 88.596 
+Q 449.28 78.66 435.456 78.66 
+L 31.104 78.66 
+Q 17.28 78.66 17.28 88.596 
+L 17.28 315.6336 
+Q 17.28 325.5696 31.104 325.5696 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #2b7bba; fill-opacity: 0.094118; stroke: #2b7bba; stroke-width: 1.3; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 31.104 403.0704 
+L 435.456 403.0704 
+Q 449.28 403.0704 449.28 393.1344 
+L 449.28 345.4416 
+Q 449.28 335.5056 435.456 335.5056 
+L 31.104 335.5056 
+Q 17.28 335.5056 17.28 345.4416 
+L 17.28 393.1344 
+Q 17.28 403.0704 31.104 403.0704 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #6a51a3; fill-opacity: 0.094118; stroke: #6a51a3; stroke-width: 1.3; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 31.104 537.2064 
+L 435.456 537.2064 
+Q 449.28 537.2064 449.28 527.2704 
+L 449.28 422.9424 
+Q 449.28 413.0064 435.456 413.0064 
+L 31.104 413.0064 
+Q 17.28 413.0064 17.28 422.9424 
+L 17.28 527.2704 
+Q 17.28 537.2064 31.104 537.2064 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #238b45; fill-opacity: 0.094118; stroke: #238b45; stroke-width: 1.3; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 31.104 694.9404 
+L 435.456 694.9404 
+Q 449.28 694.9404 449.28 685.0044 
+L 449.28 557.0784 
+Q 449.28 547.1424 435.456 547.1424 
+L 31.104 547.1424 
+Q 17.28 547.1424 17.28 557.0784 
+L 17.28 685.0044 
+Q 17.28 694.9404 31.104 694.9404 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #d94801; fill-opacity: 0.094118; stroke: #d94801; stroke-width: 1.3; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 716.544 138.276 
+L 1120.896 138.276 
+Q 1134.72 138.276 1134.72 128.34 
+L 1134.72 95.22 
+Q 1134.72 85.284 1120.896 85.284 
+L 716.544 85.284 
+Q 702.72 85.284 702.72 95.22 
+L 702.72 128.34 
+Q 702.72 138.276 716.544 138.276 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 716.544 197.892 
+L 1120.896 197.892 
+Q 1134.72 197.892 1134.72 187.956 
+L 1134.72 154.836 
+Q 1134.72 144.9 1120.896 144.9 
+L 716.544 144.9 
+Q 702.72 144.9 702.72 154.836 
+L 702.72 187.956 
+Q 702.72 197.892 716.544 197.892 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 716.544 257.508 
+L 1120.896 257.508 
+Q 1134.72 257.508 1134.72 247.572 
+L 1134.72 214.452 
+Q 1134.72 204.516 1120.896 204.516 
+L 716.544 204.516 
+Q 702.72 204.516 702.72 214.452 
+L 702.72 247.572 
+Q 702.72 257.508 716.544 257.508 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 716.544 317.124 
+L 1120.896 317.124 
+Q 1134.72 317.124 1134.72 307.188 
+L 1134.72 274.068 
+Q 1134.72 264.132 1120.896 264.132 
+L 716.544 264.132 
+Q 702.72 264.132 702.72 274.068 
+L 702.72 307.188 
+Q 702.72 317.124 716.544 317.124 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 716.544 376.74 
+L 1120.896 376.74 
+Q 1134.72 376.74 1134.72 366.804 
+L 1134.72 333.684 
+Q 1134.72 323.748 1120.896 323.748 
+L 716.544 323.748 
+Q 702.72 323.748 702.72 333.684 
+L 702.72 366.804 
+Q 702.72 376.74 716.544 376.74 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 716.544 436.356 
+L 1120.896 436.356 
+Q 1134.72 436.356 1134.72 426.42 
+L 1134.72 393.3 
+Q 1134.72 383.364 1120.896 383.364 
+L 716.544 383.364 
+Q 702.72 383.364 702.72 393.3 
+L 702.72 426.42 
+Q 702.72 436.356 716.544 436.356 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 716.544 495.972 
+L 1120.896 495.972 
+Q 1134.72 495.972 1134.72 486.036 
+L 1134.72 452.916 
+Q 1134.72 442.98 1120.896 442.98 
+L 716.544 442.98 
+Q 702.72 442.98 702.72 452.916 
+L 702.72 486.036 
+Q 702.72 495.972 716.544 495.972 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 716.544 555.588 
+L 1120.896 555.588 
+Q 1134.72 555.588 1134.72 545.652 
+L 1134.72 512.532 
+Q 1134.72 502.596 1120.896 502.596 
+L 716.544 502.596 
+Q 702.72 502.596 702.72 512.532 
+L 702.72 545.652 
+Q 702.72 555.588 716.544 555.588 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 716.544 615.204 
+L 1120.896 615.204 
+Q 1134.72 615.204 1134.72 605.268 
+L 1134.72 572.148 
+Q 1134.72 562.212 1120.896 562.212 
+L 716.544 562.212 
+Q 702.72 562.212 702.72 572.148 
+L 702.72 605.268 
+Q 702.72 615.204 716.544 615.204 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #fee0d2; stroke: #a50f15; stroke-width: 1.1; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 716.544 703.8 
+L 1120.896 703.8 
+Q 1134.72 703.8 1134.72 693.864 
+L 1134.72 635.076 
+Q 1134.72 625.14 1120.896 625.14 
+L 716.544 625.14 
+Q 702.72 625.14 702.72 635.076 
+L 702.72 693.864 
+Q 702.72 703.8 716.544 703.8 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #737373; fill-opacity: 0.094118; stroke: #737373; stroke-width: 1.3; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 31.104 818.064 
+L 1120.896 818.064 
+Q 1134.72 818.064 1134.72 808.128 
+L 1134.72 779.976 
+Q 1134.72 770.04 1120.896 770.04 
+L 31.104 770.04 
+Q 17.28 770.04 17.28 779.976 
+L 17.28 808.128 
+Q 17.28 818.064 31.104 818.064 
+z
+" clip-path="url(#p87ca92f347)" style="fill: #ffffe5; stroke: #cc8800; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 17px; font-family: 'DejaVu Sans'; text-anchor: middle" x="576" y="33.617344" transform="rotate(-0 576 33.617344)">viva-simbiotics: what the Rust port adds to Java Simbiotics, and what it corrects</text>
+   </g>
+   <g id="text_2">
+    <text style="font-weight: 700; font-size: 12px; font-family: 'DejaVu Sans'" transform="translate(507.717188 353.939297)">Java Simbiotics core</text>
+    <text style="font-weight: 700; font-size: 12px; font-family: 'DejaVu Sans'" transform="translate(521.410313 368.342578)">(ported to Rust)</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans'" transform="translate(513.451406 394.053906)">collisions, friction, gravity,</text>
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans'" transform="translate(501.865859 406.878906)">Brownian, Stokes, spine bonds,</text>
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans'" transform="translate(508.572266 419.571797)">cell_adhesion, EPS particles,</text>
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans'" transform="translate(513.084766 432.528906)">growth/division, chemistry</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #08306b" x="236.16" y="62.1" transform="rotate(-0 236.16 62.1)">NEW MODULES (port extensions, not in Java)</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #2b7bba" x="28.8" y="92.434359" transform="rotate(-0 28.8 92.434359)">Adhesion and contact forces</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="115.119312" transform="rotate(-0 34.56 115.119312)">site_adhesion</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'" transform="translate(213.12 114.958062)">binding sites along the rod spine, slots per site;</text>
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'" transform="translate(213.12 124.747281)">EPS-scaled attach, Bell detach k0 exp(|F|/F0)</text>
+   </g>
+   <g id="text_8">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="152.876112" transform="rotate(-0 34.56 152.876112)">rod_harmonic_adhesion</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'" transform="translate(213.12 153.109253)">bond-free attraction field between rods,</text>
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'" transform="translate(213.12 162.604862)">3 point pairs along the overlap, cached pair list</text>
+   </g>
+   <g id="text_10">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="190.632912" transform="rotate(-0 34.56 190.632912)">eps_adhesion</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="190.471662" transform="rotate(-0 213.12 190.471662)">Hill attraction scaled by the two cells' EPS levels</text>
+   </g>
+   <g id="text_12">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="214.230912" transform="rotate(-0 34.56 214.230912)">chemical_adhesion</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="214.069662" transform="rotate(-0 213.12 214.069662)">adhesion only where a matrix chemical field lies</text>
+   </g>
+   <g id="text_14">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="237.828912" transform="rotate(-0 34.56 237.828912)">species_pairs</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="237.667662" transform="rotate(-0 213.12 237.667662)">attraction / repulsion by species pair</text>
+   </g>
+   <g id="text_16">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="261.426912" transform="rotate(-0 34.56 261.426912)">wall_repulsion</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="261.265662" transform="rotate(-0 213.12 261.265662)">soft push away from non-periodic faces</text>
+   </g>
+   <g id="text_18">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="284.536162" transform="rotate(-0 34.56 284.536162)">max_surface_bonds_per_cap</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="284.863662" transform="rotate(-0 213.12 284.863662)">substrate bonds counted per rod end cap</text>
+   </g>
+   <g id="text_20">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="308.133444" transform="rotate(-0 34.56 308.133444)">EPS_BONDS_TO_CELLS</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="308.461662" transform="rotate(-0 213.12 308.461662)">EPS particles may bond to touching cells</text>
+   </g>
+   <g id="text_22">
+    <text style="font-weight: 700; font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #6a51a3" x="28.8" y="349.279959" transform="rotate(-0 28.8 349.279959)">Rod mechanics</text>
+   </g>
+   <g id="text_23">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="371.964913" transform="rotate(-0 34.56 371.964913)">rod_drag_anisotropy</text>
+   </g>
+   <g id="text_24">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'" transform="translate(213.12 371.803663)">drag f*gamma across the axis, gamma along it;</text>
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'" transform="translate(213.12 381.693663)">Brownian noise scaled by sqrt(f)</text>
+   </g>
+   <g id="text_25">
+    <text style="font-weight: 700; font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #238b45" x="28.8" y="426.780759" transform="rotate(-0 28.8 426.780759)">Growth, death, EPS control</text>
+   </g>
+   <g id="text_26">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="449.465713" transform="rotate(-0 34.56 449.465713)">specific growth</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="449.304463" transform="rotate(-0 213.12 449.304463)">rate mu (1/s), inherited by daughters</text>
+   </g>
+   <g id="text_28">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="472.574963" transform="rotate(-0 34.56 472.574963)">random_death</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="472.782869" transform="rotate(-0 213.12 472.782869)">constant death rate r_d</text>
+   </g>
+   <g id="text_30">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="496.661713" transform="rotate(-0 34.56 496.661713)">per-cell run-time rates</text>
+   </g>
+   <g id="text_31">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="496.380869" transform="rotate(-0 213.12 496.380869)">growth, death, secretion, EPS rate, eps_level</text>
+   </g>
+   <g id="text_32">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="520.259713" transform="rotate(-0 34.56 520.259713)">divide_cell</text>
+   </g>
+   <g id="text_33">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="520.098463" transform="rotate(-0 213.12 520.098463)">division decided by an external model</text>
+   </g>
+   <g id="text_34">
+    <text style="font-weight: 700; font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #d94801" x="28.8" y="560.916759" transform="rotate(-0 28.8 560.916759)">Vivarium / process-bigraph processes</text>
+   </g>
+   <g id="text_35">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="583.601713" transform="rotate(-0 34.56 583.601713)">SimbioticsProcess</text>
+   </g>
+   <g id="text_36">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="583.440463" transform="rotate(-0 213.12 583.440463)">the Rust engine as a Process</text>
+   </g>
+   <g id="text_37">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="607.199713" transform="rotate(-0 34.56 607.199713)">MonodKinetics, NutrientDiffusion</text>
+   </g>
+   <g id="text_38">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="607.038463" transform="rotate(-0 213.12 607.038463)">nutrient field drives growth</text>
+   </g>
+   <g id="text_39">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="630.797713" transform="rotate(-0 34.56 630.797713)">PlateNutrientEPS</text>
+   </g>
+   <g id="text_40">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="630.636463" transform="rotate(-0 213.12 630.636463)">agar plate nutrient and EPS levels</text>
+   </g>
+   <g id="text_41">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="654.395713" transform="rotate(-0 34.56 654.395713)">MixingController</text>
+   </g>
+   <g id="text_42">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="654.234463" transform="rotate(-0 213.12 654.234463)">mixing control</text>
+   </g>
+   <g id="text_43">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="34.56" y="677.993713" transform="rotate(-0 34.56 677.993713)">WholeCellBridge</text>
+   </g>
+   <g id="text_44">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="213.12" y="677.832463" transform="rotate(-0 213.12 677.832463)">couples a whole-cell model</text>
+   </g>
+   <g id="patch_18">
+    <path d="M 451.283906 393.3 
+Q 457.920578 393.3 462.321182 393.3 
+" style="fill: none; stroke: #08306b; stroke-width: 2; stroke-linecap: round"/>
+    <path d="M 458.321182 391.3 
+L 462.321182 393.3 
+L 458.321182 395.3 
+z
+" style="fill: #08306b; stroke: #08306b; stroke-width: 2; stroke-linecap: round"/>
+   </g>
+   <g id="text_45">
+    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #67000d" x="915.84" y="62.1" transform="rotate(-0 915.84 62.1)">CORRECTIONS TO THE ENGINE (found by validation)</text>
+   </g>
+   <g id="text_46">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="93.710438" transform="rotate(-0 714.24 93.710438)">1. Rod spine stability check</text>
+   </g>
+   <g id="text_47">
+    <g id="patch_19">
+     <path d="M 1084.755938 96.912703 
+L 1123.2 96.912703 
+Q 1125 96.912703 1125 95.112703 
+L 1125 86.112 
+Q 1125 84.312 1123.2 84.312 
+L 1084.755938 84.312 
+Q 1082.955938 84.312 1082.955938 86.112 
+L 1082.955938 95.112703 
+Q 1082.955938 96.912703 1084.755938 96.912703 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="92.950594" transform="rotate(-0 1123.2 92.950594)">Methods</text>
+   </g>
+   <g id="text_48">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 112.371062)">now includes friction (rods failed at S = 2.00</text>
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 122.931062)">with friction, 1.82 without)</text>
+   </g>
+   <g id="text_49">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="153.326437" transform="rotate(-0 714.24 153.326437)">2. Boundary crossing counters</text>
+   </g>
+   <g id="text_50">
+    <g id="patch_20">
+     <path d="M 1105.590938 156.528 
+L 1123.2 156.528 
+Q 1125 156.528 1125 154.728 
+L 1125 145.728 
+Q 1125 143.928 1123.2 143.928 
+L 1105.590938 143.928 
+Q 1103.790938 143.928 1103.790938 145.728 
+L 1103.790938 154.728 
+Q 1103.790938 156.528 1105.590938 156.528 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="152.565891" transform="rotate(-0 1123.2 152.565891)">A02</text>
+   </g>
+   <g id="text_51">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 171.65225)">lost a node crossing two faces in one step;</text>
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 182.21225)">now a per-face bitmask</text>
+   </g>
+   <g id="text_52">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="212.942437" transform="rotate(-0 714.24 212.942437)">3. max_cell_bonds</text>
+   </g>
+   <g id="text_53">
+    <g id="patch_21">
+     <path d="M 1105.590938 216.144 
+L 1123.2 216.144 
+Q 1125 216.144 1125 214.344 
+L 1125 205.344 
+Q 1125 203.544 1123.2 203.544 
+L 1105.590938 203.544 
+Q 1103.790938 203.544 1103.790938 205.344 
+L 1103.790938 214.344 
+Q 1103.790938 216.144 1105.590938 216.144 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="212.181891" transform="rotate(-0 1123.2 212.181891)">A03</text>
+   </g>
+   <g id="text_54">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 231.26825)">counted from start-of-step counts; now as bonds</text>
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 241.82825)">form within the step, as in Java</text>
+   </g>
+   <g id="text_55">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="272.558437" transform="rotate(-0 714.24 272.558437)">4. Rod division conserves mass</text>
+   </g>
+   <g id="text_56">
+    <g id="patch_22">
+     <path d="M 1105.572656 275.76 
+L 1123.2 275.76 
+Q 1125 275.76 1125 273.96 
+L 1125 264.96 
+Q 1125 263.16 1123.2 263.16 
+L 1105.572656 263.16 
+Q 1103.772656 263.16 1103.772656 264.96 
+L 1103.772656 273.96 
+Q 1103.772656 275.76 1105.572656 275.76 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="271.797891" transform="rotate(-0 1123.2 271.797891)">B01</text>
+   </g>
+   <g id="text_57">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 290.88425)">Java reset both daughters to birth mass (-7.7 %);</text>
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 301.321875)">now half each. PORT_ROD_DIVISION_JAVA=1 restores</text>
+   </g>
+   <g id="text_58">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="332.174437" transform="rotate(-0 714.24 332.174437)">5. Specific growth for Monod</text>
+   </g>
+   <g id="text_59">
+    <g id="patch_23">
+     <path d="M 1105.590938 335.376 
+L 1123.2 335.376 
+Q 1125 335.376 1125 333.576 
+L 1125 324.576 
+Q 1125 322.776 1123.2 322.776 
+L 1105.590938 322.776 
+Q 1103.790938 322.776 1103.790938 324.576 
+L 1103.790938 333.576 
+Q 1103.790938 335.376 1105.590938 335.376 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="331.413891" transform="rotate(-0 1123.2 331.413891)">A04</text>
+   </g>
+   <g id="text_60">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 350.50025)">absolute rates were inherited (lineage grew 2x);</text>
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 361.06025)">unpaid biomass 5.6 % -&gt; 3.1 %</text>
+   </g>
+   <g id="text_61">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="391.790437" transform="rotate(-0 714.24 391.790437)">6. Rod Brownian noise</text>
+   </g>
+   <g id="text_62">
+    <g id="patch_24">
+     <path d="M 1106.571094 394.992 
+L 1123.2 394.992 
+Q 1125 394.992 1125 393.192 
+L 1125 384.192 
+Q 1125 382.392 1123.2 382.392 
+L 1106.571094 382.392 
+Q 1104.771094 382.392 1104.771094 384.192 
+L 1104.771094 393.192 
+Q 1104.771094 394.992 1106.571094 394.992 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="391.029891" transform="rotate(-0 1123.2 391.029891)">F15</text>
+   </g>
+   <g id="text_63">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 410.11625)">anisotropic drag with isotropic noise gave D/f^2;</text>
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 420.67625)">noise x sqrt(f) across the axis gives D/f</text>
+   </g>
+   <g id="text_64">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="451.406437" transform="rotate(-0 714.24 451.406437)">7. eps_adhesion max_bonds</text>
+   </g>
+   <g id="text_65">
+    <g id="patch_25">
+     <path d="M 1106.571094 454.608 
+L 1123.2 454.608 
+Q 1125 454.608 1125 452.808 
+L 1125 443.808 
+Q 1125 442.008 1123.2 442.008 
+L 1106.571094 442.008 
+Q 1104.771094 442.008 1104.771094 443.808 
+L 1104.771094 452.808 
+Q 1104.771094 454.608 1106.571094 454.608 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="450.645891" transform="rotate(-0 1123.2 450.645891)">F11</text>
+   </g>
+   <g id="text_66">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'; text-anchor: start" x="731.52" y="470.135812" transform="rotate(-0 731.52 470.135812)">broke Newton's 3rd law; now mutual-nearest rule</text>
+   </g>
+   <g id="text_67">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="511.022437" transform="rotate(-0 714.24 511.022437)">8. Substrate bonds (per cap)</text>
+   </g>
+   <g id="text_68">
+    <g id="patch_26">
+     <path d="M 1106.571094 514.224 
+L 1123.2 514.224 
+Q 1125 514.224 1125 512.424 
+L 1125 503.424 
+Q 1125 501.624 1123.2 501.624 
+L 1106.571094 501.624 
+Q 1104.771094 501.624 1104.771094 503.424 
+L 1104.771094 512.424 
+Q 1104.771094 514.224 1106.571094 514.224 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="510.261891" transform="rotate(-0 1123.2 510.261891)">F14</text>
+   </g>
+   <g id="text_69">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'; text-anchor: start" x="731.52" y="529.225875" transform="rotate(-0 731.52 529.225875)">bond while within surface_range of the face</text>
+   </g>
+   <g id="text_70">
+    <text style="font-weight: 700; font-size: 10px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #67000d" x="714.24" y="570.638437" transform="rotate(-0 714.24 570.638437)">9. Sphere birth mass</text>
+   </g>
+   <g id="text_71">
+    <g id="patch_27">
+     <path d="M 1105.590938 573.84 
+L 1123.2 573.84 
+Q 1125 573.84 1125 572.04 
+L 1125 563.04 
+Q 1125 561.24 1123.2 561.24 
+L 1105.590938 561.24 
+Q 1103.790938 561.24 1103.790938 563.04 
+L 1103.790938 572.04 
+Q 1103.790938 573.84 1105.590938 573.84 
+z
+" style="fill: #ffffff; stroke: #a50f15; stroke-width: 0.8; stroke-linejoin: miter"/>
+    </g>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: end; fill: #a50f15" x="1123.2" y="569.877891" transform="rotate(-0 1123.2 569.877891)">A04</text>
+   </g>
+   <g id="text_72">
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 588.96425)">(4/3) pi r^3 by default; Java's integer 4/3 = 1</text>
+    <text style="font-size: 8.8px; font-family: 'DejaVu Sans'" transform="translate(731.52 599.401875)">via PORT_SPHERE_MASS_PREFACTOR = 1</text>
+   </g>
+   <g id="patch_28">
+    <path d="M 700.716094 393.3 
+Q 694.079422 393.3 689.678818 393.3 
+" style="fill: none; stroke: #a50f15; stroke-width: 2; stroke-linecap: round"/>
+    <path d="M 693.678818 395.3 
+L 689.678818 393.3 
+L 693.678818 391.3 
+z
+" style="fill: #a50f15; stroke: #a50f15; stroke-width: 2; stroke-linecap: round"/>
+   </g>
+   <g id="text_73">
+    <text style="font-weight: 700; font-size: 10.5px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #737373" x="714.24" y="638.914359" transform="rotate(-0 714.24 638.914359)">New: safety and convenience</text>
+   </g>
+   <g id="text_74">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="720" y="661.599312" transform="rotate(-0 720 661.599312)">load-time stability checks</text>
+   </g>
+   <g id="text_75">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="910.08" y="660.654656" transform="rotate(-0 910.08 660.654656)">diffusion and rod-spine time-step limits</text>
+   </g>
+   <g id="text_76">
+    <text style="font-weight: 700; font-size: 9.2px; font-family: 'DejaVu Sans Mono'; text-anchor: start" x="720" y="685.197312" transform="rotate(-0 720 685.197312)">JSON trigger lists</text>
+   </g>
+   <g id="text_77">
+    <text style="font-size: 8.6px; font-family: 'DejaVu Sans'; text-anchor: start" x="910.08" y="684.252656" transform="rotate(-0 910.08 684.252656)">besides Java's "a AND b" strings</text>
+   </g>
+   <g id="text_78">
+    <text style="font-size: 9.2px; font-family: 'DejaVu Sans'" transform="translate(28.8 787.298625)">Java behaviours kept on purpose: linear 'Hertzian' contacts (integer exponents), minimum contact force min(r)*dt, triggers read voxel quantity,</text>
+    <text style="font-size: 9.2px; font-family: 'DejaVu Sans'" transform="translate(28.8 800.050687)">pair bonds at rate (not 2*rate), strict contact for bonding, max_secretions = n sheds n+1, secretor +/-25 % noise.</text>
+   </g>
+   <g id="text_79">
+    <text style="font-style: italic; font-size: 8.5px; font-family: 'DejaVu Sans'; fill: #555555" transform="translate(503.795156 479.269502)">Tags: validation case that found it</text>
+    <text style="font-style: italic; font-size: 8.5px; font-family: 'DejaVu Sans'; fill: #555555" transform="translate(523.847852 489.471826)">(Validation/README.md)</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p87ca92f347">
+   <rect x="0" y="0" width="1152" height="828"/>
+  </clipPath>
+ </defs>
+</svg>
