@@ -69,7 +69,7 @@ Last full run: 2026-12-08, after the capsule-volume change (engine change 7). Nu
 | U02 | Rod diffusion | D∥ and D⊥ from slender-body drag | – | PASS 12/12 |
 | U03 | Sedimentation | terminal speed Δρ·V·g/γ, sedimentation length kT/F | – | PASS 4/4 |
 | U04 | No bounce | overdamped springs relax without overshoot; base rings as predicted | – | PASS 9/9 |
-| C01 | Coaggregation (paper Fig 5) | Java sweep scripts: OD fall with K, density and range | see its WRITEUP | – |
+| C01 | Coaggregation (paper Fig 5) | Java sweep scripts: OD falls faster with K, density and range; clusters sink faster | 3/4: trends PASS; "clusters sink faster" FAILS, in Java's model as in the port (no fluid coupling: a cluster sinks at the single-cell speed). A finding about the paper, not a port bug | – |
 
 ## Principles
 
