@@ -177,3 +177,11 @@ into transport-limited and cell-state-limited by drug class.
 - Push commits 8593741 and ef93979; PR and merge (merge commit recommended).
 - EndBonds: keep the nutrient/EPS step or switch to Simbiotics growth.
 - Decisions in §7 and whether to implement the overdamped integrator.
+
+## Update 2026-12-08
+
+- **Capsule volume (engine).** Rods now carry an end-cap factor c from `PORT_SPHERE_MASS_PREFACTOR`: volume πr²(L + c·r). Updated uses c = 4/3 (true capsule) everywhere: mass, length from mass, division, drag, buoyant weight. Base keeps Java's c = 1. Updated refuses any other value. Commit 4527a14.
+- **Validation suite, both modes, after the fix.** Every case passes in every mode it supports: 18 base cases, 26 updated cases (A, B, F, U groups). B01, F16 and U04 predictions now use `valkit.rod_volume` / `rod_length_from_mass`. Summary table in `Validation/README.md`. Commit 1efbd77.
+- **C01 coaggregation (base, Java sweep scripts).** The OD trends match: OD falls faster with K, density and range. "Clusters sink faster" fails, in Java's model as in the port, because there is no fluid coupling. Most of the OD drop comes from cells shadowing each other in clusters, not from sedimentation. Commit 47a21b1.
+- **Agar colony bond comparison (8 h, 4 runs).** More bonds give a smaller, denser, taller colony with fewer cells, because nutrient falls off with height. Updated 3x1 against 3x3: 14 865 against 9 446 rods. Base 4 against 8 bonds: 10 545 against 9 236. See `playground/bond_comparison/README.md`.
+- **Build note.** The Python extension is built from the repo root (`maturin develop --release`; module `viva_simbiotics.simbiotics_core`). Building in `crates/simbiotics-py` installs a separate `simbiotics_core` package that nothing imports.
