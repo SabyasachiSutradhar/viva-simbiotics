@@ -60,7 +60,10 @@ floor at y = y_floor; the top view is the x-z plane.
               SITE_RANGE, pull with CELL_SPRING_K * e * max(d - 2 R_ROD, 0),
               detach at K0 * exp(F / F0), break beyond SITE_RANGE.
   Substrate   Up to MAX_SUB_BONDS_PER_CAP springs per end cap to the agar.
-  Drag        DRAG along a rod, ROD_DRAG_FACTOR * DRAG across it.
+  Motion      "mode": "updated": overdamped Langevin dynamics. Drag from each
+              rod's size (slender-body, along and across the axis) at
+              VISCOSITY, thermal noise at TEMPERATURE, and a downward push
+              DELTA_RHO * V * g (see docs/SPEC.md, Model mode).
 
 OUTPUT (under sitebonds_ridges_vivarium/)
 ------
@@ -124,7 +127,8 @@ ANIM = OUT / "animations"
 # --- cells -------------------------------------------------------------------
 R_ROD = 0.4              # um, rod radius
 L_BIRTH = 2.0            # um, spine length at birth (2.8 um end to end)
-DT = 0.05                # s, engine timestep
+DT = 0.02                # s, engine timestep (updated mode needs < 0.025 s:
+                         # drag 5.0 per cap over the spine spring 200)
 
 # --- nutrient ----------------------------------------------------------------
 N0 = 1.0                 # agar nutrient level at t = 0
@@ -132,7 +136,7 @@ DECAY = 0.50              # um, fall-off of nutrient with height above the
                          # bottom layer (layers are 2 R_ROD = 0.8 um apart)
 KS = 0.15                # Monod half-saturation
 MU_MAX = np.log(2) / 1200.0   # 1/s, 20 min doubling at saturation
-N_PLATE = 1e5          # biomass the whole plate can feed. The previous
+N_PLATE = 1e6          # biomass the whole plate can feed. The previous
                          # per-patch model held 4 per um^2 over the 250 um box
                          # (2.5e5) and lost ~7% in 6 h; 1e6 keeps S > ~0.9
 
@@ -152,8 +156,8 @@ EPS_HILL = 1.0
 # --- cell-cell bonds (site_adhesion) -------------------------------------------
 SITES = 3                # binding sites along a spine (ends + middle)
 SLOTS = 3               # bonds per site
-SITE_RANGE = 0.50        # um, one layer spacing: nearest neighbours only
-CELL_SPRING_K = 10.0      # spring constant of each bond at e = 1 (k = K * e)
+SITE_RANGE = 1.0        # um, one layer spacing: nearest neighbours only
+CELL_SPRING_K = 2.0      # spring constant of each bond at e = 1 (k = K * e)
 BOND_RATE = 1.0          # 1/s per free pair of sites at e = 1
 BOND_CHECK_DT = 1.0      # s between searches for new bonds
 K0 = 0.0001              # 1/s, detachment rate of an unloaded bond
@@ -161,17 +165,23 @@ F0 = 100.0             # characteristic detachment force: an upper-layer
                          # bond (K e ~ 1.8) stretched 0.2 um feels F ~ 0.36
                          # and turns over only ~2x faster than unloaded
 # --- substrate bonds ---------------------------------------------------------
-SUB_SPRING = 1.0
+SUB_SPRING = 10.0
 SUB_RATE = 1.0           # 1/s
 SUB_EXTENSION = 0.5
 MAX_SUB_BONDS_PER_CAP = 1
 
 # --- other mechanics ---------------------------------------------------------
 COLLISION_K = 100.0
-DRAG = 5.0               # friction along a rod (and on spheres)
-ROD_DRAG_FACTOR = 2.0    # rods: drag across the axis = this * DRAG (10)
-BROWNIAN = 0.1
-GRAVITY = 0.1
+# Previous values (Newtonian engine), kept for reference:
+#   DRAG = 5.0, ROD_DRAG_FACTOR = 1.3, BROWNIAN = 0.2, GRAVITY = 0.1 + 6.9e-4
+# --- dynamics block ("mode": "updated") --------------------------------------
+VISCOSITY = 0.75         # pN s/um^2 (water 0.001). Chosen so a rod end cap's
+                         # drag along the axis is 5.0, as DRAG was; across the
+                         # axis it is 6.1 (slender-body ratio 1.22, was 1.3)
+TEMPERATURE = 298.15     # K, thermal noise (D along a rod ~ 4e-4 um^2/s)
+GRAVITY = 0.1 + 6.9e-4   # the old push per unit mass (not real gravity); it is
+DELTA_RHO = GRAVITY / 9.81e-6   # expressed as an effective density difference
+                         # (kg/m^3) so the downward force per volume is the same
 
 # --- run ---------------------------------------------------------------------
 BOX_XZ = 350.0           # um, box width (x and z); room for 10 h
@@ -179,9 +189,9 @@ BOX_Y = 50.0             # um, box height
 SEED_N = 5               # rods at t = 0 ...
 SEED_RADIUS = 10.0       # ... in a disc of this radius (um)
 SEED = 1
-T_END = 9 * 3600.0      # s
+T_END = 10 * 3600.0      # s
 MAX_RODS = 80000
-MAX_WALL_S = 6 * 3600    # s of wall-clock time
+MAX_WALL_S = 12 * 3600    # s of wall-clock time
 CONTROL_DT = 20.0        # s between nutrient / growth / EPS updates
 REPORT_DT = 120.0        # s between log lines
 BIN = 1                # um, bin of the density figure
@@ -234,6 +244,9 @@ def eps_level(monod):
 # =============================================================================
 def model():
     return {
+        "mode": "updated",
+        "dynamics": {"viscosity": VISCOSITY, "temperature": TEMPERATURE,
+                     "rod_drag": "slender_body", "delta_rho": DELTA_RHO},
         "domain": {"size": [BOX_XZ, BOX_Y, BOX_XZ]},
         "boundaries": {"x": "solid", "y": "solid", "z": "solid"},
         "constants": {"TIME_STEP": DT},
@@ -244,10 +257,6 @@ def model():
              "strength": CELL_SPRING_K, "rate": BOND_RATE,
              "sites": SITES, "slots": SLOTS, "k0": K0, "f0": F0,
              "form_interval": BOND_CHECK_DT},
-            {"type": "friction", "constant": DRAG},
-            {"type": "rod_drag_anisotropy", "perpendicular_factor": ROD_DRAG_FACTOR},
-            {"type": "brownian", "constant": BROWNIAN},
-            {"type": "gravity", "constant": GRAVITY},
             {"type": "interactions"},   # applies the spine and substrate bonds
         ],
         # substrate bonds: the cells' "adhesin" sites bind the "agar" floor
@@ -890,10 +899,23 @@ def animate(frames, y_floor, tracked):
 
 
 def main():
+    global SITES, SLOTS, OUT, DATA, FIGS, ANIM
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--hours", type=float, default=T_END / 3600,
                     help=f"simulated hours (default {T_END/3600:g})")
+    ap.add_argument("--sites", type=int, default=None,
+                    help=f"binding sites per spine (default {SITES})")
+    ap.add_argument("--slots", type=int, default=None,
+                    help=f"bonds per site (default {SLOTS}); giving --sites or "
+                         f"--slots sends output to "
+                         f"sitebonds_ridges_vivarium_<SITES>x<SLOTS>/")
     args = ap.parse_args()
+    if args.sites is not None or args.slots is not None:
+        SITES = args.sites if args.sites is not None else SITES
+        SLOTS = args.slots if args.slots is not None else SLOTS
+        OUT = HERE / f"sitebonds_ridges_vivarium_{SITES}x{SLOTS}"
+        DATA, FIGS, ANIM = OUT / "data", OUT / "figures", OUT / "animations"
+    print(f"SITES={SITES} SLOTS={SLOTS} -> {OUT}")
     for d in (DATA, FIGS, ANIM):
         d.mkdir(parents=True, exist_ok=True)
     run_colony(args.hours * 3600)

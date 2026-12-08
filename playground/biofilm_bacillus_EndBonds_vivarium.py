@@ -212,6 +212,7 @@ def eps_level(monod):
 # =============================================================================
 def model():
     return {
+        "mode": "base",          # Java Simbiotics (see docs/SPEC.md, Model mode)
         "domain": {"size": [BOX_XZ, BOX_Y, BOX_XZ]},
         "boundaries": {"x": "solid", "y": "solid", "z": "solid"},
         "constants": {"TIME_STEP": DT},
@@ -875,10 +876,21 @@ def animate(frames, y_floor, tracked):
 
 
 def main():
+    global MAX_CELL_BONDS, OUT, DATA, FIGS, ANIM
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--hours", type=float, default=T_END / 3600,
                     help=f"simulated hours (default {T_END/3600:g})")
+    ap.add_argument("--max-cell-bonds", type=int, default=None,
+                    help=f"bonds per cell, substrate bonds included (default "
+                         f"{MAX_CELL_BONDS}); output goes to "
+                         f"Simbiotics_maxbonds<N>/")
     args = ap.parse_args()
+    if args.max_cell_bonds is not None:
+        MAX_CELL_BONDS = args.max_cell_bonds
+        OUT = HERE / f"Simbiotics_maxbonds{MAX_CELL_BONDS}"
+        DATA, FIGS, ANIM = OUT / "data", OUT / "figures", OUT / "animations"
+    print(f"MAX_CELL_BONDS={MAX_CELL_BONDS} MAX_SURFACE_BONDS={MAX_SURFACE_BONDS}"
+          f" -> {OUT}")
     for d in (DATA, FIGS, ANIM):
         d.mkdir(parents=True, exist_ok=True)
     run_colony(args.hours * 3600)
