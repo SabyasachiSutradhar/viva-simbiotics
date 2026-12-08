@@ -1,0 +1,5 @@
+check,detail,verdict
+P1 OD falls faster with larger K (1x),R 3.5: 0.487 < 0.512 < 0.550; R 4: 0.544 < 0.581 < 0.603,PASS
+P2 OD falls faster with density (0.5x<1x<4x),K10R3.5 0.380/0.487/0.626; K10R4 0.421/0.544/0.675; K20R3.5 0.428/0.512/0.704; K20R4 0.496/0.581/0.742; K30R3.5 0.449/0.550/0.746; K30R4 0.521/0.603/0.774,PASS
+P3 clusters sink faster than single cells,"sinking speed clustered 0.0195 (125447 cell-intervals, aggregating runs) vs single 0.0205 um/s (4229, K 0 control), ratio 0.95; update rule: both m g / K_F = 0.0196",FAIL
+P4 larger range speeds aggregation (1x),K10: R4 0.544 vs R3.5 0.487; K20: R4 0.581 vs R3.5 0.512; K30: R4 0.603 vs R3.5 0.550,PASS

@@ -1,0 +1,56 @@
+# C01 SECONDARY (table3_sweep.py): Naylor et al. 2017 Table 3 values + Java COAGGREGATION_mixed.
+# Base condition = mixed population at 1x density, QUICK scale (100 um cube).
+# run_coaggregation.py edits it for every condition (species, K_E, K_S, P_S,
+# density, cube size, seed).
+# Spheres r = 0.5 um: "strep" (S. gordonii, adhesin_a) and "actino" (A. oris,
+# adhesin_b). Forces as Java StandardPhysics(Collisions, Gravity, Interactions,
+# Brownian, Friction) with Table 3 constants. Non-specific interactions are the
+# Java NonSpecific behaviour (p_adhesion 100 /s, range_factor 3, k = K_E on all
+# species pairs); the specific interaction is the a-b spring mechanism
+# (k = K_S, rate = P_S). TIME_STEP 0.01 s, COLLISION_SPRING_CONSTANT 80.
+name: C01_coaggregation
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: false
+      spec:
+        mode: base
+        domain: {size: [100.0, 100.0, 100.0]}
+        boundaries: {x: cyclical, y: solid, z: cyclical}
+        constants: {TIME_STEP: 0.01, COLLISION_SPRING_CONSTANT: 80.0, SPAWN_BOUNDARY_MARGIN: 0.0}
+        forces:
+        - {type: collisions}
+        - {type: interactions}
+        - {type: gravity, constant: 0.0002}
+        - {type: brownian, constant: 2.2}
+        - {type: friction, constant: 2.0}
+        interaction_mechanisms:
+        - {id: m_ab, spring_constant: 60.0, rate: 20.0, extension_percentage: 0.5, spring_offset: 0.1}
+        interactions:
+        - {id: a_b, partner_a: adhesin_a, partner_b: adhesin_b, mechanism: m_ab}
+        species:
+        - name: strep
+          diameter: 1.0
+          behaviours:
+          - {type: cell_adhesion, sites: [{site_id: adhesin_a}]}
+          - {type: non_specific, p_adhesion: 100.0, range_factor: 3.0, spring_constant: 35.0,
+             strep_strep_k: 35.0, actino_actino_k: 35.0, actino_strep_k: 35.0}
+        - name: actino
+          diameter: 1.0
+          behaviours:
+          - {type: cell_adhesion, sites: [{site_id: adhesin_b}]}
+          - {type: non_specific, p_adhesion: 100.0, range_factor: 3.0, spring_constant: 35.0,
+             strep_strep_k: 35.0, actino_actino_k: 35.0, actino_strep_k: 35.0}
+        populations:
+        - {species: strep, count: 402}
+        - {species: actino, count: 401}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+    interval: 60.0
+  stores:
+    time: 0.0

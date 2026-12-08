@@ -1,0 +1,6 @@
+check,detail,verdict
+1. no single-species aggregation at K_E <= 30,"S(end) K_E 25: 0.090, K_E 30: 0.035 (need >= 0.9); K_E 10: 0.983, 20: 0.212",FAIL
+"2. aggregation at K_E = 35, irregular (CV > CV at 50)",S(end) 0.021; CV 0.564 vs 0.612 at K_E 50,FAIL
+3. rate rises with K_E (25->50) and saturates above 50,"r(25,30,35,40,50) = 1.99e-03, 2.80e-03, 3.29e-03, 3.50e-03, 3.66e-03; r50/r25 1.84; r60/r50 1.01, r70/r50 1.02",PASS
+4. non-specific speeds up mixed coaggregation,r specific+non-specific 3.49e-03 vs specific only 1.32e-03 (Table 3 K_S 7/P_S 10 only: 2.50e-05),PASS
+5. rate rises with density (0.5x < 1x < 2x < 4x),"0.5x 2.16e-03, 1x 3.49e-03, 2x 5.77e-03, 4x 9.30e-03",PASS

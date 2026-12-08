@@ -1,0 +1,49 @@
+# C01 coaggregation: the authors' Java sweep scripts as ground truth
+# (simbiotics-1.1/.../casestudies/coaggregation/tests/sweep/COAGGREGATION_nk<K>_r<R>.java
+#  and tests/density_sweep/..._d0p5 / _d4). This doc is COAGGREGATION_nk20_r4 at
+# the FULL Java scale; run_coaggregation.py edits K, range, count, box and seed.
+# Java: world 182^3; cyclical x and z, y left at the default (solid both faces);
+# TIME_STEP 0.01, COLLISION_SPRING_CONSTANT 80, SPAWN_BOUNDARY_MARGIN 0;
+# StandardPhysics(Collisions, Gravity(0.1), Interactions, Brownian(2.0), Friction(2));
+# interaction a-b SpringMechanism(60, 20); strep = Sphere(1.0) (diameter 1, mass pi r^3)
+# with CellAdhesion(adhesin_a) and NonSpecific(p_adhesion 100, range_factor R,
+# strep_strep_k K; spring_constant left at Java's default 0); 10 000 strep cells.
+name: C01_coaggregation
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: false
+      spec:
+        mode: base
+        domain: {size: [182.0, 182.0, 182.0]}
+        boundaries: {x: cyclical, y: solid, z: cyclical}
+        constants: {TIME_STEP: 0.01, COLLISION_SPRING_CONSTANT: 80.0, SPAWN_BOUNDARY_MARGIN: 0.0}
+        forces:
+        - {type: collisions}
+        - {type: gravity, constant: 0.1}
+        - {type: interactions}
+        - {type: brownian, constant: 2.0}
+        - {type: friction, constant: 2.0}
+        interaction_mechanisms:
+        - {id: m_ab, spring_constant: 60.0, rate: 20.0, extension_percentage: 0.5, spring_offset: 0.1}
+        interactions:
+        - {id: interaction2, partner_a: adhesin_a, partner_b: adhesin_b, mechanism: m_ab}
+        species:
+        - name: strep
+          diameter: 1.0
+          behaviours:
+          - {type: non_specific, p_adhesion: 100.0, range_factor: 4.0, spring_constant: 0.0,
+             strep_strep_k: 20.0, actino_actino_k: 0.0, actino_strep_k: 0.0}
+          - {type: cell_adhesion, sites: [{site_id: adhesin_a}]}
+        populations:
+        - {species: strep, count: 10000}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+    interval: 60.0
+  stores:
+    time: 0.0
