@@ -60,10 +60,6 @@ pub fn thermal_step(kt: f64, dt: f64, d: &NodeDrag, rng: &mut Rng) -> V3 {
     }
 }
 
-/// Volume carried by a node: its sphere, or half of its rod.
-fn cap_volume(r: f64, spine: f64) -> f64 {
-    (std::f64::consts::PI * r * r * spine + 4.0 / 3.0 * std::f64::consts::PI * r.powi(3)) / 2.0
-}
 
 fn rod_drag(dynamics: &Dynamics, r: f64, spine: f64) -> (f64, f64) {
     match dynamics.rod_drag {
@@ -87,7 +83,7 @@ pub fn node_drags(w: &World, dynamics: &Dynamics) -> (Vec<NodeDrag>, Vec<f64>) {
     let mut volumes: Vec<f64> = w
         .nodes
         .iter()
-        .map(|n| 4.0 / 3.0 * std::f64::consts::PI * n.body.radius().powi(3))
+        .map(|n| w.mass_prefactor() * std::f64::consts::PI * n.body.radius().powi(3))
         .collect();
     for ag in &w.agents {
         if !ag.alive || ag.rod.is_none() || ag.nodes.len() < 2 {
@@ -102,7 +98,9 @@ pub fn node_drags(w: &World, dynamics: &Dynamics) -> (Vec<NodeDrag>, Vec<f64>) {
         let (par, perp) = rod_drag(dynamics, r, spine);
         let u = if spine > 0.0 { Some(vec3::scale(1.0 / spine, axis)) } else { None };
         let d = NodeDrag { par, perp, axis: u };
-        let v = cap_volume(r, spine);
+        // half the rod's volume pi r^2 (L + cap r), at the current spine
+        let cap = ag.rod.map_or(4.0 / 3.0, |rod| rod.cap);
+        let v = std::f64::consts::PI * r * r * (spine + cap * r) / 2.0;
         for n in [n0, n1] {
             drags[n] = if u.is_some() { d } else { NodeDrag { par, perp: par, axis: None } };
             volumes[n] = v;
@@ -188,7 +186,17 @@ pub fn check_stability(w: &World) -> Result<(), String> {
                 "COLLISION_SPRING_CONSTANT (collisions)".into(),
             )),
             Force::CapsuleCollisions { .. } => springs.push((100.0, "collisions_extended (fixed 100)".into())),
-            Force::CompleteCollisions { k, .. } => springs.push((k, "collisions_complete k".into())),
+            Force::CompleteCollisions { k, .. } => {
+                springs.push((k, "collisions_complete k (rod contacts)".into()));
+                // sphere-sphere contacts of collisions_complete use the
+                // world's COLLISION_SPRING_CONSTANT, not k
+                if w.species.iter().any(|sp| !matches!(sp.morphology, Morphology::Bacillus { .. })) {
+                    springs.push((
+                        w.constants.get("COLLISION_SPRING_CONSTANT"),
+                        "COLLISION_SPRING_CONSTANT (collisions_complete between spheres)".into(),
+                    ));
+                }
+            }
             Force::NonSpecific { spring_constant, .. } => {
                 springs.push((spring_constant, "collisions_nonspecific spring_constant".into()))
             }

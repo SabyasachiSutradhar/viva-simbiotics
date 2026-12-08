@@ -270,3 +270,66 @@ fn unstable_time_step_is_refused_with_the_limit() {
     assert!(e.contains("3.34e-5"), "{e}");
     assert!(world_from_json(&model(0.75, 0.02)).is_ok());
 }
+
+/// collisions_complete between spheres uses COLLISION_SPRING_CONSTANT, so
+/// the stability check must see it even when the force's own k is small.
+#[test]
+fn stability_check_sees_the_sphere_contact_spring() {
+    let model = |c: f64| {
+        format!(
+            r#"{{"domain": {{"size": 40}}, "mode": "updated",
+                "dynamics": {{"viscosity": 0.0064}},
+                "constants": {{"TIME_STEP": 0.02, "COLLISION_SPRING_CONSTANT": {c}}},
+                "forces": [{{"type": "collisions_complete", "k": 2}}],
+                "species": [{{"name": "s", "morphology": {{"type": "coccus", "radius": 0.5}}}}]}}"#
+        )
+    };
+    // gamma = 6 pi 0.0064 0.5 = 0.060: k = 2 alone allows dt < 0.030,
+    // the sphere contact spring 75 needs dt < 8e-4
+    let e = err(&model(75.0));
+    assert!(e.contains("COLLISION_SPRING_CONSTANT"), "{e}");
+    assert!(world_from_json(&model(2.0)).is_ok());
+}
+
+// ------------------------------------------------------------ capsule volume
+
+const ROD: &str = r#""constants": {"INITIAL_VOLUME_VARIATION": 0},
+    "forces": [{"type": "interactions"}],
+    "species": [{"name": "rod", "morphology": {"type": "bacillus", "length": 2.0, "radius": 0.4}}],
+    "cells": [{"species": "rod", "position": [0, 0, 0], "orientation": [1, 0, 0]}]"#;
+
+/// Updated mode: a rod's volume is the true capsule pi r^2 (L + 4 r / 3),
+/// in its mass, and in the buoyant weight (both caps together carry it).
+#[test]
+fn updated_rod_has_true_capsule_volume() {
+    let mut w = updated(r#"{"viscosity": 1.0, "temperature": 0, "delta_rho": 1000}"#, ROD);
+    let rod = w.agents[0].rod.unwrap();
+    let v = std::f64::consts::PI * 0.16 * (2.0 + 4.0 / 3.0 * 0.4);
+    assert!((rod.volume() - v).abs() < 1e-12, "{} vs {v}", rod.volume());
+    assert!((rod.mass - v).abs() < 1e-12);
+    // the rod lies across y, so both caps sink at W/2 / gamma_perp
+    let y0 = w.nodes[0].body.position[1];
+    w.run_steps(1);
+    let dt = w.constants.get("TIME_STEP");
+    let (_, g_perp) = rod_cap_drag(1.0, 0.4, 2.0);
+    let weight = 1000.0 * v * 9.81e-6; // delta_rho V g, pN
+    let expect = weight / 2.0 / g_perp * dt;
+    let got = y0 - w.nodes[0].body.position[1];
+    assert!((got / expect - 1.0).abs() < 1e-9, "{got} vs {expect}");
+}
+
+/// Base mode keeps Java's (4/3) == 1: pi r^2 (L + r).
+#[test]
+fn base_rod_keeps_java_volume() {
+    let w = world_from_json(&format!(r#"{{"domain": {{"size": 50}}, "mode": "base", {ROD}}}"#)).unwrap();
+    let rod = w.agents[0].rod.unwrap();
+    let v = std::f64::consts::PI * 0.16 * (2.0 + 0.4);
+    assert!((rod.volume() - v).abs() < 1e-12);
+}
+
+#[test]
+fn updated_refuses_java_volume_factor() {
+    let e = err(r#"{"domain": {"size": 20}, "mode": "updated",
+        "dynamics": {"viscosity": 1.0}, "constants": {"PORT_SPHERE_MASS_PREFACTOR": 1}}"#);
+    assert!(e.contains("PORT_SPHERE_MASS_PREFACTOR"), "{e}");
+}

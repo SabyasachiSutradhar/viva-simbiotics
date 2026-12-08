@@ -150,8 +150,12 @@ pub struct Agent {
 }
 
 /// `CapsularBody` bookkeeping: two end spheres joined by a spine bond.
-/// Volume is `pi r^2 (r + L)` - Java's `(4/3)*r` is integer division,
-/// i.e. `1*r` - and node masses are half the body mass each.
+/// Volume is `pi r^2 (L + cap r)`: a cylinder plus the two hemispherical
+/// end caps. The correct capsule has `cap = 4/3`; Java writes `(4/3)*r`,
+/// which is integer division, so Java's rods have `cap = 1`. `cap` is the
+/// world's `PORT_SPHERE_MASS_PREFACTOR` (4/3 by default, 1 in mode base),
+/// the same factor that sets a sphere's volume `cap pi r^3`. Node masses
+/// are half the body mass each.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rod {
     /// Spine length (centre-to-centre distance at rest).
@@ -160,11 +164,13 @@ pub struct Rod {
     pub mass: f64,
     pub radius: f64,
     pub density: f64,
+    /// End-cap volume factor: 4/3 (a true capsule) or 1 (Java).
+    pub cap: f64,
 }
 
 impl Rod {
     pub fn volume(&self) -> f64 {
-        std::f64::consts::PI * self.radius * self.radius * (self.radius + self.length)
+        std::f64::consts::PI * self.radius * self.radius * (self.length + self.cap * self.radius)
     }
     pub fn surface_area(&self) -> f64 {
         2.0 * std::f64::consts::PI * self.radius * (2.0 * self.radius + self.length)
@@ -173,7 +179,7 @@ impl Rod {
     pub fn set_mass(&mut self, mass: f64) {
         self.mass = mass;
         self.length = (mass / self.density) / (std::f64::consts::PI * self.radius * self.radius)
-            - self.radius;
+            - self.cap * self.radius;
     }
 }
 

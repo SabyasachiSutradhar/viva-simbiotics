@@ -567,7 +567,7 @@ impl World {
         self.chemical_interfaces.push(ci);
     }
 
-    fn mass_prefactor(&self) -> f64 {
+    pub fn mass_prefactor(&self) -> f64 {
         self.constants
             .try_get("PORT_SPHERE_MASS_PREFACTOR")
             .unwrap_or(4.0 / 3.0)
@@ -1362,7 +1362,7 @@ impl World {
                 Effect::Schedule(sch) => self.triggers.scheduled.push(sch),
                 Effect::ResizeToVolume { agent, volume } => {
                     if let Some(mut r) = self.agents[agent].rod {
-                        let len = volume / (std::f64::consts::PI * r.radius * r.radius) - r.radius;
+                        let len = volume / (std::f64::consts::PI * r.radius * r.radius) - r.cap * r.radius;
                         r.length = len;
                         r.birth_length = len;
                         r.mass = volume * r.density;

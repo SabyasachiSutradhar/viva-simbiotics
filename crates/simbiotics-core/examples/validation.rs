@@ -171,7 +171,7 @@ fn rod_stability(dir: &Path) {
             w.populate(s, 200);
             w.threads = 2;
             w.run_until(30.0);
-            let half = std::f64::consts::PI * r * r * (r + l) / 2.0;
+            let half = std::f64::consts::PI * r * r * (l + w.mass_prefactor() * r) / 2.0;
             let gamma = 2.0;
             writeln!(
                 out,

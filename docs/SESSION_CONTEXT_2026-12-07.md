@@ -59,7 +59,8 @@ crossing counters (A02); (3) max_cell_bonds counted as bonds form (A03);
 (6) Brownian noise × √f across a rod (F15); (7) eps_adhesion max_bonds
 mutual-nearest, Newton's 3rd law (F11); (8) per-cap substrate bonds within
 surface_range (F14); (9) sphere birth mass (4/3)πr³, Java's 1 via
-`PORT_SPHERE_MASS_PREFACTOR=1`.
+`PORT_SPHERE_MASS_PREFACTOR=1`; (10) rod volume is the true capsule
+πr²(L + 4r/3) (same factor; base keeps Java's πr²(L + r), updated refuses it).
 
 **Java behaviours kept:** linear "Hertzian" contacts, minimum contact force,
 triggers read voxel quantity, pair bonds at rate not 2·rate, strict contact,

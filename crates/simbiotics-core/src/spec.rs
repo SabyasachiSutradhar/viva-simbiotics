@@ -619,10 +619,11 @@ fn build(j: &Json, mode_rules: bool) -> SpecResult<World> {
     for sp in &w.species {
         if let crate::morphology::Morphology::Bacillus { radius, ends } = &sp.morphology {
             let length = crate::vec3::norm(crate::vec3::sub(ends[1], ends[0]));
-            let half_mass = std::f64::consts::PI * radius * radius * (radius + length) * sp.density / 2.0;
+            let cap = w.mass_prefactor();
+            let half_mass = std::f64::consts::PI * radius * radius * (length + cap * radius) * sp.density / 2.0;
             let s = (k * dt * dt + gamma * dt) / half_mass;
             if check_stability && s >= 2.0 {
-                let min_len = (k * dt * dt + gamma * dt) / (std::f64::consts::PI * radius * radius * sp.density) - radius;
+                let min_len = (k * dt * dt + gamma * dt) / (std::f64::consts::PI * radius * radius * sp.density) - cap * radius;
                 return Err(format!(
                     "species '{}': a rod with its end caps {length:.2} um apart is numerically unstable \
                      ((INTERNAL_SPRING_CONSTANT * TIME_STEP^2 + friction * TIME_STEP) / half-mass = {s:.2}, must be < 2); \

@@ -26,8 +26,8 @@ fn rod_body_matches_capsular_body() {
     assert_eq!(a.nodes.len(), 2);
     let rod = a.rod.unwrap();
     assert!((rod.length - 2.0).abs() < 1e-12);
-    // pi r^2 (r + L) with Java's (4/3) == 1
-    let v = std::f64::consts::PI * 0.25 * 2.5;
+    // true capsule volume pi r^2 (L + 4 r / 3)
+    let v = std::f64::consts::PI * 0.25 * (2.0 + 4.0 / 3.0 * 0.5);
     assert!((rod.mass - v).abs() < 1e-12);
     assert!((w.nodes[a.nodes[0] as usize].body.mass - v / 2.0).abs() < 1e-12);
     assert_eq!(w.bonds.len(), 1);
@@ -38,6 +38,21 @@ fn rod_body_matches_capsular_body() {
     assert_eq!(w.nodes[a.nodes[1] as usize].body.position, [1.0, 0.0, 0.0]);
 }
 
+/// Java's `(4/3)*r` is integer division: with PORT_SPHERE_MASS_PREFACTOR = 1
+/// (mode base) the rod's volume is pi r^2 (L + r), and its length follows
+/// from its mass by the same formula.
+#[test]
+fn rod_volume_java_factor() {
+    let mut w = rod_world(1);
+    w.define_constant("PORT_SPHERE_MASS_PREFACTOR", 1.0);
+    let s = w.add_species(rod_species("rod", 2.0, 0.5));
+    w.spawn_at(s, [0.0; 3]);
+    let rod = w.agents[0].rod.unwrap();
+    assert!((rod.length - 2.0).abs() < 1e-12);
+    assert!((rod.mass - std::f64::consts::PI * 0.25 * 2.5).abs() < 1e-12);
+    assert_eq!(rod.cap, 1.0);
+}
+
 /// Growth lengthens the spine; at L >= 2 L_b + 2 r the rod splits into two
 /// rods laid end to end along its axis, each with half the mother's mass
 /// (and the length that mass gives).
@@ -45,6 +60,7 @@ fn grow_until_division(java: bool) -> (World, f64) {
     let mut w = rod_world(2);
     if java {
         w.define_constant("PORT_ROD_DIVISION_JAVA", 1.0);
+        w.define_constant("PORT_SPHERE_MASS_PREFACTOR", 1.0);
     }
     w.add_force(Force::Interactions);
     w.add_force(Force::Friction { constant: 2.0 });
@@ -99,7 +115,7 @@ fn rod_grows_and_divides_along_its_axis_conserving_mass() {
     let (w, m_div) = grow_until_division(false);
     let total: f64 = w.agents.iter().map(|a| a.rod.unwrap().mass).sum();
     assert!((total - m_div).abs() < 1e-12, "mass {total} vs {m_div}");
-    let l_half = (m_div / 2.0) / (std::f64::consts::PI * 0.25) - 0.5;
+    let l_half = (m_div / 2.0) / (std::f64::consts::PI * 0.25) - 4.0 / 3.0 * 0.5;
     for a in &w.agents {
         let r = a.rod.unwrap();
         assert!((r.mass - m_div / 2.0).abs() < 1e-12);
@@ -109,8 +125,9 @@ fn rod_grows_and_divides_along_its_axis_conserving_mass() {
     check_daughters_on_axis(&w);
 }
 
-/// `PORT_ROD_DIVISION_JAVA = 1`: Java's CapsularBody.divide - both daughters
-/// reset to the birth length and its mass (mass is lost).
+/// `PORT_ROD_DIVISION_JAVA = 1` with Java's volume factor 1 (mode base):
+/// Java's CapsularBody.divide - both daughters reset to the birth length and
+/// its mass (mass is lost).
 #[test]
 fn rod_division_java_mode_resets_to_birth_length() {
     let (w, m_div) = grow_until_division(true);

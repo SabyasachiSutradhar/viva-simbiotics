@@ -11,9 +11,10 @@
 //! * `Bacillus` - `BacillusMorphology` + `CapsularBody`: a rod made of two
 //!   end spheres of radius `r` joined by an internal "tubular" spine bond
 //!   (`INTERNAL_SPRING_CONSTANT`, extension limit 125 %, rest length = the
-//!   spine length `L`). The body's volume is `pi r^2 (r + L)` (Java's
-//!   `(4/3)*r` is integer division) and each end sphere carries half the
-//!   mass. Growth adds mass and lengthens the spine; the rod divides when
+//!   spine length `L`). The body's volume is `pi r^2 (L + 4 r / 3)`; Java
+//!   writes `(4/3)*r`, integer division, so mode base uses `pi r^2 (L + r)`
+//!   (`PORT_SPHERE_MASS_PREFACTOR`, see `Rod`). Each end sphere carries half
+//!   the mass. Growth adds mass and lengthens the spine; the rod divides when
 //!   `L >= 2 L_birth + 2 r` into two rods of length `L_birth` laid end to end
 //!   along the old axis (`CapsularBody.divide`). Rod-rod contacts are
 //!   resolved by the segment-segment `collisions_extended` force.
@@ -220,6 +221,7 @@ pub fn build_body(
                 mass: 0.0,
                 radius: *radius,
                 density: b0.density,
+                cap: prefactor,
             };
             let mass = rod.volume() * rod.density; // CapsularBody.calculateMass
             rod.set_mass(mass);
@@ -412,6 +414,7 @@ fn divide_rod(
         mass: 0.0,
         radius: r.radius,
         density: r.density,
+        cap: r.cap,
     };
     if java {
         rod.mass = rod.volume() * rod.density;

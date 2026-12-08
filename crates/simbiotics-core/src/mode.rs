@@ -204,6 +204,16 @@ pub fn check(w: &World) -> Result<(), String> {
                     ));
                 }
             }
+            // spheres and rods use the true volumes (4/3) pi r^3 and
+            // pi r^2 (L + 4 r / 3) in this mode
+            if let Some(v) = w.constants.try_get("PORT_SPHERE_MASS_PREFACTOR") {
+                if (v - 4.0 / 3.0).abs() > 1e-12 {
+                    return Err(format!(
+                        "mode updated: PORT_SPHERE_MASS_PREFACTOR = {v} is Java's volume quirk; \
+                         this mode uses the true sphere and capsule volumes (4/3); remove it"
+                    ));
+                }
+            }
         }
     }
     Ok(())

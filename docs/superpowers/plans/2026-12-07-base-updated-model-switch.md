@@ -25,6 +25,7 @@ If a model file does not say which mode, it runs in **base**.
 | Gravity | mass × constant (as Java) | Real buoyant weight: density difference × volume × g |
 | Rod division | Both daughters reset to birth size (as Java) | Each daughter gets half the mother's mass |
 | Sphere birth mass | πr³ (Java's 4/3 = 1 integer division) | (4/3)πr³ |
+| Rod volume | πr²(L + r) (Java's 4/3 = 1) | True capsule πr²(L + 4r/3), everywhere: mass, length from mass, division, drag, buoyant weight |
 | Cell–cell bonds (`cell_adhesion`), collisions, EPS particles, chemistry, motility, boundaries | Yes, as Java | Yes, same rules, but moved by the overdamped dynamics |
 | Port extensions, forces: site_adhesion (sites and slots, EPS-dependent attachment, Bell detachment, `form_interval`), **rod_harmonic_adhesion (your force field between rods)**, eps_adhesion, chemical_adhesion (EPS as a field), species_pairs, wall_repulsion, per-cap surface bonds, EPS particles bonding to cells (`EPS_BONDS_TO_CELLS`) | Not allowed (the model refuses to load and names the extension) | Allowed |
 | Port extensions, cell controls: per-cell EPS level (`set_cell_eps_levels`), per-cell EPS secretion rate that lifts the secretion cap (`set_cell_eps_rates`), changing `species_pairs` strength during a run (`set_force_constant`), random_death, specific growth | Not allowed | Allowed |

@@ -33,6 +33,7 @@ A model without it runs in **base**.
 | Gravity | `gravity` force (mass x constant) | Buoyant weight `delta_rho V g 1e-6` pN along -y |
 | Rod division | Java: daughters reset to the birth size | Each daughter gets half the mother's mass |
 | Sphere birth mass | `pi r^3` (Java's integer 4/3) | `(4/3) pi r^3` |
+| Rod volume (and mass, and length from mass) | `pi r^2 (L + r)` (Java's integer 4/3) | True capsule `pi r^2 (L + 4 r / 3)`, used for growth, division, drag and buoyant weight |
 | Port extensions (marked "port extension" in this file) | Refused at load, with the name of the extension | Allowed |
 | `brownian`, `friction`, `stokes_law`, `random_walk`, `gravity`, `rod_drag_anisotropy` | Allowed (except `rod_drag_anisotropy`, an extension) | Refused (the `dynamics` block replaces them) |
 
@@ -80,11 +81,14 @@ the plane.
 
 Port-only constants (they never change the science):
 * `PORT_NEIGHBOUR_SKIN` is the Verlet neighbour-list skin, in µm.
-* `PORT_SPHERE_MASS_PREFACTOR` is the factor in a sphere's birth mass,
-  `prefactor * pi * r^3`. **It defaults to 4/3**, the volume-consistent value,
+* `PORT_SPHERE_MASS_PREFACTOR` is the end-cap factor in both body volumes:
+  a sphere's birth mass `prefactor * pi * r^3`, and a rod's volume
+  `pi r^2 (L + prefactor * r)` (and the length a rod's mass gives,
+  `L = m / (rho pi r^2) - prefactor * r`). **It defaults to 4/3**, the volume-consistent value,
   so `mass == volume == (4/3) pi r^3` and density is 1. Set it to `1.0` to
   reproduce Java, where `(4/3)` is integer division and equals 1, giving
-  `mass = pi r^3` and an implied density of 3/4. Validation 04 documents what
+  `mass = pi r^3` and an implied density of 3/4, and rods of volume
+  `pi r^2 (L + r)`. Mode base sets 1; mode updated refuses any value but 4/3. Validation 04 documents what
   the Java value does to growth and division.
 * `PORT_RANDOM_ORIENTATION` set to 1 randomises the orientation of new rods. Java's spawner has this commented out.
 
