@@ -14,7 +14,10 @@ SYSTEM (composite.yaml, then probe pairs placed here, 12 um apart)
       (b) unlisted pairs A-C, B-B, C-C at gap 0.5;
       (c) a sphere A 0.5 um from cap 1 of a rod R (end-on), and one 0.3 um
           from the middle of the rod's side (1.3 um from either cap centre).
-    Everything at rest; only species_pairs acts. TIME_STEP 0.01 s.
+    Everything at rest; only species_pairs acts (plus the rod spine, zero
+    at t = 0). TIME_STEP 0.01 s.
+    MODE: updated only (species_pairs is a port extension; base refuses
+    it). Dynamics: viscosity ETA = 1 pN s/um^2, temperature 0 (no noise).
 
 PREDICTION (forces.rs, SpeciesPairs)
     For nodes of different cells, surface gap g = d - r_i - r_j:
@@ -28,8 +31,12 @@ PREDICTION (forces.rs, SpeciesPairs)
         each cap is pulled with 0.559 and the sphere feels 0.858 - not the
         1 - 0.3/1.5 = 0.8 a force measured from the rod's surface would give.
 
-MEASUREMENT / PASS
-    One step from rest, F = m_node dx / dt^2; every component within 1e-9
+MEASUREMENT / PASS (updated)
+    One step of the overdamped update moves a node by dx = dt M F (T = 0:
+    no noise). A sphere: M = 1/gamma, gamma = 6 pi ETA r, so F = gamma dx/dt.
+    A rod end node with unit axis u (from its two nodes at the start of the
+    step): M = uu/g_par + (I - uu)/g_perp (vk.rod_cap_drag), so
+    F = [g_par uu + g_perp (I - uu)] dx / dt. Every component within 1e-9
     (relative to the largest |s|) of the prediction; pair forces sum to zero.
 
 Run:  PYTHONPATH=$PWD python Validation/F_forces/F09_species_pairs/code/run_species_pairs.py
@@ -45,8 +52,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("updated",)
+ETA = 1.0                                   # pN s / um^2
+DYNAMICS = {"viscosity": ETA, "temperature": 0.0}
 DT = 0.01
 RANGE = 1.5
 TABLE = {("A", "A"): 1.0, ("A", "B"): -2.0, ("B", "C"): 0.5, ("R", "A"): 1.0}
@@ -70,10 +78,25 @@ def pair_force(pi, ri, si, pj, rj, sj):
     return -s * (1 - g / RANGE) * line / d
 
 
+def node_force(x0, x1, r):
+    """Updated mode, T = 0: the force on each node of one cell from its
+    first step, inverting dx = dt M F (sphere or rod end node)."""
+    x0, x1 = np.asarray(x0, float), np.asarray(x1, float)
+    dx = x1 - x0
+    if len(x0) == 1:
+        return vk.sphere_drag(ETA, r) * dx / DT
+    axis = x0[1] - x0[0]
+    spine = np.linalg.norm(axis)
+    u = axis / spine
+    g_par, g_perp = vk.rod_cap_drag(ETA, r, spine)
+    d_par = (dx @ u)[:, None] * u
+    return (g_par * d_par + g_perp * (dx - d_par)) / DT
+
+
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F09 species_pairs"))
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F09 species_pairs (mode {mode})"))
     # each body: (species, centre, axis or None); each case: (label, gap, [b1, b2])
     cases = []
     gaps = np.round(np.linspace(-0.2, 1.7, 20), 4)
@@ -102,20 +125,21 @@ def main():
                 cell["orientation"] = ax.tolist()
             cells.append(cell)
     spec["cells"] = cells
+    vk.set_mode(doc, "updated", dynamics=DYNAMICS)
     comp = vk.build(doc)
-    rec = vk.record(comp, DT, DT, ["agent_positions", "agent_masses", "agent_ends"])
+    rec = vk.record(comp, DT, DT, ["agent_positions", "agent_ends"])
+    radii = list(vk.world_of(comp).radii())
 
     def nodes(k):
         return [np.array(e) if e is not None else np.array([p])
                 for e, p in zip(rec["agent_ends"][k], rec["agent_positions"][k])]
     n0, n1 = nodes(0), nodes(1)
-    masses = rec["agent_masses"][0]
 
     rows, all_ok, curves = [], True, {}
     for ci, (label, g, bodies) in enumerate(cases):
         i, j = 2 * ci, 2 * ci + 1
-        fi = vk.probe_force(n0[i], n1[i], masses[i] / len(n0[i]), DT)
-        fj = vk.probe_force(n0[j], n1[j], masses[j] / len(n0[j]), DT)
+        fi = node_force(n0[i], n1[i], radii[i])
+        fj = node_force(n0[j], n1[j], radii[j])
         (si, _ci, _ai), (sj, _cj, _aj) = bodies
         ri, rj = RADIUS[si], RADIUS[sj]
         pi_nodes, pj_nodes = n0[i], n0[j]

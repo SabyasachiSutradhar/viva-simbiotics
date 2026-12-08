@@ -1,5 +1,10 @@
 """B02 - Cell death: `random_death` and `pressure_death`.
 
+MODES
+    base: parts B and C (pressure, pressure_death). random_death is a port
+      extension and is refused in base, so part A does not run there.
+    updated: parts A, B and C.
+
 GOAL
     Check the two death behaviours against their rules (behaviour.rs; Java
     PressureDeath, and the port's random_death), including the
@@ -7,7 +12,12 @@ GOAL
     death rate at run time.
 
 SYSTEM (composite.yaml, then edited per part)
-    Spheres r = 0.5 um (m = 0.5236), friction c = 2, TIME_STEP 1/64 s.
+    Spheres r = 0.5 um, TIME_STEP 1/64 s.
+    base: friction c = 2; sphere mass m = pi r^3 = 0.3927 (Java).
+    updated: no friction force; "dynamics" viscosity eta = 1 pN s/um^2, so
+      gamma = 6 pi eta r = 9.42 per cell; temperature 0 in A and B, 298.15 K
+      in C (the death rule must hold with thermal motion too). Stability:
+      dt = 0.0156 < gamma / k = 0.094 (k = 100).
       A. random_death: 2000 cells on a 2 um grid, no contacts, 600 s,
          every step; rate 0.002, 0.01, 0.05 /s set in the spec, and 0.01
          set through the `death_rates` store with 0 in the spec.
@@ -24,7 +34,10 @@ PREDICTION
     survival after n steps is (1 - q)^n and lifetimes are geometric(q).
     pressure: a node's pressure is the sum of the magnitudes of the pair
     forces on it in the last physics step, so for an isolated pair it is
-    |F| = |m (v' - v)/dt + c v|.
+      base     |F| = |m (v' - v)/dt + c v|   (x' = x + dt v + dt^2 F/m,
+               F = contact - c v, so contact = m (v' - v)/dt + c v)
+      updated  |F| = gamma |v'|              (x' = x + dt F / gamma at T = 0,
+               v' = dx / dt).
     pressure_death: in step n + 1 a cell dies iff its pressure after step n
     (behaviours run before physics) exceeds the threshold - exactly.
 
@@ -49,11 +62,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+DATA = FIGS = None              # data/<mode>, figures/<mode>; set in main
+MODE = "base"
 DT = 1.0 / 64
-M = vk.sphere_mass(0.5)
-C_FR = 2.0
+R_CELL = 0.5
+C_FR = 2.0                      # base friction
+ETA = 1.0                       # updated viscosity
+GAMMA = vk.sphere_drag(ETA, R_CELL)
 CHECKS = []
 
 
@@ -63,7 +79,8 @@ def check(part, name, ok, detail):
     return ok
 
 
-def make(cells, behaviours=None, forces=None, box=None, interval=1.0, seed=1, death_store=None):
+def make(cells, behaviours=None, forces=None, box=None, interval=1.0, seed=1, death_store=None,
+         temperature=0.0):
     doc = vk.load_composite_doc(HERE / "composite.yaml")
     sp = vk.sim_config(doc)["spec"]
     sp["cells"] = [{"species": "cell", "position": list(map(float, p))} for p in cells]
@@ -77,6 +94,8 @@ def make(cells, behaviours=None, forces=None, box=None, interval=1.0, seed=1, de
     if death_store is not None:
         doc["state"]["stores"]["death_rates"] = death_store
     doc["state"]["simbiotics"]["interval"] = interval
+    vk.set_mode(doc, MODE, {"viscosity": ETA, "temperature": temperature}
+                if MODE == "updated" else None)
     c = vk.build(doc)
     return c, vk.world_of(c)
 
@@ -132,6 +151,7 @@ def part_a():
 # ------------------------------------------------------------------ B
 def part_b():
     forces = [{"type": "collisions_complete", "k": 100.0}, {"type": "friction", "constant": C_FR}]
+    # (set_mode drops friction in updated mode)
     c, w = make([(-0.4, 0, 0), (0.4, 0, 0)], behaviours=[], forces=forces, box=20.0, interval=DT)
     V = [np.array(w.velocities())]
     Pr = [np.array(w.pressures())]
@@ -141,7 +161,12 @@ def part_b():
         Pr.append(np.array(w.pressures()))
     step_by_step(c, w, 128, rec)
     V, Pr = np.array(V), np.array(Pr)
-    F = M * (V[1:] - V[:-1]) / DT + C_FR * V[:-1]
+    if MODE == "base":
+        m = vk.sphere_mass_mode(R_CELL, "base")
+        assert np.allclose(w.masses(), m, rtol=1e-12, atol=0)
+        F = m * (V[1:] - V[:-1]) / DT + C_FR * V[:-1]
+    else:
+        F = GAMMA * V[1:]
     Fm = np.linalg.norm(F, axis=2)
     on = Fm > 1e-9
     err = np.max(np.abs(Pr[1:][on] - Fm[on]) / Fm[on])
@@ -156,11 +181,13 @@ def part_b():
 
 # ------------------------------------------------------------------ C
 def colony(threshold, nsteps, seed=23):
+    t = 298.15
     forces = [{"type": "collisions_complete", "k": 100.0}, {"type": "friction", "constant": C_FR}]
     beh = [{"type": "constant_growth", "rate": 0.01, "deviation": 0.0}, {"type": "mitosis"}]
     if threshold is not None:
         beh.append({"type": "pressure_death", "threshold": threshold})
-    c, w = make([(0.0, 0.0, 0.0)], behaviours=beh, forces=forces, box=5.0, interval=DT, seed=seed)
+    c, w = make([(0.0, 0.0, 0.0)], behaviours=beh, forces=forces, box=5.0, interval=DT, seed=seed,
+                temperature=t)
     return c, w
 
 
@@ -203,22 +230,27 @@ def part_c():
 def figure(Acurves, Bp, Bf, Clog, thr):
     fig, ax = vk.plt.subplots(1, 3, figsize=(15, 4.4))
     a = ax[0]
+    if not Acurves:
+        a.text(0.5, 0.5, "random_death is a port extension:\nrefused in base mode\n(see figures/updated)",
+               ha="center", va="center", transform=a.transAxes, fontsize=11, color="0.4")
+        a.set_axis_off()
     for i, (name, (t, alive, pred)) in enumerate(Acurves.items()):
         a.plot(t[::64], alive[::64], "-", color=vk.COLORS[i], lw=1.2 if "input" not in name else 2.5,
                alpha=0.9 if "input" not in name else 0.4, label=name)
         a.plot(t[::640], pred[::640], "k:", lw=0.8)
-    a.set_yscale("log")
-    a.set_xlabel("time (s)")
-    a.set_ylabel("living cells")
-    a.set_title(r"(a) random_death; dotted: $N_0 (1 - r\Delta t)^n$")
-    a.legend(fontsize=8)
+    if Acurves:
+        a.set_yscale("log")
+        a.set_xlabel("time (s)")
+        a.set_ylabel("living cells")
+        a.set_title(r"(a) random_death; dotted: $N_0 (1 - r\Delta t)^n$")
+        a.legend(fontsize=8)
     a = ax[1]
     t = np.arange(1, len(Bp) + 1) * DT
     a.plot(t, Bp, "o", ms=3, color=vk.COLORS[0], label="engine pressure")
     a.plot(t, Bf, "-", color=vk.COLORS[1], label="|F| from the motion")
     a.set_xlabel("time (s)")
     a.set_ylabel("pressure (force units)")
-    a.set_title("(b) an overlapping pair")
+    a.set_title(f"(b) an overlapping pair ({MODE})")
     a.legend(fontsize=9)
     a = ax[2]
     a.plot(Clog[:, 0], Clog[:, 1], "-", color=vk.COLORS[0], label="living cells")
@@ -231,14 +263,22 @@ def figure(Acurves, Bp, Bf, Clog, thr):
 
 
 def main():
-    vk.banner("B02 death")
-    Arows, Acurves = part_a()
+    global DATA, FIGS, MODE
+    MODE = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, MODE)
+    print(vk.banner(f"B02 death (mode {MODE})"))
+    if MODE == "updated":
+        Arows, Acurves = part_a()
+    else:
+        print("A random_death: skipped (a port extension, refused in base mode)")
+        Acurves = {}
     Bp, Bf = part_b()
     Clog, thr, _ = part_c()
     figure(Acurves, Bp, Bf, Clog, thr)
     vk.write_csv(DATA / "checks.csv", ["part", "check", "detail", "verdict"], CHECKS)
     n_ok = sum(c[3] == vk.verdict(True) for c in CHECKS)
     print(f"\n{n_ok}/{len(CHECKS)} checks pass")
+    print(f"OVERALL: {vk.verdict(n_ok == len(CHECKS))}")
 
 
 if __name__ == "__main__":

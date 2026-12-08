@@ -1,5 +1,10 @@
 """F06 - `collisions_complete`: rod-rod, sphere-rod and sphere-sphere contacts.
 
+MODES
+    base and updated. The contact law and its closest-point prediction are
+    the same in both; only the probe that reads the force from one step of
+    motion differs.
+
 GOAL
     The biofilm model's contact force. Check, for every contact geometry a
     colony produces, that each end cap receives the force the documented law
@@ -23,6 +28,10 @@ SYSTEM (composite.yaml, then all geometries in one 400 um periodic box)
       sphere on side  sphere at (0.5, 0.8, 0)
       sphere at tip   sphere at (1.8, 0, 0)
       sphere-sphere   two spheres 0.8 apart (the sphere part of the force)
+    updated: same geometries; "dynamics" viscosity eta = 1 pN s/um^2,
+    temperature 0 (no noise). Stability: the stiffest spring is the rod
+    spine (INTERNAL_SPRING_CONSTANT 200); the smallest drag is a rod end
+    node's g_par = 6.69 (eta = 1), so dt < 0.033.
 
 PREDICTION (independent of the engine's algorithm)
     Closest points c_A = A0 + s uA and c_B = B0 + t uB minimise |c_A - c_B|^2,
@@ -39,7 +48,15 @@ PREDICTION (independent of the engine's algorithm)
     choice is reported, not graded (see WRITEUP).
 
 MEASUREMENT
-    One step from rest; per-cap force F = m_node (x1 - x0) / dt^2, m_node = m/2.
+    One step from rest.
+    base: per-node force F = m_node (x1 - x0) / dt^2 (x' = x + dt v +
+      dt^2 F/m, v0 = 0), with m_node = pi r^3 for a sphere (Java's integer
+      4/3 = 1) and pi r^2 (r + L) / 2 for a rod end node; checked against the
+      engine's masses.
+    updated: x' = x + dt M F at temperature 0, so the force is the mobility
+      inverted: sphere F = 6 pi eta r dx / dt; rod end node with unit axis u
+      (from the step-0 caps) F = [g_par (dx.u) u + g_perp (dx - (dx.u) u)] / dt,
+      g_par, g_perp of one end node from valkit.rod_cap_drag (slender body).
 
 PASS
     Every non-degenerate geometry: each cap force matches to 1e-9 (relative
@@ -58,8 +75,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+DATA = FIGS = None              # data/<mode>, figures/<mode>; set in main
+ETA = 1.0                       # updated: viscosity, pN s / um^2
+DYNAMICS = {"viscosity": ETA, "temperature": 0.0}
 DT = 0.01
 K = 100.0
 K_SPHERES = 75.0     # COLLISION_SPRING_CONSTANT: used for sphere-sphere (as in Java)
@@ -142,14 +161,34 @@ def predict(bodies):
     return [np.array([(1 - frac) * f * n, frac * f * n]), np.array([-f * n])]
 
 
-def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F06 collisions_complete"))
-    geos = geometries()
-    doc = vk.load_composite_doc(HERE / "composite.yaml")
-    spec = vk.sim_config(doc)["spec"]
-    spec["forces"][0]["k"] = K
+def node_mass(n_nodes, mode):
+    """mass of one node in base: sphere pi r^3, rod end node half the rod"""
+    if n_nodes == 1:
+        return vk.sphere_mass_mode(R_BALL, mode)
+    return np.pi * R_ROD**2 * (R_ROD + 2 * HALF) / 2
+
+
+def measure(x0, x1, mode, engine_mass=None):
+    """force on each node of one body (array (n_nodes, 3)) from one step
+    from rest: Newtonian in base, mobility inverted in updated"""
+    x0, x1 = np.asarray(x0, float), np.asarray(x1, float)
+    n = len(x0)
+    if mode == "base":
+        m = node_mass(n, mode)
+        if engine_mass is not None:
+            assert abs(engine_mass / n / m - 1) < 1e-12, (engine_mass, m)
+        return vk.probe_force(x0, x1, m, DT)
+    if n == 1:
+        return vk.probe_force_overdamped(x0, x1, vk.sphere_drag(ETA, R_BALL), DT)
+    spine = x0[1] - x0[0]
+    u = spine / np.linalg.norm(spine)
+    g_par, g_perp = vk.rod_cap_drag(ETA, R_ROD, np.linalg.norm(spine))
+    dx = x1 - x0
+    along = (dx @ u)[:, None] * u[None, :]
+    return (g_par * along + g_perp * (dx - along)) / DT
+
+
+def build_cells(spec, geos):
     cells, owner = [], []
     for gi, (_name, _deg, bodies) in enumerate(geos):
         origin = np.array([-180.0 + SLOT * (gi % 12), 0.0, -180.0 + SLOT * (gi // 12)])
@@ -160,6 +199,20 @@ def main():
             cells.append(cell)
             owner.append((gi, bi))
     spec["cells"] = cells
+    return cells, owner
+
+
+def main():
+    global DATA, FIGS
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F06 collisions_complete (mode {mode})"))
+    geos = geometries()
+    doc = vk.load_composite_doc(HERE / "composite.yaml")
+    spec = vk.sim_config(doc)["spec"]
+    spec["forces"][0]["k"] = K
+    vk.set_mode(doc, mode, DYNAMICS if mode == "updated" else None)
+    cells, owner = build_cells(spec, geos)
     c = vk.build(doc)
     rec = vk.record(c, DT, DT, ["agent_positions", "agent_masses", "agent_ends", "agent_species"])
 
@@ -176,7 +229,7 @@ def main():
     rows, all_ok, bars = [], True, []
     for gi, (name, deg, bodies) in enumerate(geos):
         idx = [i for i, (g, _b) in enumerate(owner) if g == gi]
-        measured = [vk.probe_force(n0[i], n1[i], masses[i] / len(n0[i]), DT) for i in idx]
+        measured = [measure(n0[i], n1[i], mode, masses[i]) for i in idx]
         pred = predict(bodies)
         f_scale = max(np.abs(np.concatenate(pred)).max(), 1e-300)
         total = np.abs(sum(m.sum(axis=0) for m in measured)).max() / f_scale
@@ -208,7 +261,7 @@ def main():
     a.plot(ds, fm, "o", mfc="none", color=vk.COLORS[0], label="engine, sum of B's caps")
     a.set_xlabel("axis-axis distance d (um)")
     a.set_ylabel("contact force")
-    a.set_title("crossed rods: force law")
+    a.set_title(f"{mode}: crossed rods, force law")
     a.legend(frameon=False, fontsize=10)
     labels, x = [], 0
     for name, deg, sm, sp in bars[5:]:

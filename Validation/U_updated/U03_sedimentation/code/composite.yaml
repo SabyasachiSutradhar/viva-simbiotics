@@ -1,0 +1,37 @@
+# U03 sedimentation - base condition (run_sedimentation.py sets delta_rho, the
+# time step, the box height and places the cells).
+# 2000 non-interacting spheres (r = 1 um) above a solid floor (y min) with a
+# solid ceiling far above; x and z periodic. No forces: in updated mode the
+# dynamics block supplies the drag, the thermal noise and the buoyant weight
+# delta_rho V g 1e-6 pN along -y. Water, T = 298.15 K.
+name: U03_sedimentation
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: false
+      spec:
+        mode: updated
+        dynamics: {viscosity: 1.0e-3, temperature: 298.15, delta_rho: 50.0, g: 9.81}
+        domain: {size: [100.0, 60.0, 100.0]}
+        boundaries: {x: periodic, y: solid, z: periodic}
+        constants: {TIME_STEP: 0.02, INITIAL_VOLUME_VARIATION: 0.0}
+        forces: []
+        species:
+        - {name: ball, diameter: 2.0}
+        cells:
+        - {species: ball, position: [0.0, -25.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+    interval: 1.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []

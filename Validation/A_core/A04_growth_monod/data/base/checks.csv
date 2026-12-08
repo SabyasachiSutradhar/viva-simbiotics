@@ -1,0 +1,66 @@
+part,check,result,verdict
+A,"g 0.0002: mass linear, m0 + g t",max |dm| 6.7e-14,PASS
+A,g 0.0002: divides at step ceil((2V_b - m_b)/(g dt)) + 1,"step 13091 (t = 3272.75 s), predicted 13091",PASS
+A,g 0.0002: mass conserved at division,1.047249081699 vs 1.047249081699,PASS
+A,g 0.0002: density 1 (mass = volume),max |m/V - 1| 1.5e-09,PASS
+A,"g 0.0005: mass linear, m0 + g t",max |dm| 1.6e-13,PASS
+A,g 0.0005: divides at step ceil((2V_b - m_b)/(g dt)) + 1,"step 5237 (t = 1309.25 s), predicted 5237",PASS
+A,g 0.0005: mass conserved at division,1.047324081699 vs 1.047324081699,PASS
+A,g 0.0005: density 1 (mass = volume),max |m/V - 1| 1.5e-09,PASS
+A,"g 0.001: mass linear, m0 + g t",max |dm| 6.7e-14,PASS
+A,g 0.001: divides at step ceil((2V_b - m_b)/(g dt)) + 1,"step 2619 (t = 654.75 s), predicted 2619",PASS
+A,g 0.001: mass conserved at division,1.047449081699 vs 1.047449081699,PASS
+A,g 0.001: density 1 (mass = volume),max |m/V - 1| 1.5e-09,PASS
+A,"split: mother's share uniform on [0.4, 0.6]","800 cells; share 0.401-0.600, mean 0.5040, KS p = 0.451",PASS
+A,deviation 0.5: mean gain = g t,2.507116e-02 vs 2.500000e-02 (+1.97 s.e.),PASS
+A,deviation 0.5: spread = sqrt(n) 2 g d dt/sqrt(12),s.d. 6.992e-04 vs 7.217e-04 (ratio 0.969),PASS
+B,S = 0.1: interval = 256 steps,every interval,PASS
+B,S = 0.1: Monod mu exact,max rel err 0.0e+00,PASS
+B,S = 0.1: rate = mu V exact,max rel err 0.0e+00,PASS
+B,S = 0.1: uptake = sum rate dt / Y,max rel err 2.2e-16,PASS
+B,S = 0.1: non-dividing growth = rate * 64 s,max err 1.2e-14; cells off the rule = divisions in all intervals,PASS
+B,"S = 0.1: division excess within [0, rate * 64 s]","0 divisions, excess -0.0000",PASS
+B,S = 0.25: interval = 256 steps,every interval,PASS
+B,S = 0.25: Monod mu exact,max rel err 0.0e+00,PASS
+B,S = 0.25: rate = mu V exact,max rel err 0.0e+00,PASS
+B,S = 0.25: uptake = sum rate dt / Y,max rel err 2.2e-16,PASS
+B,S = 0.25: non-dividing growth = rate * 64 s,max err 1.4e-14; cells off the rule = divisions in all intervals,PASS
+B,"S = 0.25: division excess within [0, rate * 64 s]","0 divisions, excess 0.0000",PASS
+B,S = 0.5: interval = 256 steps,every interval,PASS
+B,S = 0.5: Monod mu exact,max rel err 0.0e+00,PASS
+B,S = 0.5: rate = mu V exact,max rel err 0.0e+00,PASS
+B,S = 0.5: uptake = sum rate dt / Y,max rel err 2.2e-16,PASS
+B,S = 0.5: non-dividing growth = rate * 64 s,max err 1.4e-14; cells off the rule = divisions in all intervals,PASS
+B,"S = 0.5: division excess within [0, rate * 64 s]","0 divisions, excess 0.0000",PASS
+B,S = 1: interval = 256 steps,every interval,PASS
+B,S = 1: Monod mu exact,max rel err 0.0e+00,PASS
+B,S = 1: rate = mu V exact,max rel err 0.0e+00,PASS
+B,S = 1: uptake = sum rate dt / Y,max rel err 2.2e-16,PASS
+B,S = 1: non-dividing growth = rate * 64 s,max err 2.3e-14; cells off the rule = divisions in all intervals,PASS
+B,"S = 1: division excess within [0, rate * 64 s]","8 divisions, excess 0.0619",PASS
+B,S = 2: interval = 256 steps,every interval,PASS
+B,S = 2: Monod mu exact,max rel err 0.0e+00,PASS
+B,S = 2: rate = mu V exact,max rel err 0.0e+00,PASS
+B,S = 2: uptake = sum rate dt / Y,max rel err 3.3e-16,PASS
+B,S = 2: non-dividing growth = rate * 64 s,max err 2.8e-14; cells off the rule = divisions in all intervals,PASS
+B,"S = 2: division excess within [0, rate * 64 s]","19 divisions, excess 0.1709",PASS
+B,S = 5: interval = 256 steps,every interval,PASS
+B,S = 5: Monod mu exact,max rel err 0.0e+00,PASS
+B,S = 5: rate = mu V exact,max rel err 0.0e+00,PASS
+B,S = 5: uptake = sum rate dt / Y,max rel err 4.4e-16,PASS
+B,S = 5: non-dividing growth = rate * 64 s,max err 2.8e-14; cells off the rule = divisions in all intervals,PASS
+B,"S = 5: division excess within [0, rate * 64 s]","32 divisions, excess 0.3168",PASS
+B,S = 20: interval = 256 steps,every interval,PASS
+B,S = 20: Monod mu exact,max rel err 0.0e+00,PASS
+B,S = 20: rate = mu V exact,max rel err 0.0e+00,PASS
+B,S = 20: uptake = sum rate dt / Y,max rel err 4.4e-16,PASS
+B,S = 20: non-dividing growth = rate * 64 s,max err 2.7e-14; cells off the rule = divisions in all intervals,PASS
+B,"S = 20: division excess within [0, rate * 64 s]","50 divisions, excess 0.5757",PASS
+C,batch S0 = 30: interval = 256 steps,every interval,PASS
+C,batch S0 = 30: Monod mu exact,max rel err 0.0e+00,PASS
+C,batch S0 = 30: rate = mu V exact,max rel err 0.0e+00,PASS
+C,batch S0 = 30: uptake = sum rate dt / Y,max rel err 4.4e-16,PASS
+C,batch S0 = 30: reservoir S - uptake,max err 1.1e-14,PASS
+C,batch S0 = 30: non-dividing growth = rate * 64 s,max err 2.8e-14; cells off the rule = divisions in all intervals,PASS
+C,"batch S0 = 30: division excess within [0, rate * 64 s]","42 divisions, excess 0.5933",PASS
+C,nutrient never negative,min S 0.000e+00,PASS

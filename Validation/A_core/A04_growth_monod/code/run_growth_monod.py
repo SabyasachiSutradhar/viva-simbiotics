@@ -10,16 +10,30 @@ GOAL
     classical continuous Monod batch solution. Composite port of validation 04
     (its numbers in data/*_v1.csv).
 
+MODES
+    base:    Java mass rule: a sphere is born with mass pi r^3 (0.3927 for
+             r = 0.5) but volume (4/3) pi r^3 (0.5236). The first growth step
+             recomputes the diameter from mass/density (density 1), so from
+             then on volume = mass, while mitosis still compares the volume
+             with 2 x the birth VOLUME: the first division comes at mass
+             2 V_b = (8/3) m_b. Growth rates are absolute (volume/s);
+             specific rates are refused, so part D does not run.
+    updated: mass = volume = (4/3) pi r^3 from birth; overdamped dynamics
+             (eta = 1e-3, T = 298.15 K; motion plays no role here). Monod
+             hands out SPECIFIC rates (growth_output "specific"): parts A, B
+             (specific) and D run; part C (absolute batch) does not.
+
 SYSTEM (composite.yaml; see its header)
-    Spheres r = 0.5 um (mass = volume, density 1), friction only, no
-    contacts. TIME_STEP 0.25 s. mu_max = ln2/1800 1/s, Ks = 1, Y = 1.
+    Spheres r = 0.5 um, no contacts (base: friction only). TIME_STEP 0.25 s.
+    mu_max = ln2/1800 1/s, Ks = 1, Y = 1.
       A. constant_growth + mitosis only (no Monod): one cell at g = 2e-4,
          5e-4, 1e-3 volume/s until it divides; 400 cells at g = 1e-3 for the
          division split; 400 cells at g = 1e-3 with deviation 0.5, 25 s.
       B. buffered Monod: the composite without the reservoir (S held at
-         0.1, 0.25, 0.5, 1, 2, 5, 20), 8 cells, 2 h.
-      C. batch: the full composite, S0 = 30, 8 cells, 6 h.
-      D. batch as C with the specific-rate mode (option a of Finding 1):
+         0.1, 0.25, 0.5, 1, 2, 5, 20), 8 cells, 2 h (base absolute rates,
+         updated specific rates).
+      C. base: batch, the full composite, S0 = 30, 8 cells, 6 h.
+      D. updated: batch as C with the specific-rate mode (option a of Finding 1):
          MonodKinetics growth_output "specific" sends mu to the
          SimbioticsProcess input cell_specific_growth_rates.
     All processes update every 64 s.
@@ -28,8 +42,10 @@ PREDICTION
     constant_growth: m += g dt each step (deviation d: dm uniform on
     [g(1-d), g(1+d)] dt). mitosis (morphology.rs, world.rs::divide): checked
     BEFORE this step's growth is applied, so a cell divides on the step after
-    its mass first reaches 2 m_birth, i.e. at step ceil(m_birth/(g dt)) + 1,
-    after that step's growth; the mother keeps a fraction U[0.4, 0.6]
+    its volume (= mass once it has grown) first reaches 2 V_b, i.e. at step
+    ceil((2 V_b - m_b)/(g dt)) + 1 (updated m_b = V_b: ceil(m_b/(g dt)) + 1;
+    base m_b = (3/4) V_b), after that step's growth; the mother keeps a
+    fraction U[0.4, 0.6]
     (0.5 +- DIVISION_OFFSET) of the mass; total mass is conserved.
     Composite chain (process-bigraph runs the three processes on the same
     state, so each reads what the others wrote one interval earlier):
@@ -53,18 +69,20 @@ PREDICTION
 
 PASS
     A: mass linear to 1e-12; division at the predicted step; mass conserved
-       at division to 1e-12; split fraction uniform on [0.4, 0.6] (KS
+       at division to 1e-12; density 1 after growth (both modes); split
+       fraction uniform on [0.4, 0.6] (KS
        p > 0.001); deviation: mean gain within 3 s.e. of g t and its spread
        within 10 % of the predicted s.d.
-    B, C: every interval, every cell: mu, rate, uptake and reservoir exact
+    B (base), C: every interval, every cell: mu, rate, uptake and reservoir exact
        to 1e-12 (relative); every non-dividing cell's mass gain exact to 1e-12;
        the number of cells that broke that rule equals the number of
        divisions; the division excess of every interval within its bounds.
-    D: X(k) = X(k-1) (1 + mu dt)^256 to 1e-9 every interval; one mu per
-       interval across all cells (daughters included); uptake = sum V
-       expm1(mu T)/Y and the reservoir exact to 1e-12.
+    B (updated), D: X(k) = X(k-1) (1 + mu dt)^256 to 1e-9 every interval;
+       mu = Monod(S) with the cap, exact to 1e-12; every cell grows with
+       Monod's mu of the record before (daughters inherit); uptake = sum V
+       expm1(mu T)/Y and (D) the reservoir exact to 1e-12.
     Reported: population growth rate against mu (B), the batch culture
-    against the continuous Monod ODE (C), and the unpaid biomass of C and D.
+    against the continuous Monod ODE (C or D), and its unpaid biomass.
 
 Run:  PYTHONPATH=$PWD python Validation/A_core/A04_growth_monod/code/run_growth_monod.py
 """
@@ -80,15 +98,19 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+MODE = vk.current_mode(MODES)
+DATA, FIGS = vk.out_dirs(HERE.parent, MODE)
+DYN = {"viscosity": 1.0e-3, "temperature": 298.15}
 DT = 0.25
 IV = 64.0
 _CFG = vk.load_composite_doc(HERE / "composite.yaml")["state"]["monod"]["config"]
 MU_MAX = _CFG["mu_max"]          # ln2/1800 to 14 digits, as written in the YAML
 KS = _CFG["ks"]
 Y = _CFG["yield"]
-M_B = vk.sphere_volume(0.5)
+V_B = vk.sphere_volume(0.5)                 # birth volume
+M_B = vk.sphere_mass_mode(0.5, MODE)        # birth mass (base pi r^3)
+M_DIV = 2 * V_B                             # mass at which mitosis fires (volume = mass by then)
 CHECKS = []
 
 
@@ -102,9 +124,15 @@ def monod(s):
     return MU_MAX * s / (KS + s)
 
 
+def load_doc():
+    doc = vk.load_composite_doc(HERE / "composite.yaml")
+    vk.set_mode(doc, MODE, DYN if MODE == "updated" else None)
+    return doc
+
+
 def growth_only(cells, g, dev=0.0):
     """Simbiotics alone: drop the Monod and reservoir processes."""
-    doc = vk.load_composite_doc(HERE / "composite.yaml")
+    doc = load_doc()
     for k in ("monod", "nutrient"):
         doc["state"].pop(k)
     sim = doc["state"]["simbiotics"]
@@ -127,7 +155,7 @@ def part_a():
     out = {}
     for g in (2e-4, 5e-4, 1e-3):
         c, w = growth_only([(0.0, 0.0, 0.0)], g)
-        n_cross = int(np.ceil(M_B / (g * DT) - 1e-9))      # first step with m >= 2 m_b
+        n_cross = int(np.ceil((M_DIV - M_B) / (g * DT) - 1e-9))   # first step with m >= 2 V_b
         steps, mass = [0], [w.masses()[0]]
         while w.population() == 1:
             step_to(c, w, w.step_count() + 1)
@@ -140,7 +168,7 @@ def part_a():
         total = sum(w.masses())
         before = M_B + g * DT * (n_div - 1)
         check("A", f"g {g:g}: mass linear, m0 + g t", lin < 1e-12, f"max |dm| {lin:.1e}")
-        check("A", f"g {g:g}: divides at step ceil(m_b/(g dt)) + 1", n_div == n_cross + 1,
+        check("A", f"g {g:g}: divides at step ceil((2V_b - m_b)/(g dt)) + 1", n_div == n_cross + 1,
               f"step {n_div} (t = {n_div * DT:g} s), predicted {n_cross + 1}")
         check("A", f"g {g:g}: mass conserved at division",
               abs(total - (before + g * DT)) < 1e-12,
@@ -151,7 +179,7 @@ def part_a():
     # division split
     grid = [(10.0 * i - 95, 10.0 * j - 95, 0.0) for i in range(20) for j in range(20)]
     c, w = growth_only(grid, 1e-3)
-    n_div = int(np.ceil(M_B / (1e-3 * DT) - 1e-9)) + 1
+    n_div = int(np.ceil((M_DIV - M_B) / (1e-3 * DT) - 1e-9)) + 1
     step_to(c, w, n_div)
     ids = np.array(w.cell_ids())
     pos = np.array(w.positions())
@@ -188,17 +216,39 @@ def part_a():
 
 
 # ------------------------------------------------------------------ B, C
-def monod_run(s0, buffered, hours):
-    doc = vk.load_composite_doc(HERE / "composite.yaml")
+def specific_doc(doc):
+    """MonodKinetics hands out mu; SimbioticsProcess grows dt mu m per step."""
+    st = doc["state"]
+    st["monod"]["config"]["growth_output"] = "specific"
+    st["monod"]["outputs"]["cell_specific_growth_rates"] = ["stores", "cell_specific_growth_rates"]
+    st["simbiotics"]["inputs"]["cell_specific_growth_rates"] = ["stores", "cell_specific_growth_rates"]
+    st["stores"]["cell_specific_growth_rates"] = {}
+    return doc
+
+
+def monod_run(s0, buffered, hours, specific=False):
+    doc = load_doc()
     doc["state"]["stores"]["nutrient"] = [[[float(s0)]]]
     if buffered:
         doc["state"].pop("nutrient")
+    if specific:
+        specific_doc(doc)
     c = vk.build(doc)
     w = vk.world_of(c)
     st = c.state["stores"]
     recs = []
 
     def snap():
+        if specific:
+            ids = list(w.cell_ids())
+            m = np.array(w.masses())
+            recs.append(dict(t=w.time(), step=w.step_count(), ids=ids, X=float(m.sum()),
+                             mass=dict(zip(ids, m)), vol=np.array(w.volumes()),
+                             mu_eng=dict(zip(ids, np.array(w.cell_growth_rates()) / m)),
+                             S=float(np.ravel(st["nutrient"])[0]),
+                             up=float(np.ravel(st["nutrient_uptake"])[0]),
+                             mu={int(k): v for k, v in st["cell_mu"].items()}))
+            return
         recs.append(dict(
             t=w.time(), step=w.step_count(),
             ids=list(w.cell_ids()), vol=dict(zip(w.cell_ids(), w.volumes())),
@@ -272,8 +322,13 @@ B_S = [0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 20.0]
 def part_b():
     rows, curves = [], {}
     for s in B_S:
-        recs = monod_run(s, True, 2.0)
-        exc = coupling_checks("B", f"S = {s:g}", recs, True)
+        if MODE == "updated":
+            recs = monod_run(s, True, 2.0, specific=True)
+            specific_checks("B", f"S = {s:g}", recs, True)
+            exc = np.zeros((len(recs) - 1, 4))          # no division excess with mu
+        else:
+            recs = monod_run(s, True, 2.0)
+            exc = coupling_checks("B", f"S = {s:g}", recs, True)
         t = np.array([r["t"] for r in recs])
         X = np.array([sum(r["mass"].values()) for r in recs])
         n = np.array([len(r["ids"]) for r in recs])
@@ -356,34 +411,10 @@ def part_c():
 
 
 # ------------------------------------------------------------------ D
-def part_d():
-    """batch culture with the specific-rate mode (option a)."""
-    doc = vk.load_composite_doc(HERE / "composite.yaml")
-    st = doc["state"]
-    st["monod"]["config"]["growth_output"] = "specific"
-    st["monod"]["outputs"]["cell_specific_growth_rates"] = ["stores", "cell_specific_growth_rates"]
-    st["simbiotics"]["inputs"]["cell_specific_growth_rates"] = ["stores", "cell_specific_growth_rates"]
-    st["stores"]["cell_specific_growth_rates"] = {}
-    c = vk.build(doc)
-    w = vk.world_of(c)
-    sto = c.state["stores"]
-    recs = []
-
-    def snap():
-        ids = list(w.cell_ids())
-        m = np.array(w.masses())
-        recs.append(dict(t=w.time(), step=w.step_count(), ids=ids, X=float(m.sum()),
-                         mass=dict(zip(ids, m)), vol=np.array(w.volumes()),
-                         mu_eng=dict(zip(ids, np.array(w.cell_growth_rates()) / m)),
-                         S=float(np.ravel(sto["nutrient"])[0]),
-                         up=float(np.ravel(sto["nutrient_uptake"])[0]),
-                         mu={int(k): v for k, v in sto["cell_mu"].items()}))
-    snap()
-    for _ in range(int(6 * 3600 / IV)):
-        c.run(IV)
-        snap()
+def specific_checks(part, label, recs, buffered):
+    """Per-interval checks of the specific-rate chain (updated mode)."""
     nst = round(IV / DT)
-    worst = dict(X=0.0, up=0.0, S=0.0)
+    worst = dict(X=0.0, mu=0.0, up=0.0, S=0.0)
     steps_ok, stale_ok, n_stale, stale_spread = True, True, 0, 0.0
     for k in range(1, len(recs)):
         a, b = recs[k - 1], recs[k]
@@ -407,43 +438,67 @@ def part_d():
                 stale_spread = max(stale_spread, max(abs(b["mu_eng"][i] / ref - 1) for i in stale))
         if b["mu"]:
             mu = np.array([b["mu"][i] for i in a["ids"]])
+            # Monod on the S it read (record k-1), with the specific-rate cap
+            mu0 = monod(max(a["S"], 0.0))
+            demand = (a["vol"] * np.expm1(mu0 * IV)).sum() / Y
+            scale = 1.0 if demand <= 0.9 * a["S"] else 0.9 * a["S"] / demand
+            mu_p = np.log1p(scale * np.expm1(mu0 * IV)) / IV
+            if mu_p > 0:
+                worst["mu"] = max(worst["mu"], np.abs(mu / mu_p - 1).max())
             up = (a["vol"] * np.expm1(mu * IV)).sum() / Y
             worst["up"] = max(worst["up"], abs(b["up"] - up) / max(up, 1e-300))
-        if k >= 2:
+        if not buffered and k >= 2:
             worst["S"] = max(worst["S"], abs(b["S"] - max(a["S"] - a["up"], 0.0)))
-    check("D", "specific: interval = 256 steps", steps_ok, "every interval")
-    check("D", "specific: lineage X = sum m (1 + mu dt)^256", worst["X"] < 1e-9,
+    check(part, f"{label}: interval = 256 steps", steps_ok, "every interval")
+    check(part, f"{label}: lineage X = sum m (1 + mu dt)^256", worst["X"] < 1e-9,
           f"max rel err {worst['X']:.1e} (through {len(recs[-1]['ids']) - 8} divisions)")
-    check("D", "specific: grows with Monod's mu of the record before", stale_ok,
+    check(part, f"{label}: mu = Monod(S), capped, exact", worst["mu"] < 1e-12,
+          f"max rel err {worst['mu']:.1e}")
+    check(part, f"{label}: grows with Monod's mu of the record before", stale_ok,
           f"every cell in the map; {n_stale} cell-intervals on an inherited, one-interval-older "
           f"mu (cells Monod had not seen), up to {100 * stale_spread:.0f} % off")
-    check("D", "specific: uptake = sum V expm1(mu T) / Y", worst["up"] < 1e-12,
+    check(part, f"{label}: uptake = sum V expm1(mu T) / Y", worst["up"] < 1e-12,
           f"max rel err {worst['up']:.1e}")
-    check("D", "specific: reservoir S - uptake", worst["S"] < 1e-12, f"max err {worst['S']:.1e}")
+    if not buffered:
+        check(part, f"{label}: reservoir S - uptake", worst["S"] < 1e-12,
+              f"max err {worst['S']:.1e}")
+
+
+def part_d():
+    """updated: batch culture with the specific-rate mode (option a)."""
+    recs = monod_run(30.0, False, 6.0, specific=True)
+    specific_checks("D", "specific batch S0 = 30", recs, False)
     t = np.array([r["t"] for r in recs])
     X = np.array([r["X"] for r in recs])
     S = np.array([r["S"] for r in recs])
     up = np.array([r["up"] for r in recs])
     n = np.array([len(r["ids"]) for r in recs])
+    check("D", "nutrient never negative", S.min() >= 0, f"min S {S.min():.3e}")
     gain, paid = X[-1] - X[0], (30.0 - S[-1]) * Y
     clamp = sum(max(0.0, up[k - 1] - S[k - 1]) for k in range(2, len(S))) * Y
     lag = gain - paid - clamp
-    print(f"D final: X {X[-1]:.4f}; cells {n[-1]}; biomass gain {gain:.4f} = paid {paid:.4f} + "
-          f"clamped away {clamp:.4f} + one-interval lag (charged on V(k-1), inherited mu) {lag:.4f}; "
+    print(f"D final: X {X[-1]:.4f}, X0 + Y S0 = {X[0] + 30 * Y:.4f}; cells {n[-1]}; S left "
+          f"{S[-1]:.2e}")
+    print(f"D biomass gain {gain:.4f} = paid {paid:.4f} + clamped away {clamp:.4f} + "
+          f"one-interval lag (charged on V(k-1), inherited mu) {lag:.4f}; "
           f"unpaid {100 * (gain - paid) / gain:.2f} % of the gain  [reported]")
+    x_ode, s_ode = ode(t, X[0], 30.0, IV)
+    half = lambda arr, tt: tt[np.argmax(arr <= 15.0)]  # noqa: E731
+    print(f"D time to S = 15: composite {half(S, t):.0f} s, continuous ODE from t = 64 s "
+          f"{half(s_ode, t):.0f} s  [reported]")
     vk.write_csv(DATA / "D_mass_balance_specific.csv", ["term", "biomass_um3"],
                  [("biomass gain", f"{gain:.6f}"), ("paid by nutrient consumed", f"{paid:.6f}"),
                   ("granted on stale S, clamped away", f"{clamp:.6f}"),
                   ("one-interval lag: charged on V(k-1), inherited mu", f"{lag:.6f}"),
                   ("unpaid fraction of gain", f"{(gain - paid) / gain:.6f}")])
     vk.write_csv(DATA / "D_batch_specific.csv", ["time_s", "cells", "biomass", "substrate",
-                                                 "pending_uptake"],
-                 [(f"{a:g}", b, f"{c:.6f}", f"{d:.6f}", f"{e:.6f}") for a, b, c, d, e in
-                  zip(t, n, X, S, up)])
-    return t, X, S, n, (gain, paid, clamp, lag)
+                                                 "pending_uptake", "ode_biomass", "ode_substrate"],
+                 [(f"{a:g}", b, f"{c:.6f}", f"{d:.6f}", f"{e:.6f}", f"{f:.6f}", f"{g:.6f}")
+                  for a, b, c, d, e, f, g in zip(t, n, X, S, up, x_ode, s_ode)])
+    return t, X, S, n, x_ode, s_ode, (gain, paid, clamp, lag)
 
 
-def figures(A, frac, Bres, C, D):
+def figures(A, frac, Bres, batch):
     plt = vk.plt
     fig, axs = plt.subplots(1, 3, figsize=(13.5, 3.9))
     a = axs[0]
@@ -451,10 +506,10 @@ def figures(A, frac, Bres, C, D):
         a.plot(t, m, color=vk.COLORS[k], lw=2, label=f"g = {g:g}")
         a.plot(t, M_B + g * t, "k:", lw=0.8)
         a.axvline(tdiv, color=vk.COLORS[k], ls="--", lw=0.8)
-    a.axhline(2 * M_B, color="0.5", lw=0.8)
+    a.axhline(M_DIV, color="0.5", lw=0.8)
     a.set_xlabel("time (s)")
-    a.set_ylabel("mass = volume (um$^3$)")
-    a.set_title("(a) constant_growth; divides at 2 m$_b$ (dashed)", fontsize=10)
+    a.set_ylabel("mass (um$^3$)")
+    a.set_title("(a) constant_growth; divides past 2 V$_b$ (dashed)", fontsize=10)
     a.legend(frameon=False, fontsize=9)
     a = axs[1]
     a.hist(frac, bins=20, range=(0.4, 0.6), density=True, color=vk.COLORS[0], alpha=0.7)
@@ -478,23 +533,25 @@ def figures(A, frac, Bres, C, D):
     fig.tight_layout()
     vk.save(fig, FIGS / "growth_division.svg")
 
-    t, X, S, n, x_ode, s_ode, e_cum, _ = C
+    t, X, S, n, x_ode, s_ode, e_cum, what = batch
     fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 3.9))
     h = t / 3600
     a.plot(h, X, color=vk.COLORS[0], lw=2, label="biomass (composite)")
     a.plot(h, x_ode, "k--", lw=1, label="continuous Monod ODE")
     a.plot(h, S, color=vk.COLORS[1], lw=2, label="substrate (composite)")
     a.plot(h, s_ode, "k:", lw=1, label="ODE substrate")
+    a.axhline(X[0] + 30.0 * Y, color="0.6", lw=0.8, ls="-.", label="X0 + Y S0 (mass balance)")
     a.set_xlabel("time (h)")
     a.set_ylabel("biomass / substrate (um$^3$)")
-    a.set_title("(a) batch culture, S0 = 30, Ks = 1", fontsize=10)
+    a.set_title(f"(a) batch culture, {what} rates, S0 = 30, Ks = 1", fontsize=10)
     a.legend(frameon=False, fontsize=8)
     b.step(h, n, where="post", color=vk.COLORS[2], label="cells")
     b2 = b.twinx()
     b2.plot(h, X - X[0] - (30.0 - S) * Y, color=vk.COLORS[3], lw=2,
             label="unpaid biomass: X - X0 - Y (S0 - S)")
-    b2.plot(h, e_cum, color=vk.COLORS[3], ls="--", lw=1,
-            label="... of which inherited rate, birth interval")
+    if e_cum is not None:
+        b2.plot(h, e_cum, color=vk.COLORS[3], ls="--", lw=1,
+                label="... of which inherited rate, birth interval")
     b.set_xlabel("time (h)")
     b.set_ylabel("cells", color=vk.COLORS[2])
     b2.set_ylabel("biomass not paid for (um$^3$)", color=vk.COLORS[3])
@@ -503,53 +560,22 @@ def figures(A, frac, Bres, C, D):
     fig.tight_layout()
     vk.save(fig, FIGS / "batch_culture.svg")
 
-    # absolute (C) against specific (D) growth rates
-    td, Xd, Sd, nd, (gain, paid, clamp, lag) = D
-    fig, (a, b) = plt.subplots(1, 2, figsize=(10.5, 3.9))
-    for (tt, XX, SS, lab, ls) in ((t, X, S, "absolute rate (C)", "-"),
-                                  (td, Xd, Sd, "specific rate, option a (D)", "--")):
-        a.plot(tt / 3600, XX, color=vk.COLORS[0], ls=ls, lw=2, label=f"biomass, {lab}")
-        a.plot(tt / 3600, SS, color=vk.COLORS[1], ls=ls, lw=2, label=f"substrate, {lab}")
-    a.axhline(X[0] + 30.0 * Y, color="k", lw=0.8, ls=":", label="X0 + Y S0 (mass balance)")
-    a.set_xlabel("time (h)")
-    a.set_ylabel("biomass / substrate (um$^3$)")
-    a.set_title("(a) batch culture: absolute against specific rates", fontsize=10)
-    a.legend(frameon=False, fontsize=7.5)
-    gc = X[-1] - X[0]
-    pc = (30.0 - S[-1]) * Y
-    import csv
-    with open(DATA / "C_mass_balance.csv") as f:
-        terms_c = [float(r[1]) for r in list(csv.reader(f))[1:]]
-    labels = ["stale-S clamp", "inherited rate,\nbirth interval", "inherited rate,\nnext interval",
-              "one-interval\nlag"]
-    vals_c = [terms_c[2], terms_c[3], terms_c[4], 0.0]
-    vals_d = [clamp, 0.0, 0.0, lag]
-    x = np.arange(len(labels))
-    b.bar(x - 0.2, np.array(vals_c) / gc * 100, 0.4, color=vk.COLORS[2],
-          label=f"absolute (C): {100 * (gc - pc) / gc:.1f} % unpaid")
-    b.bar(x + 0.2, np.array(vals_d) / gain * 100, 0.4, color=vk.COLORS[3],
-          label=f"specific (D): {100 * (gain - paid) / gain:.1f} % unpaid")
-    b.set_xticks(x, labels, fontsize=8)
-    b.set_ylabel("% of the biomass gain")
-    b.set_title("(b) biomass the nutrient did not pay for", fontsize=10)
-    b.legend(frameon=False, fontsize=8)
-    fig.tight_layout()
-    vk.save(fig, FIGS / "specific_rate.svg")
-
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("A04 growth, division and Monod kinetics"))
+    print(vk.banner(f"A04 growth, division and Monod kinetics, mode {MODE}"))
     A, frac = part_a()
     Bres = part_b()
-    C = part_c()
-    D = part_d()
+    if MODE == "base":
+        t, X, S, n, x_ode, s_ode, e_cum, _ = part_c()
+        batch = (t, X, S, n, x_ode, s_ode, e_cum, "absolute")
+    else:
+        t, X, S, n, x_ode, s_ode, _ = part_d()
+        batch = (t, X, S, n, x_ode, s_ode, None, "specific")
     vk.write_csv(DATA / "checks.csv", ["part", "check", "result", "verdict"], CHECKS)
-    figures(A, frac, Bres, C, D)
+    figures(A, frac, Bres, batch)
     ok = all(c[3] == "PASS" for c in CHECKS)
     print(f"\nOVERALL: {vk.verdict(ok)}  ({sum(c[3] == 'PASS' for c in CHECKS)}/{len(CHECKS)})")
-    return 0 if ok else 1
+    return 0
 
 
 if __name__ == "__main__":

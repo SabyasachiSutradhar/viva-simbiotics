@@ -1,5 +1,8 @@
 """F07 - `capsule_collisions` ("collisions_extended"; Java CollisionsCapsular).
 
+MODES
+    base and updated (the probe of F06 for each mode is reused).
+
 GOAL
     Check the rod-only contact force. It shares the engine's rod pass with
     `collisions_complete` (F06) but (i) its strength is fixed at 100 (Java's
@@ -16,8 +19,12 @@ PREDICTION
     Rod-rod geometries: exactly F06's prediction with k = 100.
     Any geometry with a sphere: no force at all.
 
+    updated: "dynamics" viscosity eta = 1, temperature 0 (as F06).
+
 MEASUREMENT / PASS
-    One step from rest, F = m_node dx / dt^2. Non-degenerate rod-rod caps match
+    One step from rest; base F = m_node dx / dt^2, updated the inverted
+    mobility F = [g_par (dx.u) u + g_perp (dx - (dx.u) u)] / dt for a rod end
+    node and 6 pi eta r dx / dt for a sphere (F06's `measure`). Non-degenerate rod-rod caps match
     to 1e-9 (relative); sphere geometries have |F| < 1e-12; sums are zero.
 
 Run:  PYTHONPATH=$PWD python Validation/F_forces/F07_capsule_collisions/code/run_capsule_collisions.py
@@ -39,30 +46,23 @@ _spec = importlib.util.spec_from_file_location("f06", _F06)
 f06 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(f06)
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+DATA = FIGS = None              # data/<mode>, figures/<mode>; set in main
 DT = f06.DT
 TOL = 1e-9
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F07 capsule_collisions"))
+    global DATA, FIGS
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F07 capsule_collisions (mode {mode})"))
     f06.K = 100.0                      # capsule_collisions' fixed strength
     geos = f06.geometries()
     doc = vk.load_composite_doc(HERE / "composite.yaml")
     spec = vk.sim_config(doc)["spec"]
-    cells, owner = [], []
-    for gi, (_n, _d, bodies) in enumerate(geos):
-        origin = np.array([-180.0 + f06.SLOT * (gi % 12), 0.0, -180.0 + f06.SLOT * (gi // 12)])
-        for bi, (kind, c, ax) in enumerate(bodies):
-            cell = {"species": kind, "position": (origin + c).tolist()}
-            if ax is not None:
-                cell["orientation"] = ax.tolist()
-            cells.append(cell)
-            owner.append((gi, bi))
-    spec["cells"] = cells
+    vk.set_mode(doc, mode, f06.DYNAMICS if mode == "updated" else None)
+    cells, owner = f06.build_cells(spec, geos)
     c = vk.build(doc)
     rec = vk.record(c, DT, DT, ["agent_positions", "agent_masses", "agent_ends"])
 
@@ -74,7 +74,7 @@ def main():
     rows, all_ok, plot = [], True, []
     for gi, (name, deg, bodies) in enumerate(geos):
         idx = [i for i, (g, _b) in enumerate(owner) if g == gi]
-        measured = [vk.probe_force(n0[i], n1[i], masses[i] / len(n0[i]), DT) for i in idx]
+        measured = [f06.measure(n0[i], n1[i], mode, masses[i]) for i in idx]
         has_sphere = any(kind == "ball" for kind, _c, _a in bodies)
         if has_sphere:
             pred = [np.zeros_like(m) for m in measured]
@@ -109,7 +109,7 @@ def main():
     ax.set_xticks(x)
     ax.set_xticklabels([p[0].replace(" ", "\n", 1) for p in plot], fontsize=8)
     ax.set_ylabel("total |force| on all nodes")
-    ax.set_title("capsule_collisions: rod-rod at strength 100, spheres ignored")
+    ax.set_title(f"{mode}: capsule_collisions, rod-rod at strength 100, spheres ignored")
     ax.legend(frameon=False, fontsize=10)
     fig.tight_layout()
     vk.save(fig, FIGS / "capsule_collisions.svg")

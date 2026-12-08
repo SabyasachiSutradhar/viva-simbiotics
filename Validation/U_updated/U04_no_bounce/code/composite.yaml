@@ -1,0 +1,52 @@
+# U04 no bounce - updated condition, system (a): a stretched rod spine.
+# run_no_bounce.py edits this per system:
+#   (a) spine: one rod (radius 0.4, equal caps) spawned with its caps 2.2 um
+#       apart; a one-step negative constant_growth then shortens the spine's
+#       rest length to 2.0 um, leaving it stretched by 0.2 um;
+#   (b) contact: two spheres (r = 0.5) overlapping by 0.2 um, `collisions`;
+#   (c) bond: two spheres 0.3 um apart joined by one `site_adhesion` bond;
+#   (base) the spine system again in mode base with friction 5 per node,
+#       INTERNAL_SPRING_CONSTANT 200, TIME_STEP 0.05 (the user's parameters).
+# 400 um periodic box, temperature 0 (no noise), viscosity 0.75 pN s/um^2
+# (a rod cap's axial drag is then 5.0, matching the base friction).
+name: U04_no_bounce
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        mode: updated
+        dynamics: {viscosity: 0.75, temperature: 0.0, rod_drag: slender_body}
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: periodic, y: periodic, z: periodic}
+        constants: {TIME_STEP: 0.005, INITIAL_VOLUME_VARIATION: 0.0,
+                    INTERNAL_SPRING_CONSTANT: 200.0, COLLISION_SPRING_CONSTANT: 75.0}
+        forces:
+        - {type: interactions}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.2, radius: 0.4}
+          behaviours:
+          - {type: constant_growth, rate: 0.0, deviation: 0.0}
+        - {name: ball, diameter: 1.0}
+        cells:
+        - {species: rod, position: [0.0, 0.0, 0.0], orientation: [1.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_masses: [stores, agent_masses]
+      agent_ends: [stores, agent_ends]
+      bond_counts: [stores, bond_counts]
+    interval: 0.005
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_masses: []
+    agent_ends: []
+    bond_counts: {}

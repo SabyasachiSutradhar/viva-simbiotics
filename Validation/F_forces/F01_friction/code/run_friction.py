@@ -1,12 +1,17 @@
 """F01 - friction force, -gamma v.
 
+MODES
+    base only. `friction` is a Java force; updated mode refuses it (the
+    "dynamics" block replaces drag; validation U01 covers updated drag).
+
 GOAL
     Check that the `friction` force slows a free body exactly as the engine's
     integrator says it should, and that this tends to the continuous law
     v(t) = v0 exp(-gamma t / m) as the timestep shrinks.
 
 SYSTEM (composite.yaml, then swept here)
-    One sphere, r = 0.5 um (m = 4/3 pi r^3 = 0.5236), in a 20 um periodic box;
+    One sphere, r = 0.5 um (base mass m = pi r^3 = 0.3927, Java's integer
+    4/3 = 1), in a 20 um periodic box;
     no other force. It starts at v0 = (1, 0, 0) um/s (`initial_velocities`).
     gamma in {0.5, 2, 5}, TIME_STEP dt in {0.01, 0.05} s; 5 s each, recorded
     every step.
@@ -21,7 +26,7 @@ PREDICTION (derived from the integrator, not from textbook physics)
     ~ n (gamma dt/m)^2 / 2. The scheme is stable only while gamma dt/m < 2.
 
 PASS
-    Engine and exact discrete prediction agree to 1e-9 at every step, for
+    The engine's mass equals pi r^3 to 1e-12 (relative). Engine and exact discrete prediction agree to 1e-9 at every step, for
     every condition (velocity error relative to v0, position error relative
     to the total distance travelled).
 
@@ -38,8 +43,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base",)
+RADIUS = 0.5
+DATA = FIGS = None              # data/<mode>, figures/<mode>; set in main
 GAMMAS = [0.5, 2.0, 5.0]
 DTS = [0.01, 0.05]
 T_END = 5.0
@@ -51,6 +57,7 @@ def run(gamma, dt):
     doc = vk.load_composite_doc(HERE / "composite.yaml")
     cfg = vk.sim_config(doc)
     cfg["spec"]["forces"] = [{"type": "friction", "constant": gamma}]
+    vk.set_mode(doc, "base")
     cfg["spec"]["constants"]["TIME_STEP"] = dt
     doc["state"]["simbiotics"]["interval"] = dt
     c = vk.build(doc)
@@ -63,14 +70,21 @@ def run(gamma, dt):
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    vk.banner("F01 friction")
+    global DATA, FIGS
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F01 friction (mode {mode})"))
     rows, summary, curves = [], [], []
     all_ok = True
+    m_pred = vk.sphere_mass_mode(RADIUS, mode)
     for dt in DTS:
         for g in GAMMAS:
-            t, n, x, v, m = run(g, dt)
+            t, n, x, v, m_engine = run(g, dt)
+            ok_m = abs(m_engine / m_pred - 1) < 1e-12
+            if dt == DTS[0] and g == GAMMAS[0]:
+                print(f"engine mass {m_engine:.10f} vs pi r^3 = {m_pred:.10f}  {vk.verdict(ok_m)}")
+            all_ok &= ok_m
+            m = m_pred                        # the prediction uses the derived mass
             q = 1.0 - g * dt / m
             v_pred = V0 * q**n
             x_pred = dt * V0 * q * (1 - q**n) / (1 - q)

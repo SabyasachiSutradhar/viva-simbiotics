@@ -1,5 +1,9 @@
 """F04 - random-walk force (`random_walk`): a Brownian kick, sometimes.
 
+MODES
+    base only. The `random_walk` force is refused in updated mode (thermal
+    motion comes from the "dynamics" block there; validation U01).
+
 GOAL
     Check the long-time diffusion coefficient produced by the `random_walk`
     FORCE (not the `random_walk` motility behaviour, which validation A05
@@ -23,7 +27,8 @@ PREDICTION (derived from the implementation)
     but the kicks get rarer as dt shrinks. At rate*dt = 1 it equals `brownian`.
 
 MEASUREMENT
-    Time-averaged MSD of each cell at lags 5-50 s (>> m/gamma = 0.26 s),
+    Time-averaged MSD of each cell at lags 5-50 s (>> m/gamma = 0.20 s with
+    the base mass m = pi r^3 = 0.393; D itself does not depend on m),
     fitted with a free intercept (the ballistic start gives the asymptote an
     offset); D per cell, then mean and standard error over the 400 cells.
 
@@ -43,8 +48,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base",)
+DATA = FIGS = None              # data/<mode>, figures/<mode>; set in main
 B = 1.0
 GAMMA = 2.0
 T_END = 300.0
@@ -62,6 +67,7 @@ def run(rate, dt):
     spec = vk.sim_config(doc)["spec"]
     spec["forces"][0]["rate"] = rate
     spec["constants"]["TIME_STEP"] = dt
+    vk.set_mode(doc, "base")
     c = vk.build(doc)
     rec = vk.record(c, T_END, EVERY, ["agent_ids", "agent_positions"])
     ids0 = rec["agent_ids"][0]
@@ -71,9 +77,10 @@ def run(rate, dt):
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F04 random-walk force"))
+    global DATA, FIGS
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F04 random-walk force (mode {mode})"))
     rows, msd_curves, all_ok = [], [], True
     for rate, dt in CASES:
         t, pos = run(rate, dt)

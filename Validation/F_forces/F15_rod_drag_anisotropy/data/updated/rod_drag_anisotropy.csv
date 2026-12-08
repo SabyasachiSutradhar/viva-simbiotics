@@ -1,0 +1,4 @@
+check,mode,result,detail,verdict
+refusal,updated,refused,"ValueError: mode updated: force 'rod_drag_anisotropy' is replaced by the 'dynamics' block (drag from viscosity and cell size, thermal noise from temperature, buoyant gravity from delta_rho); remove it",PASS
+ratio,updated,1.215457,"old 1.3, Ridges 2.0",PASS
+one-step ratio,updated,1.2154568319,1.2154568319,PASS

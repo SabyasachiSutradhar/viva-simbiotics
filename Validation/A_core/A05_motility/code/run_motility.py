@@ -7,11 +7,23 @@ GOAL
     implies (run fraction, effective diffusion, chemotactic drift).
     Composite port of validation 05 (numbers in data/*_v1.csv).
 
+MODES
+    base:    Java Newtonian update, x' = x + dt v + dt^2 F/m, v' = (x'-x)/dt,
+             with friction c = 20 and sphere mass pi r^3 (m = 0.3927 for
+             r = 0.5, tau = m/c = 0.0196 s).
+    updated: overdamped, dx = dt F/gamma + thermal noise, gamma = 6 pi eta r.
+             eta = 20/(6 pi 0.5) = 2.122 pN s/um^2, so gamma = 20 = c and
+             the swim speed is F/gamma, reached in one step (no inertia).
+             Temperature 0 (no noise) except in part B, where T = 298.15 K
+             adds kT/gamma = 2.06e-4 um^2/s to D_eff.
+
 SYSTEM (composite.yaml, then edited per part)
-    Non-interacting spheres r = 0.5 um (m = 0.5236), friction c = 20, no
-    Brownian force, no collisions, TIME_STEP dt = 0.005 s, so the motility
-    force is the only drive: m dv/dt = F - c v, v_run = F/c, tau = m/c =
-    0.026 s. Every cell starts at the origin, at rest, direction +x.
+    Non-interacting spheres r = 0.5 um, drag 20 (base: friction c = 20,
+    mass pi r^3 = 0.3927; updated: gamma = 6 pi eta r = 20), no Brownian
+    force, no collisions, TIME_STEP dt = 0.005 s, so the motility force is
+    the only drive: base m dv/dt = F - c v, v_run = F/c, tau = m/c =
+    0.0196 s; updated v = F/gamma at once. Every cell starts at the origin,
+    at rest, direction +x.
     A static chemical A (diffusion 0) on a 64^3 grid over the 200 um box
     (h = 3.125 um); C(z) = 1 + slope z is written into it before the run.
       A. run_tumble rule, step by step: 200 cells, p_end_run 0.25,
@@ -28,9 +40,10 @@ SYSTEM (composite.yaml, then edited per part)
          150 s for 400 cells in 9 conditions; memory_duration.
 
 PREDICTION
-    Integrator: v' = v + dt (F - c v)/m, x' = x + dt v'. So the motor force of
-    every step is recovered exactly from two successive velocities:
+    base integrator: v' = v + dt (F - c v)/m, x' = x + dt v'. So the motor
+    force of every step is recovered exactly from two successive velocities:
         F = m (v' - v)/dt + c v.
+    updated integrator (T = 0): v' = dx/dt = F/gamma, so F = gamma v'.
     run_tumble: a two-state chain updated once per step, RUN -> TUMBLE with
     probability q_r = p_end_run dt, TUMBLE -> RUN with q_t = p_end_tumble dt;
     the state is updated first, then a running cell is pushed by F along a
@@ -42,8 +55,12 @@ PREDICTION
     passes the zero-frequency part of the force at gain 1/c, so
         D_eff = v_run^2 f_run dt (2 - q_r) / (6 q_r)
               ~ f_run v_run^2 / (3 p_end_run)      (inertia does not enter).
+    In updated mode each displacement is dt F/gamma exactly, the same sum
+    gives the same D_eff, and the independent thermal noise adds kT/gamma.
     random_walk: F uniform on [-k/sqrt(dt), k/sqrt(dt)] per axis, fresh every
-    step, so D = k^2/(6 c^2) (as the Brownian force of A01).
+    step, so D = k^2/(6 c^2) (as the Brownian force of A01); in updated
+    mode the displacement variance per axis is dt^2 k^2/(3 dt gamma^2), so
+    D = k^2/(6 gamma^2), the same number.
     chemotaxis, per step: sense C at the current position (Shepard-
     interpolated, weights 3^-d over the voxel and its face neighbours, when
     `interpolated`; else the voxel value), memory = (C_now, C_prev),
@@ -59,7 +76,7 @@ PREDICTION
     again: a Java quirk, kept.) Only the sign of ratio - 1 matters (a ~
     p_pivot dt), so the drift does not depend on the slope. The drift has no
     closed form with inertia; it is predicted by a numpy reimplementation of
-    the rule above (same grid, same Shepard weights, same integrator, 4000
+    the rule above (same grid, same Shepard weights, the mode's integrator, 4000
     independent cells). memory_duration is never read.
 
 MEASUREMENT AND PASS
@@ -68,7 +85,7 @@ MEASUREMENT AND PASS
        run directions uniform (KS p > 0.001 on u_z).
     B: D_eff from per-cell TAMSD fit to 6D[t - T(1 - e^{-t/T})], T = 1/p_end_run,
        within 3 s.e.; <|v|> against the numpy reference within 3 s.e.
-    C: max speed = F/c to 1e-9 (relative).
+    C: max speed = F/c (base) or F/gamma (updated) to 1e-9 (relative).
     D: D within 3 s.e.; force components uniform (KS), lag-1 corr ~ 0.
     E: numpy Shepard = engine Shepard to 1e-12; tumble counts on ascending
        and descending steps within 3 s.e. of the rule; |F| in {0, F};
@@ -91,12 +108,17 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+MODE = vk.current_mode(MODES)
+DATA, FIGS = vk.out_dirs(HERE.parent, MODE)
 DT = 0.005
-C = 20.0
+C = 20.0                       # base: friction c; updated: drag gamma = 6 pi eta r
 R = 0.5
-M = vk.sphere_mass(R)
+M = vk.sphere_mass_mode(R, MODE)
+ETA = C / (6 * np.pi * R)      # updated: viscosity giving gamma = C
+T_B = 298.15                   # updated, part B only: temperature (K)
+KT_GAMMA = vk.kT(T_B) / C if MODE == "updated" else 0.0
+TAU = M / C if MODE == "base" else 0.0
 BOX = 200.0
 NG = 64
 H = BOX / NG
@@ -111,10 +133,13 @@ def check(part, name, ok, detail):
     return ok
 
 
-def make(behaviour, n, interval=1.0, seed=1, slope=None, box=None):
+def make(behaviour, n, interval=1.0, seed=1, slope=None, box=None, temperature=0.0):
     """box: a larger domain for runs that do not use the field (B, C, D):
-    run_tumble at p_end_run 0.1 spreads ~180 um in 2000 s."""
+    run_tumble at p_end_run 0.1 spreads ~180 um in 2000 s.
+    temperature: updated mode only (0 = no thermal noise)."""
     doc = vk.load_composite_doc(HERE / "composite.yaml")
+    vk.set_mode(doc, MODE, {"viscosity": ETA, "temperature": temperature}
+                if MODE == "updated" else None)
     sp = vk.sim_config(doc)["spec"]
     if box is not None:
         sp["domain"]["size"] = [box] * 3
@@ -180,7 +205,10 @@ def sampled(c, w, t_end, every):
 
 
 def motor_force(V):
-    """F_k (force applied in step k, k = 1..n) from v_{k-1}, v_k."""
+    """F_k (force applied in step k, k = 1..n) from v_{k-1}, v_k (base) or
+    from v_k alone (updated, T = 0: v_k = F_k/gamma)."""
+    if MODE == "updated":
+        return C * V[1:]
     return M * (V[1:] - V[:-1]) / DT + C * V[:-1]
 
 
@@ -262,7 +290,8 @@ def part_a():
 
 # ------------------------------------------------------------------ B
 def ref_run_tumble(pr, pt, F, ncell=2000, t_burn=50.0, t_meas=200.0, seed=7):
-    """numpy run_tumble + integrator: <|v|> with s.e. (per-cell means)."""
+    """numpy run_tumble + the mode's integrator: <|v|> with s.e. (per-cell
+    means). Updated: v = F/gamma + thermal displacement/dt (T = T_B)."""
     rng = np.random.default_rng(seed)
     v = np.zeros((ncell, 3))
     d = np.tile([1.0, 0, 0], (ncell, 1))
@@ -278,7 +307,10 @@ def ref_run_tumble(pr, pt, F, ncell=2000, t_burn=50.0, t_meas=200.0, seed=7):
         new = np.stack([r * np.cos(th), r * np.sin(th), z], 1)
         d = np.where(running[:, None], d, new)
         Fv = np.where(running[:, None], F * d, 0.0)
-        v = v + DT * (Fv - C * v) / M
+        if MODE == "updated":
+            v = Fv / C + rng.normal(0.0, np.sqrt(2 * KT_GAMMA * DT), (ncell, 3)) / DT
+        else:
+            v = v + DT * (Fv - C * v) / M
         if k >= nb:
             acc += np.linalg.norm(v, axis=1)
     per = acc / nm
@@ -288,7 +320,7 @@ def ref_run_tumble(pr, pt, F, ncell=2000, t_burn=50.0, t_meas=200.0, seed=7):
 def msd_fit(P, every, T, lag_max):
     lags = np.arange(1, int(lag_max / every) + 1)
     t = lags * every
-    g = t - T * (1 - np.exp(-t / T))
+    g = t - T * (1 - np.exp(-t / T)) if T > 0 else t
     Ds, msds = [], []
     for j in range(P.shape[1]):
         m = vk.tamsd(P[:, j], lags)
@@ -304,11 +336,12 @@ def part_b():
     rows, curves = [], {}
     for pr in (0.1, 0.25, 0.5, 1.0):
         beh = {"type": "run_tumble", "p_end_run": pr, "p_end_tumble": pt, "run_force": F}
-        c, w = make(beh, 400, interval=1.0, seed=11, box=4000.0)
+        c, w = make(beh, 400, interval=1.0, seed=11, box=4000.0,
+                    temperature=T_B if MODE == "updated" else 0.0)
         P, S = sampled(c, w, 2000.0, 1.0)
         q = pr * DT
         f = pt / (pr + pt)
-        Dp = vrun**2 * f * DT * (2 - q) / (6 * q)
+        Dp = vrun**2 * f * DT * (2 - q) / (6 * q) + KT_GAMMA
         T = 1 / pr
         D, Dse, t, msd = msd_fit(P[50:], 1.0, T, 20 * T)
         sp = S[50:].mean(axis=0)
@@ -350,8 +383,7 @@ def part_d():
     for k in (0.5, 1.0, 2.0):
         c, w = make({"type": "random_walk", "random_constant": k}, 400, interval=1.0, seed=5, box=4000.0)
         P, _ = sampled(c, w, 1000.0, 1.0)
-        tau = M / C
-        D, Dse, _, _ = msd_fit(P, 1.0, tau, 100.0)
+        D, Dse, _, _ = msd_fit(P, 1.0, TAU, 100.0)
         Dp = k * k / (6 * C * C)
         zD = z_of(D, Dse, Dp)
         rows.append([k, D, Dse, Dp, zD])
@@ -436,7 +468,10 @@ def ref_chemotaxis(slope, p_asc=10.0, p_desc=85.0, pivot=None, interp=True, F=20
             new = np.stack([rr * np.cos(th), rr * np.sin(th), zz], 1)
             Fv = np.where(tumble[:, None], 0.0, F * d)
             d = np.where(tumble[:, None], new, d)
-            v = v + DT * (Fv - C * v) / M
+            if MODE == "updated":
+                v = Fv / C
+            else:
+                v = v + DT * (Fv - C * v) / M
             x = x + DT * v
             if k % nper == 0:
                 Z.append(x[:, 2].copy())
@@ -610,7 +645,8 @@ def fig_motility(A, Brows, Bcurves, Crows, Drows, comp):
     a = ax[1, 1]
     Cr = np.array(Crows, float)
     a.plot(Cr[:, 0], Cr[:, 1], "o", color=vk.COLORS[0], label="engine, max speed")
-    a.plot(Cr[:, 0], Cr[:, 0] / C, "-", color=vk.COLORS[1], label="F/c")
+    a.plot(Cr[:, 0], Cr[:, 0] / C, "-", color=vk.COLORS[1],
+           label="F/c" if MODE == "base" else r"F/$\gamma$")
     a.set_xlabel("run_force")
     a.set_ylabel(r"run speed ($\mu$m/s)")
     a.set_title("(d) run speed")
@@ -669,7 +705,7 @@ def fig_chemotaxis(Erule, Edrift, traces):
 
 
 def main():
-    vk.banner("A05 motility and chemotaxis")
+    print(vk.banner(f"A05 motility and chemotaxis, mode {MODE}"))
     A = part_a()
     Brows, Bcurves = part_b()
     Crows = part_c()
@@ -680,6 +716,7 @@ def main():
     vk.write_csv(DATA / "checks.csv", ["part", "check", "detail", "verdict"], CHECKS)
     n_ok = sum(c[3] == vk.verdict(True) for c in CHECKS)
     print(f"\n{n_ok}/{len(CHECKS)} checks pass")
+    print(f"OVERALL: {vk.verdict(n_ok == len(CHECKS))}")
 
 
 if __name__ == "__main__":

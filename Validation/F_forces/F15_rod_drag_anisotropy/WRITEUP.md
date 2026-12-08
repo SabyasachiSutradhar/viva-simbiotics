@@ -1,92 +1,46 @@
-# F15: `rod_drag_anisotropy` (more drag across a rod than along it)
+# F15: `rod_drag_anisotropy` is retired
 
-**Verdict: PASS.** In all five conditions, every cap velocity at every step matches the exact discrete-time prediction to 3×10⁻¹¹ of the terminal speed. Rods pulled at an angle drift sideways by the predicted angle without turning. The term scales with the *sum* of all `friction` constants and does nothing when there is no friction.
-
-**Engine change (part B).** The Brownian noise on rod nodes is now scaled across the axis by √f, so noise and drag obey fluctuation–dissipation. The noise recovered from the motion has variance ratio across/along of 2.03 and 4.06 for factors 2 and 4, against predictions of 2 and 4. With `scale_brownian: false` the ratio is 1.02, the earlier isotropic behaviour.
+**Verdict: PASS (base and updated).** Both modes refuse a model that lists `rod_drag_anisotropy`, and the error names the force. In updated mode the drag ratio built into the dynamics for the user's rod is g_perp/g_par = 1.2155, against the old hand-set factor of 1.3.
 
 ## Goal
 
-`rod_drag_anisotropy` is a port extension; Ridges uses factor 2. It gives a rod friction γ along its axis and f·γ across it, a crude version of the 2:1 drag of a slender body in a viscous fluid. The test checks:
-- the two drag coefficients;
-- that γ is the sum of all `friction` entries;
-- that spheres are unaffected;
-- the consequence: a rod pulled at an angle to its axis moves partly sideways, but does not turn.
+`rod_drag_anisotropy` was a port extension. It gave a rod friction γ along its axis and f·γ across it, on top of Java's Newtonian update. Ridges used f = 2; the user's model used f = 1.3. It is now refused in both modes:
+
+- **base** is Java Simbiotics, and this force is not in Java.
+- **updated** replaces it. The overdamped dynamics gives every rod end node slender-body drag, g_par along the axis and g_perp across it, computed from the viscosity and the rod's size. The thermal noise is matched to the same drag. A hand-set factor is no longer needed, and could contradict the physics.
+
+This case checks the refusal in each mode. In updated mode it also checks the drag ratio that now takes the place of the factor.
 
 ## System
 
-`code/composite.yaml` sets up a 400 µm periodic box (no walls) containing rods of radius 0.4 and spine 2.0 with equal caps, at rest. Gravity 1.0 along −y pulls every node, and `interactions` holds the spine. In each run there are five rods at angles θ = 0, 30, 45, 60 and 90° between the axis and the pull (in the x–y plane), plus a sphere of r = 0.5, all 20 µm apart. TIME_STEP is 0.01 s and each run lasts 3 s.
+`code/composite.yaml`: a 400 µm periodic box with one rod (radius 0.4 µm, spine 2.0 µm, so length L = 2.8 µm and aspect ratio p = L/2r = 3.5), lying along x. The composite lists friction, `rod_drag_anisotropy` (factor 2), gravity and `interactions`. TIME_STEP 0.01 s.
 
-| Condition | friction entries | factor |
-|---|---|---|
-| (a) | 5 | 1, 2, 4 |
-| (b) | 2 + 3 (two entries) | 2 |
-| (c) | none | 2 |
+- **base:** the composite as written.
+- **updated:** `vk.set_mode` strips the refused forces, so the script puts `rod_drag_anisotropy` back on purpose. Dynamics: viscosity 1 pN s/µm², temperature 0. The ratio does not depend on the viscosity. Water (10⁻³) would make the 200 pN/µm spine spring unstable at dt = 0.01 s.
+- **updated, one step:** a rod at 45° in the x–y plane, without the anisotropy force, pulled straight down by its buoyant weight (Δρ = 10⁵ kg/m³, temperature 0).
 
-**Part B (Brownian noise).**
-- No gravity; `brownian` B = 1; 60 rods at random orientations; friction 5.
-- Factors 2 and 4, each with `scale_brownian` true (the default) and false.
-- TIME_STEP 1/128 s (binary-exact, so the composite clock never skips); 600 steps.
+## Prediction
 
-## Prediction (`world.rs::rod_drag_anisotropy`, integrator x′ = x + dt·v + dt²F/m)
+1. Loading fails in each mode with an error that names `rod_drag_anisotropy`.
+2. The slender-body drag of one rod end node (Tirado and García de la Torre; each end node carries half the rod's drag; `vk.rod_cap_drag`):
+   - g_par = ½ · 2πηL / (ln p + ν_par), with ν_par = −0.207 + 0.980/p − 0.133/p²;
+   - g_perp = ½ · 4πηL / (ln p + ν_perp), with ν_perp = 0.839 + 0.185/p + 0.233/p².
 
-Each cap (mass m_n = m/2) gets −(f − 1)·γ·v_⊥ added to the plain friction −γ·v, where v_⊥ is its velocity across the axis u. With the pull F = m_n·g, the two components relax independently and exactly:
-
-- v_∥,n = (F_∥/γ)·(1 − q_∥ⁿ), where q_∥ = 1 − γ·dt/m_n;
-- v_⊥,n = (F_⊥/(f·γ))·(1 − q_⊥ⁿ), where q_⊥ = 1 − f·γ·dt/m_n.
-
-The terminal drift is at angle φ from the pull, with tan φ = sin θ cos θ (1 − 1/f) / (cos²θ + sin²θ/f). Both caps feel the same force, so there is no torque and the axis stays fixed. A sphere follows the plain-friction law.
-
-**Part B.** Each node's Brownian force is uniform on ±B/√dt per axis, so its variance is σ² = B²/(3dt) per component, in any direction. With `scale_brownian`, `rod_drag_anisotropy` multiplies the node's noise across the axis by √f. The noise variance then grows with the drag, as fluctuation–dissipation requires, and a rod diffuses sideways at D/f rather than D/f².
-
-The spine force is internal, so it cancels when a rod's two nodes are summed. The noise the rod received in the step n → n + 1 is therefore recovered exactly from three consecutive positions:
-
-  S = Σ_nodes [ m_n(v_{n+1} − v_n)/dt + γ·v_n + (f − 1)·γ·v_⊥,n ]
-
-where v_n = (x_n − x_{n−1})/dt and the axis is taken from x_n. Prediction:
-- var(S·u) = 2σ² along the axis;
-- each component across the axis: 2fσ² with scaling, or 2σ² without it (the behaviour before the fix).
-
-## Measurement
-
-Cap velocities are (x_{n+1} − x_n)/dt, taken from consecutive recorded steps. The recording can hold a double step because of the process-bigraph clock skip, and those gaps are left out.
-
-Part B passes when both variances are within 3 standard errors of the prediction, with s.e. √(2/N) for a variance from N independent samples (36 000 rod-steps per case).
+   At p = 3.5 the ratio g_perp/g_par is 1.2155, whatever the viscosity.
+3. One overdamped step of the 45° rod moves it by Δx = dt·M·W, with M = uu/g_par + (I − uu)/g_perp. The weight has equal parts along and across the axis, so the step along the axis divided by the step across it is g_perp/g_par.
 
 ## Results
 
-| Condition | Max velocity error (/ terminal speed) | Axis change | Drift angle φ at θ = 30 / 45 / 60° |
-|---|---|---|---|
-| friction 5, factor 1 | 2.8e-13 | 6.7e-16 | 0 / 0 / 0 |
-| friction 5, factor 2 | 2.8e-11 | 5.2e-15 | 13.90 / 18.43 / 19.11 |
-| friction 5, factor 4 | 2.3e-11 | 8.7e-15 | 21.79 / 30.96 / 36.59 |
-| friction 2 + 3, factor 2 | 2.8e-11 | 5.2e-15 | 13.90 / 18.43 / 19.11 (identical to friction 5) |
-| no friction, factor 2 | 5.5e-13 | 1.0e-14 | 0 (free fall) |
+| Check | base | updated |
+|---|---|---|
+| 1. load with `rod_drag_anisotropy` | refused: "mode base: force 'rod_drag_anisotropy' is a port extension, not in Java Simbiotics; use "mode": "updated"" | refused: "mode updated: force 'rod_drag_anisotropy' is replaced by the 'dynamics' block (drag from viscosity and cell size, thermal noise from temperature, buoyant gravity from delta_rho); remove it" |
+| 2. g_perp/g_par at p = 3.5 | 1.2155 (formula only; base has no such drag) | 1.2155 (g_par = 6.690, g_perp = 8.131 pN s/µm at η = 1) |
+| 3. one-step ratio of the 45° rod | not run | 1.2154568319, equal to g_perp/g_par to 10 digits |
 
-The terminal speed along the axis is m_n·g/γ = 0.1206 µm/s. Across the axis it is 0.1206/f.
-
-**Part B** (`data/B_brownian_noise.csv`), noise variances in units of σ²:
-
-| Factor | `scale_brownian` | Along (pred 2) | Across, per component | Ratio across/along |
-|---|---|---|---|---|
-| 2 | true | 1.974 (z −1.8) | 4.006 (pred 4, z +0.3) | 2.03 |
-| 2 | false | 1.972 (z −1.9) | 2.003 (pred 2, z +0.3) | 1.02 |
-| 4 | true | 1.972 (z −1.8) | 8.014 (pred 8, z +0.3) | 4.06 |
-| 4 | false | 1.971 (z −1.9) | 2.004 (pred 2, z +0.4) | 1.02 |
-
-The four runs share a seed, so they draw the same noise. The common −1.8 along the axis is therefore one fluctuation, not four.
-
-`figures/rod_drag_anisotropy.svg`:
-- left: the drift angle against θ for each factor, engine (symbols) against formula (lines);
-- middle: the speed after 3 s against θ;
-- right: the noise variance ratio for part B.
-
-Data: `data/rod_drag_anisotropy.csv`, `data/B_brownian_noise.csv`.
+`figures/<mode>/rod_drag_anisotropy.svg` shows g_perp/g_par against the aspect ratio, with this rod marked and the old factors 1.3 and 2 as lines. Data: `data/<mode>/rod_drag_anisotropy.csv`.
 
 ## Conclusion
 
-The engine implements exactly the documented anisotropic drag. A rod in Ridges (factor 2) moves twice as easily along its axis as across it, so under a sideways push it slides lengthwise; the largest sideways deflection, 19.5°, comes near θ = 55°. Points to know:
+The force is gone from both modes, and each refusal message says why. In updated mode the anisotropy now comes from the rod's shape. For the user's rod it is 1.2155, so the old factor 1.3 overstated the sideways drag by 7 %, and Ridges' factor 2 by 65 %. The ratio grows only slowly with length: 1.28 at p = 5, 1.31 at p = 6 and 1.39 at p = 10 (figure). It never comes near 2 for bacterial shapes.
 
-1. **The anisotropy is tied to `friction`.** The cross-axis term is (f − 1) times the *sum* of the `friction` constants; two entries of 2 and 3 behave exactly like one entry of 5. With no `friction` force, the factor does nothing.
-2. **It does not resist rotation separately.** Both caps move with the same velocity here, so this test exercises translation only. A rod spinning about its centre has cap velocities across its axis, so the same term damps rotation f times more strongly than plain friction alone. That follows from the formula but isn't measured here.
-3. **The factor of 2 is the slender-body limit.** A real rod as short as these (length/diameter 3.5 at birth, 7 at division) has a drag ratio across/along of 1.2 – 1.35 (Tirado et al. 1984). Use about 1.3 if the factor is meant to be physical rather than a means of alignment.
-4. **Stability.** The cross-axis velocity relaxes with q_⊥ = 1 − f·γ·dt/m_n, which must stay above −1. For Ridges (γ = 5, f = 2, dt = 0.01, m_n ≈ 0.6) q_⊥ = 0.83, safe. Larger factors, larger friction, or the small masses of newly divided cells push q_⊥ towards 0 and below, where the explicit integrator overshoots: it oscillates once f·γ·dt/m_n > 1 and diverges once it passes 2.
+This case checks the refusal and the drag ratio in one deterministic step. The dynamic test, where a rod diffuses at T > 0 along and across its axis at kT/g_par and kT/g_perp, is in `Validation/U_updated/U02_rod_diffusion`.

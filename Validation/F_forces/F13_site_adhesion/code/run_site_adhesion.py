@@ -33,16 +33,24 @@ SYSTEM (composite.yaml; parts edit the force and place cells 20 um apart)
          expected site and, around a second rod, decoys 0.01 above the
          midpoints between sites (out of range of every site); probes cycle
          through +y, +z, -y, -z so no two probes are within range.
-      E. spheres made heavy (PORT_SPHERE_MASS_PREFACTOR 1e9, so a loaded bond
-         keeps its stretch), strength 2, k0 0.2, f0 0.5, 300 pairs each: slack
+      E. spheres held in place by a huge viscosity (ETA_HOLD = 1e9 pN s/um^2,
+         so a loaded bond keeps its stretch: dx = dt F / gamma ~ 1e-12 um
+         per step), strength 2, k0 0.2, f0 0.5, 300 pairs each: slack
          (gap -0.1, F = 0), gap 0.5 with e 0.5 (F = 0.5) and e 1 (F = 1).
       F. range 0.3: a rod with spheres bonded 0.1 off site 0 (x = -1, +y),
          near the middle site (x = +0.2 or -0.2, +z) and off site 2 (x = +1,
          -y); after one step the rod is divided in half (divide_cell).
+    MODE: updated only (site_adhesion and per-cell eps levels are port
+    extensions; base refuses them). Dynamics: viscosity ETA = 1 pN s/um^2
+    (ETA_HOLD in E), temperature 0. No part relies on random motion: B, C,
+    D, F use strength 0 (nothing moves) and E holds the cells with drag.
 
 PREDICTION / PASS
     A. Bonds are read with World.site_bond_points(); forces predicted from
-       them (one step from rest, F = m_node dx/dt^2) within 1e-9 x strength;
+       them, and read back from the second step of the overdamped update
+       (dx = dt M F, T = 0): a sphere F = gamma dx/dt, gamma = 6 pi ETA r; a
+       rod end node F = [g_par uu + g_perp (I - uu)] dx/dt with u the axis at
+       the start of the step (vk.rod_cap_drag); within 1e-9 x strength;
        bond count as expected (one per sphere pair in range).
     B. Bonded fraction after N steps = 1 - exp(-rate e T * attempts),
        attempts = floor((N-1)/every) + 1; max |z| < 4 (binomial s.e.).
@@ -65,8 +73,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("updated",)
+ETA = 1.0                                   # pN s / um^2
+ETA_HOLD = 1.0e9                            # part E: cells effectively fixed
 DT = 0.01
 R_BALL, R_ROD, SPINE = 0.5, 0.4, 2.0
 SLOT = 20.0
@@ -80,7 +89,22 @@ def origin(k):
                      -190.0 + SLOT * (k // 361)])
 
 
-def make(groups, force, constants=None):
+def node_force(x0, x1, r):
+    """Updated mode, T = 0: the force on each node of one cell from one
+    step, inverting dx = dt M F (sphere or rod end node)."""
+    x0, x1 = np.asarray(x0, float), np.asarray(x1, float)
+    dx = x1 - x0
+    if len(x0) == 1:
+        return vk.sphere_drag(ETA, r) * dx / DT
+    axis = x0[1] - x0[0]
+    spine = np.linalg.norm(axis)
+    u = axis / spine
+    g_par, g_perp = vk.rod_cap_drag(ETA, r, spine)
+    d_par = (dx @ u)[:, None] * u
+    return (g_par * d_par + g_perp * (dx - d_par)) / DT
+
+
+def make(groups, force, constants=None, eta=ETA):
     """groups: list of lists of (kind, centre, level) with kind 'ball' or
     ('rod', axis). Returns (composite, world, flat body list)."""
     doc = vk.load_composite_doc(HERE / "composite.yaml")
@@ -102,6 +126,7 @@ def make(groups, force, constants=None):
             bodies.append((gi, kind, p, lev))
     spec["cells"] = cells
     cfg["initial_eps_levels"] = levels
+    vk.set_mode(doc, "updated", dynamics={"viscosity": eta, "temperature": 0.0})
     comp = vk.build(doc)
     return comp, vk.world_of(comp), bodies
 
@@ -151,18 +176,18 @@ def part_a(rows):
     labels.append(("parallel rods 1.2 apart", None))
     force = {"strength": strength, "range": rng, "rate": 1e6, "sites": 3, "slots": 4, "k0": 0.0}
     comp, w, bodies = make(groups, force)
-    rec1 = vk.record(comp, DT, DT, ["agent_positions", "agent_masses", "agent_ends"])
+    rec1 = vk.record(comp, DT, DT, ["agent_positions", "agent_ends"])
     pts = [(np.array(a), np.array(b)) for a, b in w.site_bond_points()]
-    rec2 = vk.record(comp, 2 * DT, DT, ["agent_positions", "agent_masses", "agent_ends"])
+    rec2 = vk.record(comp, 2 * DT, DT, ["agent_positions", "agent_ends"])
     ends1, ends2 = rec1["agent_ends"][-1], rec2["agent_ends"][-1]
     pos1, pos2 = rec1["agent_positions"][-1], rec2["agent_positions"][-1]
     still = max(np.abs(np.array(rec1["agent_positions"][-1]) - np.array(rec1["agent_positions"][0])).max(), 0)
-    masses = rec1["agent_masses"][0]
+    radii = list(w.radii())
 
     def nodes(ends, pos):
         return [np.array(e) if e is not None else np.array([p]) for e, p in zip(ends, pos)]
     n1, n2 = nodes(ends1, pos1), nodes(ends2, pos2)
-    f_eng = [vk.probe_force(a, b, m / len(a), DT) for a, b, m in zip(n1, n2, masses)]
+    f_eng = [node_force(a, b, r) for a, b, r in zip(n1, n2, radii)]
     table = [sites_of(k if k == "ball" else "rod", p, e, 3)
              for (_g, k, p, _l), e in zip(bodies, ends1)]
     table = [sites_of("ball" if b[1] == "ball" else "rod", n1[i][0], n1[i] if b[1] != "ball" else None, 3)
@@ -344,8 +369,7 @@ def part_e(rows):
             groups.append([("ball", [0, 0, 0], e), ("ball", [2 * R_BALL + g, 0, 0], e)])
             tags.append(ci)
     comp, w, _b = make(groups, {"strength": strength, "range": 1.0, "rate": 1e6, "k0": k0,
-                                "f0": f0, "form_interval": 1000.0},
-                         constants={"PORT_SPHERE_MASS_PREFACTOR": 1.0e9})
+                                "f0": f0, "form_interval": 1000.0}, eta=ETA_HOLD)
     tags = np.array(tags)
     n_total = int(round(t_end / DT))
     surv = []
@@ -373,7 +397,8 @@ def part_e(rows):
               f"max |z| {np.abs(z).max():.2f}  {vk.verdict(ok)}")
         curves.append((label, (steps - 1) * DT, surv[:, k], pred, rate, fit))
         rows.append(("E", label, F, rate, fit, vk.verdict(ok)))
-    print(f"   (the heavy spheres moved at most {drift:.1e} um, so each load stayed fixed)")
+    print(f"   (the spheres, held by viscosity {ETA_HOLD:g}, moved at most {drift:.1e} um, "
+          f"so each load stayed fixed)")
     return ok_all and drift < 1e-6, curves
 
 
@@ -433,9 +458,9 @@ def part_f(rows):
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F13 site_adhesion"))
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F13 site_adhesion (mode {mode})"))
     rows_a, rows_b, rows_c, rows_d, rows_e, rows_f = [], [], [], [], [], []
     ok_a = part_a(rows_a)
     ok_b, kin = part_b(rows_b)

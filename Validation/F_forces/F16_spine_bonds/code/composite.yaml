@@ -5,6 +5,10 @@
 # rate 100/s) holds it; gravity -1.0 (upwards) pulls the upper cap off;
 # friction 2; INTERNAL_SPRING_CONSTANT (the spine's k) 1.0.
 # run_spine_bonds.py varies the spine k, the lift, and switches the lift off.
+# cell_adhesion has no `max_surface_bonds_per_cap` (a port extension refused
+# in base): only the lower cap is within bond range of the floor, so it is
+# not needed. In updated mode run_spine_bonds.py replaces friction and
+# gravity by a "dynamics" block (lift = negative delta_rho).
 name: F16_spine_bonds
 state:
   simbiotics:
@@ -32,7 +36,7 @@ state:
         - name: rod
           morphology: {type: bacillus, length: 2.0, radius: 0.4}
           behaviours:
-          - {type: cell_adhesion, sites: [{site_id: adhesin}], max_surface_bonds_per_cap: 1}
+          - {type: cell_adhesion, sites: [{site_id: adhesin}]}
         cells:
         - {species: rod, position: [0.0, -18.605, 0.0], orientation: [0.0, 1.0, 0.0]}
         seed: 1

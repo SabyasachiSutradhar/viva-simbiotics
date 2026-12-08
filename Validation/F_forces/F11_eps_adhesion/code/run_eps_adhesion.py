@@ -21,6 +21,9 @@ SYSTEM (composite.yaml, then probe cells placed here, 12 um apart)
           from cap 1 (cap 0 3.5 um away, out of range); side-on, sphere
           1.2 um above the rod's centre (1.562 um from each cap).
     TIME_STEP 0.01 s.
+    MODE: updated only (eps_adhesion and per-cell eps levels are port
+    extensions; base refuses them). Dynamics: viscosity ETA = 1 pN s/um^2,
+    temperature 0 (no noise).
 
 PREDICTION (forces.rs, eps_pair; world.rs force loop)
     For nodes of different cells at centre distance 0 < r < range:
@@ -33,8 +36,12 @@ PREDICTION (forces.rs, eps_pair; world.rs force loop)
     pull a hub that did not pull back; F11 first measured net forces of 1.07
     and 2.30 on the hub group. The engine now uses the mutual rule.)
 
-MEASUREMENT / PASS
-    One step from rest, F = m_node dx / dt^2; every component within 1e-9
+MEASUREMENT / PASS (updated)
+    One step of the overdamped update moves a node by dx = dt M F (T = 0:
+    no noise). A sphere: M = 1/gamma, gamma = 6 pi ETA r, so F = gamma dx/dt.
+    A rod end node with unit axis u (from its two nodes at the start of the
+    step): M = uu/g_par + (I - uu)/g_perp (vk.rod_cap_drag), so
+    F = [g_par uu + g_perp (I - uu)] dx / dt. Every component within 1e-9
     (relative to strength) of the prediction; the forces of each group sum
     to zero (within 1e-9 x strength) for every max_bonds.
 
@@ -51,8 +58,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("updated",)
+ETA = 1.0                                   # pN s / um^2
+DYNAMICS = {"viscosity": ETA, "temperature": 0.0}
 DT = 0.01
 STRENGTH, LAMBDA, RANGE, EPS_DEFAULT = 1.5, 2.0, 3.0, 0.3
 K = 0.5 * LAMBDA
@@ -90,6 +98,21 @@ def predict(nodes, hill, max_bonds):
     return np.array(out)
 
 
+def node_force(x0, x1, r):
+    """Updated mode, T = 0: the force on each node of one cell from its
+    first step, inverting dx = dt M F (sphere or rod end node)."""
+    x0, x1 = np.asarray(x0, float), np.asarray(x1, float)
+    dx = x1 - x0
+    if len(x0) == 1:
+        return vk.sphere_drag(ETA, r) * dx / DT
+    axis = x0[1] - x0[0]
+    spine = np.linalg.norm(axis)
+    u = axis / spine
+    g_par, g_perp = vk.rod_cap_drag(ETA, r, spine)
+    d_par = (dx @ u)[:, None] * u
+    return (g_par * d_par + g_perp * (dx - d_par)) / DT
+
+
 def run(groups, hill=1.0, max_bonds=0):
     """groups: list of groups, each a list of bodies (species, centre, axis,
     level or None). Groups go in separate slots. Returns per-group lists of
@@ -114,17 +137,19 @@ def run(groups, hill=1.0, max_bonds=0):
         cells.append(cell)
     spec["cells"] = cells
     cfg["initial_eps_levels"] = [b[4] for b in bodies if b[4] is not None]
+    vk.set_mode(doc, "updated", dynamics=DYNAMICS)
     comp = vk.build(doc)
-    rec = vk.record(comp, DT, DT, ["agent_positions", "agent_masses", "agent_ends"])
+    rec = vk.record(comp, DT, DT, ["agent_positions", "agent_ends"])
+    radii = list(vk.world_of(comp).radii())
 
     def nodes(k):
         return [np.array(e) if e is not None else np.array([p])
                 for e, p in zip(rec["agent_ends"][k], rec["agent_positions"][k])]
-    n0, n1, m = nodes(0), nodes(1), rec["agent_masses"][0]
+    n0, n1 = nodes(0), nodes(1)
     results = []
     for gi in range(len(groups)):
         idx = [k for k, b in enumerate(bodies) if b[0] == gi]
-        f_eng = np.vstack([vk.probe_force(n0[k], n1[k], m[k] / len(n0[k]), DT) for k in idx])
+        f_eng = np.vstack([node_force(n0[k], n1[k], radii[k]) for k in idx])
         pn = [(q, k, bodies[k][4] if bodies[k][4] is not None else EPS_DEFAULT)
               for k in idx for q in n0[k]]
         results.append((f_eng, predict(pn, hill, max_bonds)))
@@ -136,9 +161,9 @@ def ball(c, lev):
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F11 eps_adhesion"))
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F11 eps_adhesion (mode {mode})"))
     rows, all_ok = [], True
     rs = np.round(np.linspace(0.1, 3.3, 17), 4)
 

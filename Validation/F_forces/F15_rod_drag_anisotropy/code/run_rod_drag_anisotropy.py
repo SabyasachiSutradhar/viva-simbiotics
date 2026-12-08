@@ -1,55 +1,57 @@
-"""F15 - `rod_drag_anisotropy`: more drag across a rod than along it.
+"""F15 - `rod_drag_anisotropy` is retired: both modes refuse it.
 
 GOAL
-    Check the port extension `rod_drag_anisotropy` (Ridges: factor 2): a rod
-    feels friction gamma along its axis and factor * gamma across it, where
-    gamma is the SUM of all `friction` constants; spheres are unaffected; a
-    rod pulled at an angle to its axis therefore drifts sideways, without
-    turning.
+    `rod_drag_anisotropy` was a port extension (Ridges: factor 2; the
+    user's model: factor 1.3) that gave a rod friction gamma along its axis
+    and factor * gamma across it, on top of Java's Newtonian update. It is
+    now refused in BOTH modes:
+      base:    it is a port extension, not in Java Simbiotics;
+      updated: the overdamped dynamics gives every rod end node slender-body
+               drag (g_par along the axis, g_perp across it) computed from
+               the viscosity and the rod's size, with thermal noise that
+               matches it, so a hand-set factor is no longer needed.
+    This case checks the refusal in each mode and, in updated, the drag
+    ratio that replaces the old factor for the user's rod.
 
-SYSTEM (composite.yaml; cases placed 20 um apart in one periodic box)
-    400 um periodic box (no walls); rods radius 0.4, spine 2.0, equal caps,
-    at rest; gravity 1.0 along -y pulls every node; interactions (spine).
-    Rods at angles theta = 0 (axis along the pull), 30, 45, 60, 90 deg (in
-    the x-y plane) and a sphere r = 0.5, for
-      (a) friction 5, factor 1, 2, 4;
-      (b) friction 2 + friction 3 (two entries), factor 2 (gamma = 5);
-      (c) no friction, factor 2 (the term is then zero: plain free fall).
-    TIME_STEP 0.01 s, 3 s.
-    B. Brownian noise across the axis: no gravity; brownian B = 1; 60 rods
-    at random orientations; friction 5; factor 2 and 4, with
-    scale_brownian true (default) and false; TIME_STEP 1/128 s (binary-exact,
-    so the composite clock never skips), 600 steps.
+SYSTEM (composite.yaml)
+    400 um periodic box; one rod, radius 0.4 um, spine 2.0 um (length
+    L = 2.8 um, aspect ratio p = L / 2r = 3.5), lying along x. The
+    composite lists friction, rod_drag_anisotropy (factor 2), gravity and
+    interactions. TIME_STEP 0.01 s.
+      base:    the composite as is.
+      updated: vk.set_mode(doc, "updated", dynamics) strips the refused
+               forces, so rod_drag_anisotropy is put back explicitly.
+               Dynamics: viscosity 1 pN s/um^2 (the drag ratio does not depend
+               on it; water, 1e-3, would make the 200 pN/um spine spring
+               unstable at dt 0.01), temperature 0.
+    Updated also runs one step of a rod at 45 deg in the x-y plane pulled by
+    its buoyant weight (delta_rho 1e5 kg/m^3, temperature 0, no anisotropy
+    force) to see the built-in anisotropy in the engine's motion.
 
-PREDICTION (world.rs rod_drag_anisotropy; integrator x' = x + dt v + dt^2 F/m)
-    Per node (mass m_n = m/2), with u the axis and the pull F = m_n g:
-      along u:   v_par,n  = (F_par  / gamma)        (1 - q_par^n),   q_par  = 1 - gamma dt / m_n
-      across u:  v_perp,n = (F_perp / (f gamma))    (1 - q_perp^n),  q_perp = 1 - f gamma dt / m_n
-    (exact for this integrator). Terminal drift angle from the pull:
-      tan(phi) = sin(theta) cos(theta) (1 - 1/f) / (cos^2 theta + sin^2 theta / f).
-    Spheres: v = (F/gamma)(1 - q^n) with q = 1 - gamma dt / m. No turning:
-    both caps feel the same force.
-    B: each node's Brownian force is uniform on +-B/sqrt(dt) per axis
-    (variance s2 = B^2/(3 dt) per component, any direction); with
-    scale_brownian its part across the axis is multiplied by sqrt(f)
-    (fluctuation-dissipation: noise variance proportional to drag). Summed
-    over a rod's two nodes the spine force cancels, so the noise the rod
-    received in step n -> n+1 is recovered exactly from three positions:
-      S = sum_nodes [ m_n (v_{n+1} - v_n)/dt + gamma v_n + (f-1) gamma perp(v_n) ]
-    with v_n = (x_n - x_{n-1})/dt and the axis from x_n. Prediction:
-    var(S . u) = 2 s2; var of each component of S across u = 2 f s2 (scaled)
-    or 2 s2 (isotropic, the behaviour before the fix).
+PREDICTION
+    1. Loading fails in each mode with an error that names
+       'rod_drag_anisotropy'.
+    2. Slender-body drag of one rod end node (Tirado and Garcia de la
+       Torre, half of the rod's drag; vk.rod_cap_drag):
+         g_par  = (1/2) 2 pi eta L / (ln p + nu_par),
+         g_perp = (1/2) 4 pi eta L / (ln p + nu_perp),
+         nu_par  = -0.207 + 0.980/p - 0.133/p^2,
+         nu_perp =  0.839 + 0.185/p + 0.233/p^2.
+       At p = 3.5 the ratio g_perp/g_par = 1.2155 (independent of eta),
+       against the old factor 1.3 (7 % more anisotropic than the physics)
+       and Ridges' 2.
+    3. A rod at 45 deg pulled straight down by W moves dx = dt M W with
+       M = uu/g_par + (I - uu)/g_perp; the step's component along the axis
+       over the component across it is g_perp/g_par.
 
 MEASUREMENT / PASS
-    Node velocities (x_{n+1} - x_n)/dt from the cap positions, every step
-    (pairs of consecutive steps);
-    max deviation from the prediction within 1e-9 of the terminal speed;
-    axis direction unchanged to 1e-12.
-    B: both variances within 3 standard errors of the prediction (s.e. of a
-    variance from N samples: sqrt(2/N), the noise sums being independent
-    from step to step).
+    1. The build raises, and the message contains 'rod_drag_anisotropy'.
+    2. |g_perp/g_par - 1.2155| < 1e-4.
+    3. (updated) the measured ratio equals g_perp/g_par within 1e-9.
+    The dynamic test (rod diffusion along and across its axis at T > 0) is
+    in Validation/U_updated/U02_rod_diffusion.
 
-Run:  PYTHONPATH=$PWD python Validation/F_forces/F15_rod_drag_anisotropy/code/run_rod_drag_anisotropy.py
+Run:  PYTHONPATH=$PWD python Validation/F_forces/F15_rod_drag_anisotropy/code/run_rod_drag_anisotropy.py --mode base|updated
 """
 from __future__ import annotations
 
@@ -62,215 +64,111 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
 DT = 0.01
-G = 1.0
-T_END = 3.0
-ANGLES = [0, 30, 45, 60, 90]
-TOL = 1e-9
-DT_B = 1.0 / 128
-B_NOISE = 1.0
+R, SPINE = 0.4, 2.0
+ETA = 1.0                                    # pN s / um^2 (keeps the spine spring stable at dt 0.01)
+RATIO_EXPECTED = 1.2155
+OLD_FACTOR = 1.3
+RIDGES_FACTOR = 2.0
+FORCE = {"type": "rod_drag_anisotropy", "perpendicular_factor": 2.0}
 
 
-def axis(theta):
-    """Rod axis at angle theta (deg) from the pull direction (-y), in x-y."""
-    t = np.radians(theta)
-    return np.array([np.sin(t), -np.cos(t), 0.0])
-
-
-def run(frictions, factor):
+def load_error(mode):
+    """Try to build the composite with rod_drag_anisotropy in `mode`; the
+    error message, or None if it loaded."""
     doc = vk.load_composite_doc(HERE / "composite.yaml")
-    spec = vk.sim_config(doc)["spec"]
-    forces = [{"type": "friction", "constant": c} for c in frictions]
-    if factor is not None:
-        forces.append({"type": "rod_drag_anisotropy", "perpendicular_factor": factor})
-    forces += [{"type": "gravity", "constant": G}, {"type": "interactions"}]
-    spec["forces"] = forces
-    cells = [{"species": "rod", "position": [-80.0 + 20.0 * k, 0.0, 0.0],
-              "orientation": axis(th).tolist()} for k, th in enumerate(ANGLES)]
-    cells.append({"species": "ball", "position": [40.0, 0.0, 0.0]})
-    spec["cells"] = cells
+    if mode == "updated":
+        vk.set_mode(doc, "updated", dynamics={"viscosity": ETA, "temperature": 0.0})
+        vk.sim_config(doc)["spec"]["forces"].insert(0, dict(FORCE))
+    else:
+        vk.set_mode(doc, "base")
+    try:
+        vk.build(doc)
+    except Exception as e:                   # the loader raises ValueError
+        return f"{type(e).__name__}: {e}"
+    return None
+
+
+def pulled_step(angle_deg=45.0, delta_rho=1.0e5):
+    """Updated, T = 0: one step of a rod at `angle_deg` in the x-y plane
+    pulled down by its buoyant weight. Returns (dx along axis, dx across)."""
+    doc = vk.load_composite_doc(HERE / "composite.yaml")
+    vk.set_mode(doc, "updated", dynamics={"viscosity": ETA, "temperature": 0.0,
+                                          "delta_rho": delta_rho})
+    t = np.radians(angle_deg)
+    u = np.array([np.cos(t), np.sin(t), 0.0])
+    vk.sim_config(doc)["spec"]["cells"] = [{"species": "rod", "position": [0.0, 0.0, 0.0],
+                                            "orientation": u.tolist()}]
     comp = vk.build(doc)
-    rec = vk.record(comp, T_END, DT, ["agent_positions", "agent_masses", "agent_ends"])
-    return rec
-
-
-def predict(n, m_node, gamma, f, u):
-    """Velocity after n steps of a node pulled by m_node * G along -y."""
-    F = np.array([0.0, -m_node * G, 0.0])
-    if u is None or f is None:
-        f = 1.0
-        u = np.array([1.0, 0.0, 0.0])
-    Fpar = (F @ u) * u
-    Fperp = F - Fpar
-    if gamma == 0:
-        return (Fpar + Fperp) / m_node * DT * n
-    qa = 1 - gamma * DT / m_node
-    qp = 1 - f * gamma * DT / m_node
-    return Fpar / gamma * (1 - qa**n) + Fperp / (f * gamma) * (1 - qp**n)
-
-
-def part_b(factor, scale, nrods=60, nsteps=600):
-    """recover the Brownian force each rod received, every step."""
-    doc = vk.load_composite_doc(HERE / "composite.yaml")
-    sim = doc["state"]["simbiotics"]
-    sp = sim["config"]["spec"]
-    sp["constants"]["TIME_STEP"] = DT_B
-    sp["forces"] = [{"type": "brownian", "constant": B_NOISE}, {"type": "friction", "constant": 5.0},
-                    {"type": "rod_drag_anisotropy", "perpendicular_factor": factor,
-                     "scale_brownian": scale}, {"type": "interactions"}]
-    rng = np.random.default_rng(3)
-    cells = []
-    for k in range(nrods):
-        o = rng.normal(size=3)
-        cells.append({"species": "rod", "position": [-150.0 + 30.0 * (k % 10), -75.0 + 30.0 * (k // 10), 0.0],
-                      "orientation": list(o / np.linalg.norm(o))})
-    sp["cells"] = cells
-    sim["interval"] = DT_B
-    c = vk.build(doc)
-    w = vk.world_of(c)
-    m_node = np.array(w.masses()) / 2
-    xs = [np.array(w.rod_ends(), dtype=float)]                   # (rods, 2, 3)
-    for _ in range(nsteps):
-        before = w.step_count()
-        c.run(DT_B)
-        assert w.step_count() == before + 1
-        xs.append(np.array(w.rod_ends(), dtype=float))
-    xs = np.array(xs)                                             # (t, rods, 2, 3)
-    v = np.diff(xs, axis=0) / DT_B                                # v[n] = velocity after step n+1
-    gamma = 5.0
-    par, perp = [], []
-    for n in range(1, len(v)):
-        x_n = xs[n]                                               # positions at the start of the step
-        u = x_n[:, 1] - x_n[:, 0]
-        u /= np.linalg.norm(u, axis=1)[:, None]
-        vn, vn1 = v[n - 1], v[n]
-        vperp = vn - np.einsum("rnk,rk->rn", vn, u)[..., None] * u[:, None, :]
-        S = (m_node[:, None, None] * (vn1 - vn) / DT_B + gamma * vn
-             + (factor - 1) * gamma * vperp).sum(axis=1)          # (rods, 3)
-        sp_ = np.einsum("rk,rk->r", S, u)
-        par.append(sp_)
-        perp.append(np.linalg.norm(S - sp_[:, None] * u, axis=1) ** 2 / 2)
-    par = np.concatenate(par)
-    perp = np.concatenate(perp)
-    s2 = B_NOISE ** 2 / (3 * DT_B)
-    vpar, vperp_ = np.mean(par ** 2), np.mean(perp)
-    pred_par, pred_perp = 2 * s2, 2 * s2 * (factor if scale else 1.0)
-    se = np.sqrt(2 / len(par))
-    z_par = (vpar / pred_par - 1) / se
-    z_perp = (vperp_ / pred_perp - 1) / np.sqrt(1 / len(perp))   # mean of two components
-    ok = abs(z_par) < 3 and abs(z_perp) < 3
-    print(f"B factor {factor:g}, scale_brownian {str(scale):5s}: noise variance along "
-          f"{vpar / s2:.3f} s2 (pred {pred_par / s2:.0f}, z {z_par:+.1f}), across "
-          f"{vperp_ / s2:.3f} s2 per component (pred {pred_perp / s2:.0f}, z {z_perp:+.1f}); "
-          f"ratio across/along {vperp_ / vpar:.3f}  {vk.verdict(ok)}")
-    return ok, (factor, scale, vpar / s2, vperp_ / s2, pred_par / s2, pred_perp / s2, z_par, z_perp)
+    rec = vk.record(comp, DT, DT, ["agent_ends"])
+    e0, e1 = np.array(rec["agent_ends"][0][0]), np.array(rec["agent_ends"][1][0])
+    u0 = (e0[1] - e0[0]) / np.linalg.norm(e0[1] - e0[0])
+    dx = (e1 - e0).mean(axis=0)
+    along = abs(dx @ u0)
+    across = np.linalg.norm(dx - (dx @ u0) * u0)
+    return along, across
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F15 rod_drag_anisotropy"))
-    conds = [("friction 5, factor 1", [5.0], 1.0), ("friction 5, factor 2", [5.0], 2.0),
-             ("friction 5, factor 4", [5.0], 4.0), ("friction 2 + 3, factor 2", [2.0, 3.0], 2.0),
-             ("no friction, factor 2", [], 2.0)]
-    rows, all_ok, drift = [], True, {}
-    for label, fr, f in conds:
-        rec = run(fr, f)
-        gamma = sum(fr)
-        ends = rec["agent_ends"]
-        pos = rec["agent_positions"]
-        masses = rec["agent_masses"][0]
-        steps = np.array(rec["step"])
-        worst, turn = 0.0, 0.0
-        for k in range(len(ANGLES) + 1):
-            is_rod = ends[0][k] is not None
-            if is_rod:
-                xs = np.array([np.array(e[k]) for e in ends])            # (t, 2, 3)
-                m_node = masses[k] / 2
-                u = axis(ANGLES[k])
-            else:
-                xs = np.array([[p[k]] for p in pos])
-                m_node = masses[k]
-                u = None
-            # velocity over one step: (x_{n+1} - x_n)/dt = v_{n+1}; the
-            # recording can hold a double step (process-bigraph clock skip),
-            # so only consecutive snapshots are used
-            one = np.diff(steps) == 1
-            v = (np.diff(xs, axis=0) / DT)[one]                           # (t', nodes, 3)
-            pred = np.array([predict(n, m_node, gamma, f if is_rod else None, u)
-                             for n in steps[1:][one]])
-            vinf = np.linalg.norm(predict(10**6, m_node, gamma, f if is_rod else None, u)) \
-                if gamma > 0 else np.linalg.norm(pred[-1])
-            err = np.abs(v - pred[:, None, :]).max() / vinf
-            worst = max(worst, err)
-            if is_rod:
-                ax_t = xs[:, 1] - xs[:, 0]
-                ax_t /= np.linalg.norm(ax_t, axis=1)[:, None]
-                turn = max(turn, np.abs(ax_t - ax_t[0]).max())
-                vt = v[-1].mean(axis=0)
-                phi = np.degrees(np.arctan2(abs(vt[0]), -vt[1]))
-                th = np.radians(ANGLES[k])
-                ff = f if gamma > 0 else 1.0
-                phi_pred = np.degrees(np.arctan2(np.sin(th) * np.cos(th) * (1 - 1 / ff),
-                                                 np.cos(th)**2 + np.sin(th)**2 / ff))
-                drift.setdefault(label, []).append((ANGLES[k], phi, phi_pred, np.linalg.norm(vt)))
-                rows.append((label, f"rod {ANGLES[k]} deg", *vt, phi, phi_pred, err))
-            else:
-                rows.append((label, "sphere", *v[-1][0], 0.0, 0.0, err))
-        ok = worst < TOL and turn < 1e-12
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F15 rod_drag_anisotropy retired (mode {mode})"))
+    rows, all_ok = [], True
+
+    # 1. refusal
+    msg = load_error(mode)
+    ok = msg is not None and "rod_drag_anisotropy" in msg
+    all_ok &= ok
+    print(f"1. loading a model with rod_drag_anisotropy in mode {mode}: "
+          f"{'refused' if msg else 'LOADED'}\n   message: {msg}\n   {vk.verdict(ok)}")
+    rows.append(("refusal", mode, "refused" if msg else "loaded", msg or "", vk.verdict(ok)))
+
+    # 2. built-in ratio (formula; same in both modes, but only used in updated)
+    g_par, g_perp = vk.rod_cap_drag(ETA, R, SPINE)
+    ratio = g_perp / g_par
+    p = (SPINE + 2 * R) / (2 * R)
+    ok = abs(ratio - RATIO_EXPECTED) < 1e-4
+    all_ok &= ok
+    print(f"2. slender-body drag of one end node (eta {ETA:g}, r {R}, spine {SPINE}, p = {p:.2f}): "
+          f"g_par = {g_par:.4e}, g_perp = {g_perp:.4e} pN s/um; g_perp/g_par = {ratio:.4f} "
+          f"(expected {RATIO_EXPECTED}; old factor {OLD_FACTOR}, Ridges {RIDGES_FACTOR:g})  "
+          f"{vk.verdict(ok)}")
+    rows.append(("ratio", mode, f"{ratio:.6f}", f"old {OLD_FACTOR}, Ridges {RIDGES_FACTOR}",
+                 vk.verdict(ok)))
+
+    # 3. the engine's motion shows the same ratio (updated only)
+    if mode == "updated":
+        along, across = pulled_step()
+        meas = along / across
+        ok = abs(meas - ratio) < 1e-9 * ratio
         all_ok &= ok
-        sideways = ", ".join(f"{a}:{p:.3f}" for a, p, _pp, _s in drift[label])
-        print(f"{label:<26} max velocity error {worst:.1e} (/ terminal speed), axis change "
-              f"{turn:.1e}; drift angle from the pull (deg) {sideways}  {vk.verdict(ok)}")
-    brows = []
-    for f in (2.0, 4.0):
-        for scale in (True, False):
-            ok_b, row = part_b(f, scale)
-            all_ok &= ok_b
-            brows.append(row)
-    vk.write_csv(DATA / "B_brownian_noise.csv",
-                 ["factor", "scale_brownian", "var_along_over_s2", "var_across_over_s2",
-                  "pred_along", "pred_across", "z_along", "z_across"], brows)
+        print(f"3. rod at 45 deg pulled down, one step: dx along axis {along:.6e}, across "
+              f"{across:.6e} um; ratio {meas:.10f} vs g_perp/g_par {ratio:.10f}  {vk.verdict(ok)}")
+        rows.append(("one-step ratio", mode, f"{meas:.10f}", f"{ratio:.10f}", vk.verdict(ok)))
+
     vk.write_csv(DATA / "rod_drag_anisotropy.csv",
-                 ["condition", "body", "vx_final", "vy_final", "vz_final", "drift_deg",
-                  "drift_deg_predicted", "max_err_rel"], rows)
+                 ["check", "mode", "result", "detail", "verdict"], rows)
 
     plt = vk.plt
-    fig, (a, b, cax) = plt.subplots(1, 3, figsize=(15.5, 3.9))
-    tt = np.linspace(0, 90, 200)
-    for k, f in enumerate((1.0, 2.0, 4.0)):
-        th = np.radians(tt)
-        a.plot(tt, np.degrees(np.arctan2(np.sin(th) * np.cos(th) * (1 - 1 / f),
-                                         np.cos(th)**2 + np.sin(th)**2 / f)), "-",
-               color=vk.COLORS[k], lw=1.1, label=f"factor {f:g}")
-        pts = drift[f"friction 5, factor {f:g}"]
-        a.plot([p[0] for p in pts], [p[1] for p in pts], "o", mfc="none", color=vk.COLORS[k])
-    pts = drift["friction 2 + 3, factor 2"]
-    a.plot([p[0] for p in pts], [p[1] for p in pts], "x", color=vk.COLORS[1],
-           label="friction 2 + 3, factor 2")
-    a.set_xlabel("angle between rod axis and pull (deg)")
-    a.set_ylabel("sideways drift angle (deg)")
-    a.set_title("terminal drift direction (o engine, - prediction)")
-    a.legend(frameon=False, fontsize=9)
-    for k, f in enumerate((1.0, 2.0, 4.0)):
-        pts = drift[f"friction 5, factor {f:g}"]
-        b.plot([p[0] for p in pts], [p[3] for p in pts], "o-", mfc="none", color=vk.COLORS[k],
-               label=f"factor {f:g}")
-    b.set_xlabel("angle between rod axis and pull (deg)")
-    b.set_ylabel("speed after 3 s (um/s)")
-    b.set_title("speed falls as the rod turns across the pull")
-    b.legend(frameon=False, fontsize=9)
-    xs_ = np.arange(len(brows))
-    cax.bar(xs_, [r[3] / r[2] for r in brows], 0.4, color=vk.COLORS[0],
-            label="engine: across / along")
-    cax.plot(xs_, [r[5] / r[4] for r in brows], "k_", ms=22, mew=2, label="prediction")
-    cax.set_xticks(xs_, [f"factor {r[0]:g}\n{'scaled' if r[1] else 'isotropic'}" for r in brows],
-                   fontsize=8)
-    cax.set_ylabel("Brownian noise variance, across / along")
-    cax.set_title("noise across the axis scales with the drag")
-    cax.legend(frameon=False, fontsize=8)
+    fig, ax = plt.subplots(figsize=(5.4, 3.9))
+    ps = np.linspace(1.5, 12.0, 300)
+    rr = []
+    for q in ps:
+        spine = 2 * R * q - 2 * R
+        a, b = vk.rod_cap_drag(ETA, R, spine)
+        rr.append(b / a)
+    ax.plot(ps, rr, "-", color=vk.COLORS[0], lw=1.2, label="slender body g$_\\perp$/g$_\\parallel$")
+    ax.plot([p], [ratio], "o", color=vk.COLORS[0], ms=6)
+    ax.annotate(f"this rod, p = {p:.1f}: {ratio:.4f}", (p, ratio), xytext=(5.0, 1.08),
+                fontsize=9, arrowprops=dict(arrowstyle="-", color="0.5", lw=0.8))
+    ax.axhline(OLD_FACTOR, color=vk.COLORS[1], lw=1.0, ls="--", label=f"old factor {OLD_FACTOR}")
+    ax.axhline(RIDGES_FACTOR, color=vk.COLORS[2], lw=1.0, ls=":", label=f"Ridges factor {RIDGES_FACTOR:g}")
+    ax.set_xlabel("aspect ratio p = L / 2r")
+    ax.set_ylabel("drag across / drag along the axis")
+    ax.set_title(f"rod_drag_anisotropy retired (mode {mode})")
+    ax.set_ylim(1.0, 2.1)
+    ax.legend(frameon=False, fontsize=9, loc="upper left")
     fig.tight_layout()
     vk.save(fig, FIGS / "rod_drag_anisotropy.svg")
     print(f"\nOVERALL: {vk.verdict(all_ok)}")

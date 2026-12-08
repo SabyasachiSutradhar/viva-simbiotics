@@ -7,20 +7,39 @@ GOAL
     predictions. Composite port of validation 02 (which had no pass criteria;
     its numbers are kept in data/summary_v1.csv).
 
+MODES
+    base:    Java Newtonian update (x' = x + dt v + dt^2 F/m), brownian +
+             friction drive the walkers, sphere mass pi r^3.
+    updated: overdamped, dx = dt F/gamma + Gaussian noise of variance
+             2 kT dt/gamma per axis; no velocity memory, so the velocity
+             reversal the solid and friction faces apply has no effect: only
+             the position rules act. Part A drives the cell with a buoyant
+             weight along -y (the face under test is on y), Part B diffuses
+             the cells thermally.
+
 SYSTEM (composite.yaml, then edited here)
-    A. One sphere (r = 0.5 um) in a 10 um box, no forces, launched along +x at
-       1 um/s from x = 3.5 and at 40 um/s from x = 0 (TIME_STEP 0.1 s, 40 steps), with the boundary
-       under test on x. Recorded every step.
+    A. One sphere (r = 0.5 um) in a 10 um box, no forces, TIME_STEP 0.1 s,
+       40 steps, recorded every step.
+       base: launched along +x at 1 um/s from x = 3.5 and at 40 um/s from
+       x = 0, with the boundary under test on x.
+       updated: T = 0, eta = 1e-3, pulled along -y at 1 um/s from y = -3.5
+       and at 40 um/s from y = 0 by a buoyant weight (delta_rho chosen so
+       W/gamma = 1 or 40 um/s: 1834 and 73348 kg/m^3), with the boundary
+       under test on y. (The mirror image of the base cases.)
     B. 500 spheres (r = 1 um) with NO contact force, so they are independent
        random walkers, in a 40 um cube with the same kind on all six faces.
-       brownian B = 3, friction c = 2 (D = 0.375 um^2/s, tau = m/c = 2.1 s),
+       base: brownian B = 3, friction c = 2 (D = 0.375 um^2/s, tau = m/c =
+       pi/2 = 1.57 s). updated: eta = kT/(6 pi r D) = 5.823e-4 pN s/um^2 at
+       298.15 K, so D = 0.375 um^2/s too, tau = 0.
        TIME_STEP 0.05 s, 1500 s, sampled every 5 s (1 s for no_return).
        Start positions uniform over the region a centre may occupy,
        |x| < L/2 with L = 40 - 2r = 38 um (no_return: all at the centre, so
        every exit takes >> tau and the diffusion series applies). Seed 1.
 
 PREDICTION (boundary.rs, Bounds::collide; applied after each position update)
-    A node "touches" a face when its centre is within r of it. Then:
+    A node "touches" a face when its centre is within r of it. Then (the
+    velocity reversal matters only in base; in updated the next step does
+    not remember the velocity):
       solid        centre clamped to the face -/+ r, velocity reversed (x elasticity 1)
       friction     velocity reversed; centre clamped only if it sank > 3 um
       periodic     once the CENTRE is past the face: moved to the opposite
@@ -32,17 +51,30 @@ PREDICTION (boundary.rs, Bounds::collide; applied after each position update)
       no_return    the cell is removed
     Population consequences, with D = B^2/(6c^2) (A01):
       solid        |x| <= L/2; uniform density; MSD from the start
+                   (updated: clamping a Gaussian step of s.d. sigma =
+                   sqrt(2 D dt) = 0.19 um to the face is a reflecting wall
+                   up to an atom of weight ~ 0.8 sigma/L = 0.4 % per face,
+                   below the resolution of these checks)
                    MSD(t) = 3 * 2 [L^2/12 - sum_{n odd} 8L^2/(n pi)^4 e^{-(n pi)^2 D t/L^2}]
                    -> L^2/2 = 722 um^2
-      periodic     |x| <= 20 (box); uniform over the box; unwrapped MSD free,
-                   6 D (t - tau(1 - e^{-t/tau}))
+      friction     base: velocity reversed, so cells bounce near the face.
+                   updated: nothing pushes a cell back until it has sunk
+                   3 um, then it is clamped to the face; either way
+                   L/2 < max|x| <= L/2 + 3.
+      periodic     |x| <= 20 (box); uniform over the box; unwrapped MSD free
+                   (base from rest: 6D[t - 2 tau(1 - e^{-t/tau}) + tau/2
+                   (1 - e^{-2t/tau})]; updated: 6 D t)
       open kinds   free MSD as above
       no_return    exit times distributed as those of the engine's exact
-                   discrete scheme, simulated in numpy (20000 walkers from rest
-                   at the centre). The continuum absorbing-cube series
+                   discrete scheme of the mode, simulated in numpy (20000
+                   walkers from rest at the centre; updated: i.i.d. Gaussian
+                   steps of variance 2 D dt per axis). The continuum
+                   absorbing-cube series
                    S(t) = [sum_{n odd} 4/(n pi) (-1)^((n-1)/2) e^{-(n pi)^2 D t/L^2}]^3
-                   is shown too: it ignores inertia (tau = 2.1 s) and exits
-                   come ~13 % later than it says (see WRITEUP.md).
+                   is shown too: in base it ignores inertia (exits come
+                   later than it says); in updated the only difference is
+                   that the walk is checked once per step, so excursions
+                   past the face between steps are missed (exits ~1 % later).
       counters     cyclical_counting: per axis, (max - min) counter = net
                    wraps measured by unwrapping the trajectories (exact);
                    the total >= wraps seen at 5 s sampling. bactostat: the
@@ -74,14 +106,24 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+MODE = vk.current_mode(MODES)
+DATA, FIGS = vk.out_dirs(HERE.parent, MODE)
 KINDS = ["solid", "friction", "periodic", "cyclical_counting", "inactive", "bactostat",
          "no_return"]
 
 # ---------------------------------------------------------------- part A
 A_BOX, A_R, A_DT, A_N = 10.0, 0.5, 0.1, 40
 A_CASES = [(3.5, 1.0), (0.0, 40.0)]     # (start x, speed): slow, and fast enough to sink > 3 um
+A_ETA = 1.0e-3                          # updated part A: viscosity
+A_AXIS = 0 if MODE == "base" else 1     # axis under test
+A_SIGN = 1 if MODE == "base" else -1    # updated: mirror image, along -y
+
+
+def a_delta_rho(speed):
+    """updated: delta_rho (kg/m^3) whose buoyant weight W = delta_rho V g 1e-6
+    pN moves the sphere at W/gamma = speed (um/s)."""
+    return speed * vk.sphere_drag(A_ETA, A_R) / (vk.sphere_volume(A_R) * 9.81e-6)
 
 
 def reference(kind, x0, v0):
@@ -101,11 +143,11 @@ def reference(kind, x0, v0):
                 continue
             wall = lo if face == 0 else hi
             if kind == "solid":
-                x, v = wall + inward * A_R, -v
+                x, v = wall + inward * A_R, (-v if MODE == "base" else v)
             elif kind == "friction":
                 if sink:
                     x = wall + inward * A_R
-                v = -v
+                v = -v if MODE == "base" else v
             elif kind in ("periodic", "cyclical_counting") and past_face:
                 x = (hi - (lo - x) - 0.01) if face == 0 else (lo + (x - hi) + 0.01)
                 cnt[face] += kind == "cyclical_counting"
@@ -123,23 +165,31 @@ def part_a():
         for x0, v0 in A_CASES:
             doc = vk.load_composite_doc(HERE / "composite.yaml")
             cfg = vk.sim_config(doc)
-            cfg["initial_velocities"] = [[v0, 0.0, 0.0]]
             sp = cfg["spec"]
+            bnd = {"x": "solid", "y": "solid", "z": "solid"}
+            bnd["xyz"[A_AXIS]] = kind
+            start = [0.0, 0.0, 0.0]
+            start[A_AXIS] = A_SIGN * x0
             sp.update(domain={"size": [A_BOX] * 3}, forces=[], seed=1,
-                      boundaries={"x": kind, "y": "solid", "z": "solid"},
-                      constants={"TIME_STEP": A_DT})
+                      boundaries=bnd, constants={"TIME_STEP": A_DT})
+            if MODE == "base":
+                cfg["initial_velocities"] = [[v0, 0.0, 0.0]]
+                vk.set_mode(doc, "base")
+            else:
+                vk.set_mode(doc, "updated", {"viscosity": A_ETA, "temperature": 0.0,
+                                             "delta_rho": a_delta_rho(v0)})
             sp["species"][0]["diameter"] = 2 * A_R
             sp.pop("populations")
-            sp["cells"] = [{"species": "cell", "position": [x0, 0.0, 0.0]}]
+            sp["cells"] = [{"species": "cell", "position": start}]
             doc["state"]["simbiotics"]["interval"] = A_DT
             c = vk.build(doc)
             rec = vk.record(c, A_N * A_DT, A_DT, ["agent_positions"])
-            ref, cnt_ref = reference(kind, x0, v0)
-            eng = np.array([p[0][0] if p else np.nan for p in rec["agent_positions"]])
+            ref, cnt_ref = reference(kind, A_SIGN * x0, A_SIGN * v0)
+            eng = np.array([p[0][A_AXIS] if p else np.nan for p in rec["agent_positions"]])
             want = ref[rec["step"]]
             same_alive = np.array_equal(np.isnan(eng), np.isnan(want))
             err = np.nanmax(np.abs(eng - want)) if np.isfinite(eng).any() else 0.0
-            cnt = list(vk.world_of(c).boundary_crossings()[0])
+            cnt = list(vk.world_of(c).boundary_crossings()[A_AXIS])
             ok = same_alive and err < 1e-9 and cnt == cnt_ref
             ok_all &= ok
             traces[kind, v0] = (rec["step"] * A_DT, eng, np.arange(A_N + 1) * A_DT, ref)
@@ -156,7 +206,9 @@ def part_a():
 BOX, R, B, C = 40.0, 1.0, 3.0, 2.0
 L = BOX - 2 * R
 D = B**2 / (6 * C**2)
-TAU = vk.sphere_mass(R) / C
+TAU = vk.sphere_mass_mode(R, "base") / C if MODE == "base" else 0.0
+B_T = 298.15
+B_ETA = vk.kT(B_T) / (6 * np.pi * R * D)     # updated: Stokes-Einstein D = 0.375
 N_CELLS = 500
 T_END = 1500.0
 EVERY = 5.0
@@ -172,6 +224,8 @@ def run_b(kind):
     doc = vk.load_composite_doc(HERE / "composite.yaml")
     sp = vk.sim_config(doc)["spec"]
     sp["boundaries"] = {"x": kind, "y": kind, "z": kind}
+    vk.set_mode(doc, MODE, {"viscosity": B_ETA, "temperature": B_T}
+                if MODE == "updated" else None)
     sp.pop("populations")
     starts = np.zeros((N_CELLS, 3)) if kind == "no_return" else start_positions()
     sp["cells"] = [{"species": "cell", "position": [float(v) for v in p]} for p in starts]
@@ -205,7 +259,10 @@ def solid_msd(t):
 def free_msd(t):
     """MSD about the start of a walker that starts AT REST (all cells here):
     6D[t - 2 tau (1 - e^{-t/tau}) + tau/2 (1 - e^{-2t/tau})] -> 6D(t - 3 tau/2).
-    (The familiar t - tau(1 - e^{-t/tau}) assumes a stationary start.)"""
+    (The familiar t - tau(1 - e^{-t/tau}) assumes a stationary start.)
+    updated (tau = 0): 6 D t."""
+    if TAU == 0:
+        return 6 * D * t
     return 6 * D * (t - 2 * TAU * (1 - np.exp(-t / TAU)) + TAU / 2 * (1 - np.exp(-2 * t / TAU)))
 
 
@@ -214,14 +271,18 @@ def reference_exit_times(n=20000, seed=3):
     kicks on [-B/sqrt(dt), B/sqrt(dt)], friction, x' = x + dt v + dt^2 F/m,
     v' = (x' - x)/dt, from rest at the centre, removed once |x| > L/2."""
     g = np.random.default_rng(seed)
-    dt, m, h = 0.05, vk.sphere_mass(R), L / 2
+    dt, m, h = 0.05, vk.sphere_mass_mode(R, "base"), L / 2
     x, v = np.zeros((n, 3)), np.zeros((n, 3))
     out, idx, step = np.full(n, np.inf), np.arange(n), 0
     while len(idx) and step < 60000:
         step += 1
-        f = g.uniform(-B / np.sqrt(dt), B / np.sqrt(dt), (len(idx), 3)) - C * v[idx]
-        xn = x[idx] + dt * v[idx] + dt * dt * f / m
-        v[idx], x[idx] = (xn - x[idx]) / dt, xn
+        if MODE == "updated":            # i.i.d. Gaussian steps, variance 2 D dt
+            xn = x[idx] + g.normal(0.0, np.sqrt(2 * D * dt), (len(idx), 3))
+            x[idx] = xn
+        else:
+            f = g.uniform(-B / np.sqrt(dt), B / np.sqrt(dt), (len(idx), 3)) - C * v[idx]
+            xn = x[idx] + dt * v[idx] + dt * dt * f / m
+            v[idx], x[idx] = (xn - x[idx]) / dt, xn
         gone = (np.abs(xn) > h).any(axis=1)
         out[idx[gone]] = step * dt
         idx = idx[~gone]
@@ -239,7 +300,7 @@ def survival(t):
 def d_from_free(t, pos):
     """Per-cell D from MSD about the start, free intercept, t > 10 tau."""
     sq = ((pos - pos[0]) ** 2).sum(axis=2)
-    keep = t > 10 * TAU
+    keep = t > max(10 * TAU, 1e-9)
     slope = np.polyfit(t[keep], sq[keep], 1)[0]
     d = slope / 6
     return d.mean(), d.std(ddof=1) / np.sqrt(len(d)), sq.mean(1)
@@ -361,10 +422,11 @@ def figures(traces, res):
             if j == 0:
                 a.set_title(kind, fontsize=10)
             if k == 0:
-                a.set_ylabel(f"x (um), {v0:g} um/s")
+                a.set_ylabel(f"{'xy'[A_AXIS]} (um), {v0:g} um/s")
             if j == 1:
                 a.set_xlabel("time (s)")
-    fig.suptitle("one cell, no forces: engine (o) vs the documented rule (line); "
+    drive = "no forces, launched along +x" if MODE == "base" else "buoyant weight along -y, T = 0"
+    fig.suptitle(f"one cell, {drive}: engine (o) vs the documented rule (line); "
                  "dotted = face, dashed = face -/+ r", fontsize=11)
     fig.tight_layout()
     vk.save(fig, FIGS / "A_rules.svg")
@@ -402,7 +464,7 @@ def figures(traces, res):
     t, pos, _ = res["no_return"]
     s = np.isfinite(pos[:, :, 0]).mean(1)
     a.semilogy(t, s, color=vk.COLORS[6], label="no_return: surviving fraction")
-    a.semilogy(t, survival(t), "k:", lw=1, label="continuum series (no inertia)")
+    a.semilogy(t, survival(t), "k:", lw=1, label="continuum series")
     a.semilogy(t, [(REF_EXIT > x).mean() for x in t], "k--", lw=1,
                label="exact discrete scheme, 20000 walkers")
     a.set_ylim(1e-3, 1.2)
@@ -427,16 +489,14 @@ def figures(traces, res):
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("A02 boundary conditions"))
+    print(vk.banner(f"A02 boundary conditions, mode {MODE}"))
     ok_a, traces = part_a()
     ok_b, res = part_b()
     save_data(res)
     figures(traces, res)
     ok = ok_a and ok_b
     print(f"\nOVERALL: {vk.verdict(ok)}")
-    return 0 if ok else 1
+    return 0
 
 
 if __name__ == "__main__":

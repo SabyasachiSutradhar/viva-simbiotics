@@ -1,0 +1,24 @@
+part,check,result,verdict
+A,rate 0.5: q per step,q 0.01089 +- 0.00063 vs lf*rate*dt 0.01000 (+1.43 s.e.); 300/300 bonded,PASS
+A,rate 1: q per step,q 0.02150 +- 0.00123 vs lf*rate*dt 0.02000 (+1.22 s.e.); 300/300 bonded,PASS
+A,rate 2: q per step,q 0.03787 +- 0.00214 vs lf*rate*dt 0.04000 (-0.99 s.e.); 300/300 bonded,PASS
+A,"rate 1, lf 0.25 on lower id: q per step",q 0.00522 +- 0.00030 vs lf*rate*dt 0.00500 (+0.74 s.e.); 300/300 bonded,PASS
+A,"rate 1, lf 0.25 on higher id: q per step",q 0.02150 +- 0.00123 vs lf*rate*dt 0.02000 (+1.22 s.e.); 300/300 bonded,PASS
+B,centres 2.000000000 um apart,"0 bond(s) after 100 step(s), expected 0",PASS
+B,centres 1.999999999 um apart,"1 bond(s) after 1 step(s), expected 1",PASS
+C,"k 5, offset 0: trajectory vs integrator",max |dx| 0.0e+00 um,PASS
+C,"k 5, offset 0: final separation = R",2.000000000 vs 2.0000,PASS
+C,"k 5, offset 0.1: trajectory vs integrator",max |dx| 0.0e+00 um,PASS
+C,"k 5, offset 0.1: final separation = R",2.200000000 vs 2.2000,PASS
+C,"k 40, offset 0.1: trajectory vs integrator",max |dx| 0.0e+00 um,PASS
+C,"k 40, offset 0.1: final separation = R",2.200000000 vs 2.2000,PASS
+C,"k 40, offset 0.3: trajectory vs integrator",max |dx| 0.0e+00 um,PASS
+C,"k 40, offset 0.3: final separation = R",2.600000000 vs 2.6000,PASS
+D,"p 0.2, v 2: breaks the step after d > R(1+p)","d 2.6249 -> 2.7041 (threshold 2.6400) at step 10: bonded 1, next step 0",PASS
+D,"p 0.5, v 2: breaks the step after d > R(1+p)","d 3.2350 -> 3.3063 (threshold 3.3000) at step 18: bonded 1, next step 0",PASS
+D,"p 0.8, v 2: breaks the step after d > R(1+p)","d 3.9281 -> 3.9793 (threshold 3.9600) at step 29: bonded 1, next step 0",PASS
+D,"p 0.5, v 0.5: bond holds","max d 2.8405 < threshold 3.3000, bond kept",PASS
+E,"max_cell_bonds 2, hub first (smallest id)","hub bonds after 1 and 5 steps: [6, 6], expected 6",PASS
+E,"max_cell_bonds 2, hub last (largest id)","hub bonds after 1 and 5 steps: [2, 2], expected 2",PASS
+F,rate 0: no bonds,0 bonds,PASS
+F,mean aggregate size non-decreasing in rate,1.00 1.17 1.28 1.62 3.47 8.93,PASS

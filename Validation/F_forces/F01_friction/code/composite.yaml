@@ -1,5 +1,5 @@
 # F01 friction - base condition (run_friction.py sweeps gamma and dt).
-# One sphere (r = 0.5 um, m = 0.5236) in a 20 um periodic box, started at
+# One sphere (r = 0.5 um; base mass pi r^3 = 0.3927) in a 20 um periodic box, started at
 # v = (1, 0, 0) um/s, with ONLY the friction force (-gamma v). Recorded every
 # step so the trajectory can be compared with the engine's own update.
 name: F01_friction

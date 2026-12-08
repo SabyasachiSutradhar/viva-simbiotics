@@ -1,6 +1,8 @@
 # F11: `eps_adhesion` (an EPS attraction set by each cell's eps level)
 
-**Verdict: PASS.** All 13 cases match the documented formula to within 2×10⁻¹¹ of `strength`, and every group's forces sum to zero. The first run of this test found that `max_bonds` broke Newton's third law. The engine was changed on 2026-12-03 to a symmetric "mutual nearest" rule, and the results below are from the rerun (see Conclusion, point 1).
+**Verdict: PASS (mode updated).** All 13 cases match the documented formula to within 5×10⁻¹² of `strength`, and every group's forces sum to zero (within 1.3×10⁻¹¹).
+
+**Modes.** `eps_adhesion` and per-cell eps levels are port extensions, so base refuses them. The case runs in updated mode only, with viscosity 1 pN s/µm² and temperature 0. The first run of this test found that `max_bonds` broke Newton's third law. The engine was changed on 2026-12-03 to a symmetric "mutual nearest" rule, and the results below are from the rerun (see Conclusion, point 1).
 
 ## Goal
 
@@ -38,27 +40,29 @@ attractive, along the line of centres. When `max_bonds` = n > 0, a pair acts onl
 
 ## Measurement
 
-One step from rest. The force on each node is F = m_node·Δx/dt².
+One step of the overdamped update, Δx = dt·M·F, with no noise at temperature 0.
+- A sphere: M = 1/γ, γ = 6πηr, so F = γ·Δx/dt.
+- A rod end node: M = uu/g_par + (I − uu)/g_perp, with u the rod axis at the start of the step and g_par, g_perp the slender-body drag of one end node (`vk.rod_cap_drag`; 6.69 and 8.13 pN s/µm here). So F = [g_par·uu + g_perp·(I − uu)]·Δx/dt.
 
 ## Results
 
 | Case | Max error (/ strength) | Sum of forces | Note |
 |---|---|---|---|
-| (a) all 6 level pairs, hill 1 | ≤ 2.0e-11 | ≤ 3.1e-12 | amplitude = e_i + e_j; default eps 0.3 is used where no level is set |
-| (a) (1, 1), hill 4 | 2.0e-11 | 0 | sigmoidal, half-strength at r = K |
-| (b) `max_bonds` 0 and 4 | 1.9e-11 | 7.4e-11 | identical: every partner within range pulls |
+| (a) all 6 level pairs, hill 1 | ≤ 4.4e-12 | ≤ 4.5e-12 | amplitude = e_i + e_j; default eps 0.3 is used where no level is set |
+| (a) (1, 1), hill 4 | 4.1e-12 | 0 | sigmoidal, half-strength at r = K |
+| (b) `max_bonds` 0 and 4 | 4.0e-12 | 1.3e-11 | identical: every partner within range pulls |
 | (b) `max_bonds` 1 | 4.0e-12 | 0 (was 1.07) | hub and the r = 1.0 partner pull each other (1.5); the other three partners feel nothing |
-| (b) `max_bonds` 2 | 2.2e-11 | 0 (was 2.30) | hub pulled by the r = 1.0 and 1.4 partners; the r = 1.8 and 2.2 partners feel nothing |
-| (c) rod end-on | 8.3e-12 | 0 | only cap 1 pulled (0.9); cap 0 out of range |
-| (c) rod side-on | 2.0e-11 | 0 | each cap 0.878, sphere 1.349 |
+| (b) `max_bonds` 2 | 4.2e-12 | 1.3e-11 (was 2.30) | hub pulled by the r = 1.0 and 1.4 partners; the r = 1.8 and 2.2 partners feel nothing |
+| (c) rod end-on | 2.4e-12 | 0 | only cap 1 pulled (0.9); cap 0 out of range |
+| (c) rod side-on | 2.0e-12 | 0 | each cap 0.878, sphere 1.349 |
 
-The errors of about 10⁻¹¹ are rounding in Δx/dt² for cells about 90 µm from the origin. They are not a model difference.
+The errors of a few 10⁻¹² are rounding in γ·Δx/dt for cells about 90 µm from the origin. They are not a model difference.
 
-`figures/eps_adhesion.svg`:
+`figures/updated/eps_adhesion.svg`:
 - Left: the profile for every level pair and both hill exponents, with the engine as symbols and the formula as lines.
 - Right: |F| on each node of the hub group for each `max_bonds`, with bars for the engine and ticks for the prediction.
 
-Data: `data/eps_adhesion.csv`.
+Data: `data/updated/eps_adhesion.csv`.
 
 ## Conclusion
 

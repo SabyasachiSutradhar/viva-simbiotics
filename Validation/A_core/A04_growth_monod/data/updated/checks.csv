@@ -1,0 +1,58 @@
+part,check,result,verdict
+A,"g 0.0002: mass linear, m0 + g t",max |dm| 5.3e-14,PASS
+A,g 0.0002: divides at step ceil((2V_b - m_b)/(g dt)) + 1,"step 10473 (t = 2618.25 s), predicted 10473",PASS
+A,g 0.0002: mass conserved at division,1.047248775598 vs 1.047248775598,PASS
+A,g 0.0002: density 1 (mass = volume),max |m/V - 1| 1.5e-09,PASS
+A,"g 0.0005: mass linear, m0 + g t",max |dm| 1.6e-13,PASS
+A,g 0.0005: divides at step ceil((2V_b - m_b)/(g dt)) + 1,"step 4190 (t = 1047.5 s), predicted 4190",PASS
+A,g 0.0005: mass conserved at division,1.047348775598 vs 1.047348775598,PASS
+A,g 0.0005: density 1 (mass = volume),max |m/V - 1| 1.5e-09,PASS
+A,"g 0.001: mass linear, m0 + g t",max |dm| 5.3e-14,PASS
+A,g 0.001: divides at step ceil((2V_b - m_b)/(g dt)) + 1,"step 2096 (t = 524 s), predicted 2096",PASS
+A,g 0.001: mass conserved at division,1.047598775598 vs 1.047598775598,PASS
+A,g 0.001: density 1 (mass = volume),max |m/V - 1| 1.5e-09,PASS
+A,"split: mother's share uniform on [0.4, 0.6]","800 cells; share 0.401-0.599, mean 0.4934, KS p = 0.044",PASS
+A,deviation 0.5: mean gain = g t,2.507116e-02 vs 2.500000e-02 (+1.97 s.e.),PASS
+A,deviation 0.5: spread = sqrt(n) 2 g d dt/sqrt(12),s.d. 6.992e-04 vs 7.217e-04 (ratio 0.969),PASS
+B,S = 0.1: interval = 256 steps,every interval,PASS
+B,S = 0.1: lineage X = sum m (1 + mu dt)^256,max rel err 8.2e-15 (through 0 divisions),PASS
+B,"S = 0.1: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+B,S = 0.1: grows with Monod's mu of the record before,"every cell in the map; 0 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 0 % off",PASS
+B,S = 0.1: uptake = sum V expm1(mu T) / Y,max rel err 1.8e-16,PASS
+B,S = 0.25: interval = 256 steps,every interval,PASS
+B,S = 0.25: lineage X = sum m (1 + mu dt)^256,max rel err 1.4e-14 (through 0 divisions),PASS
+B,"S = 0.25: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+B,S = 0.25: grows with Monod's mu of the record before,"every cell in the map; 0 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 0 % off",PASS
+B,S = 0.25: uptake = sum V expm1(mu T) / Y,max rel err 2.6e-16,PASS
+B,S = 0.5: interval = 256 steps,every interval,PASS
+B,S = 0.5: lineage X = sum m (1 + mu dt)^256,max rel err 3.8e-15 (through 8 divisions),PASS
+B,"S = 0.5: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+B,S = 0.5: grows with Monod's mu of the record before,"every cell in the map; 8 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 0 % off",PASS
+B,S = 0.5: uptake = sum V expm1(mu T) / Y,max rel err 2.8e-16,PASS
+B,S = 1: interval = 256 steps,every interval,PASS
+B,S = 1: lineage X = sum m (1 + mu dt)^256,max rel err 2.7e-14 (through 15 divisions),PASS
+B,"S = 1: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+B,S = 1: grows with Monod's mu of the record before,"every cell in the map; 14 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 0 % off",PASS
+B,S = 1: uptake = sum V expm1(mu T) / Y,max rel err 3.3e-16,PASS
+B,S = 2: interval = 256 steps,every interval,PASS
+B,S = 2: lineage X = sum m (1 + mu dt)^256,max rel err 6.2e-15 (through 24 divisions),PASS
+B,"S = 2: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+B,S = 2: grows with Monod's mu of the record before,"every cell in the map; 24 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 0 % off",PASS
+B,S = 2: uptake = sum V expm1(mu T) / Y,max rel err 4.7e-16,PASS
+B,S = 5: interval = 256 steps,every interval,PASS
+B,S = 5: lineage X = sum m (1 + mu dt)^256,max rel err 2.6e-14 (through 50 divisions),PASS
+B,"S = 5: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+B,S = 5: grows with Monod's mu of the record before,"every cell in the map; 48 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 0 % off",PASS
+B,S = 5: uptake = sum V expm1(mu T) / Y,max rel err 3.6e-16,PASS
+B,S = 20: interval = 256 steps,every interval,PASS
+B,S = 20: lineage X = sum m (1 + mu dt)^256,max rel err 2.8e-14 (through 67 divisions),PASS
+B,"S = 20: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+B,S = 20: grows with Monod's mu of the record before,"every cell in the map; 65 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 0 % off",PASS
+B,S = 20: uptake = sum V expm1(mu T) / Y,max rel err 4.4e-16,PASS
+D,specific batch S0 = 30: interval = 256 steps,every interval,PASS
+D,specific batch S0 = 30: lineage X = sum m (1 + mu dt)^256,max rel err 2.9e-14 (through 42 divisions),PASS
+D,"specific batch S0 = 30: mu = Monod(S), capped, exact",max rel err 0.0e+00,PASS
+D,specific batch S0 = 30: grows with Monod's mu of the record before,"every cell in the map; 42 cell-intervals on an inherited, one-interval-older mu (cells Monod had not seen), up to 31 % off",PASS
+D,specific batch S0 = 30: uptake = sum V expm1(mu T) / Y,max rel err 4.5e-16,PASS
+D,specific batch S0 = 30: reservoir S - uptake,max err 1.1e-14,PASS
+D,nutrient never negative,min S 0.000e+00,PASS

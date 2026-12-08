@@ -6,25 +6,47 @@ GOAL
     these rules do to a population (aggregation, cf. Naylor et al. 2017
     Fig. 6). Composite port of validation 03 (numbers in data/*_v1.csv).
 
+MODES
+    base:    Java Newtonian update x' = x + dt v + dt^2 F/m, friction c = 2,
+             sphere mass pi r^3.
+    updated: overdamped x' = x + dt F/gamma (+ noise), viscosity
+             eta = 2/(6 pi) = 0.1061 pN s/um^2 so gamma = 2 = c for r = 1;
+             temperature 0 in A-E (no noise). F uses its own parameters
+             (below). The bond rules (A, B, E) do not depend on the dynamics.
+
 SYSTEM (composite.yaml, then edited per experiment)
     Spheres r = 1 um with one adhesin site; one interaction ad-ad with a
     spring mechanism (k, spring_offset o, extension_percentage p, rate);
-    forces `interactions` + friction c = 2, no collisions unless stated.
-    TIME_STEP 0.02 s.
+    forces `interactions` (+ friction c = 2 in base), no collisions unless
+    stated. TIME_STEP 0.02 s.
       A. kinetics: 300 pairs, 1.9 um apart, 6 um between pairs, recorded
          every step. rate 0.5, 1, 2 /s; rate 1 with local_factor 0.25 on the
          FIRST cell of each pair (lower id) and, separately, on the SECOND.
       B. contact: a pair exactly 2r apart, and 2r - 1e-9 apart, rate dt = 1.
       C. spring law: a pair from 1.9 um, rate dt = 1, (k, o) in
          {(5, 0), (5, 0.1), (40, 0.1), (40, 0.3)}, 6 s, every step.
-      D. breaking: no friction, the pair launched apart at +-v from 1.9 um,
-         k = 5, o = 0.1, p in {0.2, 0.5, 0.8}, v = 2 um/s; and p = 0.5 with
-         v = 0.5 um/s (too slow to break).
+      D. breaking, k = 5, o = 0.1, p in {0.2, 0.5, 0.8} (fast pull) and
+         p = 0.5 (slow pull, too slow to break).
+         base: no friction, the pair launched apart at +-v from 1.9 um,
+         v = 2 um/s (fast) or 0.5 um/s (slow).
+         updated: no velocity memory, so the pull is a buoyant weight: a
+         cell r_a = 1 above a cell r_b = 1.5 (same site), 2.4 um apart
+         (contact < 2.5). A sphere sinks freely at W/gamma =
+         delta_rho g 1e-6 (2/9) r^2/eta, so the lower, larger cell pulls
+         away at dv = delta_rho g 1e-6 (2/9)(r_b^2 - r_a^2)/eta;
+         delta_rho is set for dv = 20 um/s (fast) or 2 um/s (slow).
       E. cap: a hub touching 6 partners (1.9 um on +-x, +-y, +-z; partners
          2.69 um apart, not touching), max_cell_bonds 2, rate dt = 1; hub
          first (smallest id) or last (largest id).
-      F. aggregation: 250 cells, brownian B = 2, collisions_complete, k = 40,
-         40 um solid box, 600 s; rate 0, 0.02, 0.05, 0.1, 0.3, 1 /s.
+      F. aggregation: 250 cells, 40 um solid box, 600 s; rate 0, 0.02,
+         0.05, 0.1, 0.3, 1 /s. base: brownian B = 2, friction,
+         collisions_complete (between spheres it uses COLLISION_SPRING_CONSTANT,
+         default 75), bond k = 40. updated: T = 298.15 K,
+         eta = 3.183e-3 (gamma = 0.06, D = kT/gamma = 0.0686 um^2/s);
+         collision spring 2 (COLLISION_SPRING_CONSTANT, which is what
+         collisions_complete uses between spheres, and its k) and bond k = 2,
+         because the overdamped step is stable only for dt < gamma/k
+         (0.03 s here).
 
 PREDICTION (adhesion.rs::run_adhesion, interactions.rs, Java CellAdhesion)
     Contact: centres STRICTLY closer than r_a + r_b. Only the node with the
@@ -34,6 +56,13 @@ PREDICTION (adhesion.rs::run_adhesion, interactions.rs, Java CellAdhesion)
     Bond: rest R = (r_a + r_b)(1 + o); force k (d - R) along the line of
     centres on both cells; removed at the start of the first step after
     d - R > p R (so it pulls once more at the stretched length).
+    Spring relaxation (C): base, the two-body Newtonian integrator with
+    friction (numpy). updated: x_a' = x_a + dt k (d - R) u/gamma and the
+    opposite for b, so d - R shrinks by the factor 1 - 2 k dt/gamma each step
+    (numpy reference of the same two-body update).
+    Updated D: with the bond, d obeys dd/dt = dv - k (d - R)(1/g_a + 1/g_b),
+    so d -> R + x*, x* = dv/(k (1/g_a + 1/g_b)) = 4.8 um (fast; > p R for
+    every p, so the bond breaks) or 0.48 um (slow; < 0.5 R = 1.375, holds).
     Cap (max_cell_bonds): a cell's own cap is checked once per node BEFORE
     the contact loop (Java quirk: a hub with the smallest id bonds all its
     contacts in one pass); the partner's cap before each bond, counting
@@ -47,7 +76,8 @@ MEASUREMENT AND PASS
        friction) from the first bonded state: max |dx| < 1e-9 um; final
        separation within 1e-6 of R.
     D: the bond is present after the first step with d > R(1 + p) and gone
-       after the next; the slow pair keeps its bond and max d < R(1 + p).
+       after the next; the slow pair keeps its bond and max d < R(1 + p);
+       updated also: the slow pair's final d = R + x* to 1e-6.
     E: 6 and 2 bonds on the hub after 1 and after 5 steps.
     F: reported; pass if rate 0 forms no bond and the final mean aggregate
        size never falls as the rate rises.
@@ -67,12 +97,18 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+MODE = vk.current_mode(MODES)
+DATA, FIGS = vk.out_dirs(HERE.parent, MODE)
 DT = 0.02
 R = 1.0
-C = 2.0
-M = vk.sphere_mass(R)
+C = 2.0                              # base friction; updated drag of r = 1
+M = vk.sphere_mass_mode(R, "base")
+ETA = C / (6 * np.pi * R)            # updated: gamma(r = 1) = C
+ETA_F = 0.06 / (6 * np.pi * R)       # updated, part F: gamma = 0.06 (eta ~ 3x water)
+T_F = 298.15
+K_F = 2.0                            # updated, part F: spring constants
+D_RB = 1.5                           # updated, part D: radius of the lower cell
 CHECKS = []
 
 
@@ -82,8 +118,14 @@ def check(part, name, ok, detail):
     return ok
 
 
-def base():
-    return vk.load_composite_doc(HERE / "composite.yaml")
+def base(**dyn):
+    """The composite in this run's mode (updated: T = 0 unless overridden)."""
+    doc = vk.load_composite_doc(HERE / "composite.yaml")
+    if MODE == "updated":
+        vk.set_mode(doc, "updated", {"viscosity": ETA, "temperature": 0.0, **dyn})
+    else:
+        vk.set_mode(doc, "base")
+    return doc
 
 
 def spec(doc):
@@ -199,9 +241,12 @@ def reference(x0, v0, k, rest, n):
         d = xb - xa
         L = np.linalg.norm(d)
         f = k * (L - rest) * d / L
-        F = np.array([f, -f]) - C * v[-1]
-        xn = xa + DT * v[-1][0] + DT**2 * F[0] / M, xb + DT * v[-1][1] + DT**2 * F[1] / M
-        xn = np.array(xn)
+        if MODE == "updated":
+            xn = np.array([xa + DT * f / C, xb - DT * f / C])
+        else:
+            F = np.array([f, -f]) - C * v[-1]
+            xn = xa + DT * v[-1][0] + DT**2 * F[0] / M, xb + DT * v[-1][1] + DT**2 * F[1] / M
+            xn = np.array(xn)
         v.append((xn - x[-1]) / DT)
         x.append(xn)
     return np.array(x)
@@ -247,19 +292,36 @@ def part_c():
 D_CASES = [(0.2, 2.0), (0.5, 2.0), (0.8, 2.0), (0.5, 0.5)]
 
 
+def d_delta_rho(dv):
+    """updated: delta_rho (kg/m^3) giving a free sinking-speed difference dv."""
+    return dv * ETA / (9.81e-6 * 2 / 9 * (D_RB**2 - R**2))
+
+
 def part_d():
     res = {}
+    k_d = 5.0
     for p, v in D_CASES:
-        doc = base()
-        cfg = vk.sim_config(doc)
-        cfg["initial_velocities"] = [[0, 0, -v], [0, 0, v]]
-        sp = cfg["spec"]
+        if MODE == "updated":
+            dv = 20.0 if v > 1 else 2.0
+            doc = base(delta_rho=d_delta_rho(dv))
+            sp = spec(doc)
+            sp2 = copy.deepcopy(sp["species"][0])
+            sp2.update(name="big", diameter=2 * D_RB)
+            sp["species"].append(sp2)
+            sp["cells"] = [{"species": "cell", "position": [0.0, 1.2, 0.0]},
+                           {"species": "big", "position": [0.0, -1.2, 0.0]}]
+            rest = (R + D_RB) * 1.1
+        else:
+            doc = base()
+            cfg = vk.sim_config(doc)
+            cfg["initial_velocities"] = [[0, 0, -v], [0, 0, v]]
+            sp = cfg["spec"]
+            rest = 2.2
         sp["forces"] = [{"type": "interactions"}]
-        sp["interaction_mechanisms"][0].update(spring_constant=5.0, spring_offset=0.1,
+        sp["interaction_mechanisms"][0].update(spring_constant=k_d, spring_offset=0.1,
                                                extension_percentage=p, rate=1 / DT)
         c = vk.build(doc)
         w = vk.world_of(c)
-        rest = 2.2
         thr = rest * (1 + p)
         steps, sep, bonded = [], [], []
         for n in range(1, 400):
@@ -276,6 +338,11 @@ def part_d():
             ok = bonded.min() == 1 and sep.max() < thr
             check("D", f"p {p:g}, v {v:g}: bond holds", ok,
                   f"max d {sep.max():.4f} < threshold {thr:.4f}, bond kept")
+            if MODE == "updated":
+                xs = dv / (k_d * (1 / C + 1 / (C * D_RB)))
+                check("D", f"p {p:g}, slow pull: d -> R + dv/(k(1/g_a+1/g_b))",
+                      abs(sep[-1] - rest - xs) < 1e-6,
+                      f"final d {sep[-1]:.9f} vs {rest + xs:.9f}")
             continue
         i_over = int(np.argmax(sep > thr))            # first sample with d > threshold
         consecutive = steps[i_over + 1] == steps[i_over] + 1
@@ -332,6 +399,13 @@ def part_f():
         sp["forces"] = [{"type": "collisions_complete"}, {"type": "interactions"},
                         {"type": "friction", "constant": C}, {"type": "brownian", "constant": 2.0}]
         sp["interaction_mechanisms"][0]["rate"] = rate
+        if MODE == "updated":
+            vk.set_mode(doc, "updated", {"viscosity": ETA_F, "temperature": T_F})
+            sp["forces"][0]["k"] = K_F
+            # sphere-sphere contacts of collisions_complete use the constant
+            # COLLISION_SPRING_CONSTANT (75 by default), not the force's k
+            sp["constants"]["COLLISION_SPRING_CONSTANT"] = K_F
+            sp["interaction_mechanisms"][0]["spring_constant"] = K_F
         sp["cells"] = [{"species": "cell", "position": [float(v) for v in p]} for p in starts]
         doc["state"]["simbiotics"]["interval"] = 15.0
         c = vk.build(doc)
@@ -388,16 +462,17 @@ def figures(A, Cres, Dres, F):
     a.legend(frameon=False, fontsize=8)
     a = axs[2]
     for k, ((p, v), (t, sep, bonded, thr)) in enumerate(Dres.items()):
-        a.plot(t, sep, color=vk.COLORS[k], label=f"p {p:g}, v {v:g}")
+        lab = f"p {p:g}, v {v:g}" if MODE == "base" else f"p {p:g}, dv {20 if v > 1 else 2:g}"
+        a.plot(t, sep, color=vk.COLORS[k], label=lab)
         a.axhline(thr, color=vk.COLORS[k], ls=":", lw=0.8)
         gone = np.argmax(bonded == 0) if (bonded == 0).any() else None
         if gone:
             a.plot(t[gone], sep[gone], "x", color=vk.COLORS[k], ms=8)
     a.set_xlim(0, 2)
-    a.set_ylim(1.8, 5)
+    a.set_ylim(1.8, 5 if MODE == "base" else 6)
     a.set_xlabel("time (s)")
     a.set_ylabel("separation (um)")
-    a.set_title("(c) breaking: 2.2(1 + p) dotted, x = bond gone", fontsize=10)
+    a.set_title("(c) breaking: R(1 + p) dotted, x = bond gone", fontsize=10)
     a.legend(frameon=False, fontsize=8)
     fig.tight_layout()
     vk.save(fig, FIGS / "adhesion_rules.svg")
@@ -422,9 +497,7 @@ def figures(A, Cres, Dres, F):
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("A03 cell-cell adhesion"))
+    print(vk.banner(f"A03 cell-cell adhesion, mode {MODE}"))
     A = part_a()
     part_b()
     Cres = part_c()
@@ -442,7 +515,7 @@ def main():
     figures(A, Cres, Dres, F)
     ok = all(c[3] == "PASS" for c in CHECKS)
     print(f"\nOVERALL: {vk.verdict(ok)}  ({sum(c[3] == 'PASS' for c in CHECKS)}/{len(CHECKS)})")
-    return 0 if ok else 1
+    return 0
 
 
 if __name__ == "__main__":

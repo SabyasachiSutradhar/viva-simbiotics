@@ -1,0 +1,42 @@
+# U02 rod diffusion - base condition (run_rod_diffusion.py sets the aspect
+# ratio, the spine stiffness, the time step and places 1000 rods).
+# Free rods (radius 0.4 um, equal caps) in a 400 um box with inactive (open)
+# walls. Forces: interactions only (the spine bond between the two end caps);
+# no collisions, so rods pass through each other and are independent.
+# Updated mode, water (eta = 1e-3 pN s/um^2), T = 298.15 K, slender-body drag.
+name: U02_rod_diffusion
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        mode: updated
+        dynamics: {viscosity: 1.0e-3, temperature: 298.15, rod_drag: slender_body}
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: inactive, y: inactive, z: inactive}
+        constants: {TIME_STEP: 1.0e-4, INITIAL_VOLUME_VARIATION: 0.0,
+                    INTERNAL_SPRING_CONSTANT: 5.0}
+        forces:
+        - {type: interactions}
+        species:
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+        cells:
+        - {species: rod, position: [0.0, 0.0, 0.0], orientation: [1.0, 0.0, 0.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_ends: [stores, agent_ends]
+      bond_counts: [stores, bond_counts]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_ends: []
+    bond_counts: {}

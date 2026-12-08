@@ -1,0 +1,15 @@
+part,check,detail,verdict
+A,mass grows by g dt per step,max |m - m_pred| 0.0e+00,PASS
+A,division step = C,step 45039 vs C = 45039 (703.73 s); m before = 2.680830 >= m_thr 2.680826,PASS
+A,"daughters each m_div / 2, length L_d","1.340430486, 1.340430486 vs 1.340430486; L_d = 2.1334 (L_b 2.0); lost m_div - sum = 0.000000",PASS
+B,"node positions (mother inner, daughter both)",max error 0.0e+00,PASS
+B,mother outer end jitter within +-0.01,"jitter (-0.0003, +0.0077, -0.0005)",PASS
+B,both masses m/2 (ratio 0.3 ignored),"1.337305, 1.337305; mother had 2.674611",PASS
+B,inner ends 2 r apart (caps touch),0.800000000000,PASS
+B,outer span grows by (2 - c) r (two new caps),span 4.8042 -> 5.0568 (L + 2r -> 2 L_d + 4r = L + (4 - c) r; growth 0.2526 vs 0.2667),PASS
+C,N(t) and every cell mass = per-step prediction,"5 doublings at steps [45039, 87933, 130827, 173721, 216615]; cycles [45039, 42894, 42894, 42894, 42894]; N = 32; max |m - m_pred| 0e+00",PASS
+C,mass conserved: total = m_0 + g dt sum N,max rel dev 0.0e+00; total 56.678986 vs 56.678986,PASS
+C,monolayer (z = 0),max |z| 0.0e+00,PASS
+D,no bond dropped or broken at division,"2 division steps; ended counter changes [0, 0]",PASS
+D,every cell bonded after each division,"min bonds per cell [2, 2]; bonds [4, 10]",PASS
+D,"bonds = formed - ended, every step","23 formed, 0 ended (detached or beyond range), 23 live; max surface gap seen 0.4001 um (range 0.5)",PASS

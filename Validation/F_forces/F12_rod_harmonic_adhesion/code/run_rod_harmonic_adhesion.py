@@ -21,8 +21,12 @@ SYSTEM (composite.yaml, then probe pairs placed here, 20 um apart)
           (b 1.2 above a, turned 30 deg out of a's axis); T (b
           along y, near cap 0.5 um above a); tip to tip collinear, gap 0.5;
       (d) release: the 30-deg pair at axis distance 0.8 (touching), plus
-          collisions_complete (k 100) and friction (2.0), run for 20 s.
+          collisions_complete (k 100), run for T_RELEASE = 80 s.
     TIME_STEP 0.01 s.
+    MODE: updated only (rod_harmonic_adhesion and per-cell eps levels are
+    port extensions; base refuses them). Dynamics: viscosity ETA = 1
+    pN s/um^2, temperature 0 (no noise). The drag of the overdamped update
+    replaces the friction force (2.0) the base-era release used.
 
 PREDICTION (rodfield.rs header; written out independently below)
     Rod a = the lower-index rod. Project b's caps onto a's axis -> [sb0, sb1];
@@ -36,12 +40,19 @@ PREDICTION (rodfield.rs header; written out independently below)
         e = clip(mean(e_a, e_b), 0, 1), unset level = 0.
     Rod a's caps get (1-s) F_i, s F_i; rod b's caps get -(1-t) F_i, -t F_i.
 
-MEASUREMENT / PASS
-    (a)-(c): one step from rest, F = m_node dx / dt^2; every cap force within
+MEASUREMENT / PASS (updated)
+    (a)-(c): one step of the overdamped update moves a rod end node by
+    dx = dt M F with M = uu/g_par + (I - uu)/g_perp (u = the rod's axis at
+    the start of the step, g_par, g_perp from vk.rod_cap_drag); T = 0, so
+    F = [g_par uu + g_perp (I - uu)] dx / dt. Every cap force within
     1e-9 (relative to strength) of the prediction; net force and net torque
     (sum of x_node x F_node) of each pair within 1e-9.
     (d): the angle between the rods falls monotonically from 30 deg to under
-    5 deg (near parallel the torque goes as angle^2, so the tail is ~1/t).
+    5 deg by T_RELEASE (near parallel the torque goes as angle^2, so the
+    tail is ~1/t). Time scale: the turning rate goes as strength / drag.
+    The base-era run used friction 2 per node and got under 5 deg in 20 s;
+    here each node's drag is g_par = 6.69, g_perp = 8.13 pN s/um (ETA = 1),
+    3.3 to 4 times more, so the same angle needs about 4 x 20 = 80 s.
 
 Run:  PYTHONPATH=$PWD python Validation/F_forces/F12_rod_harmonic_adhesion/code/run_rod_harmonic_adhesion.py
 """
@@ -56,12 +67,14 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("updated",)
+ETA = 1.0                                   # pN s / um^2
+DYNAMICS = {"viscosity": ETA, "temperature": 0.0}
 DT = 0.01
 STRENGTH, REST, RANGE, RAD = 30.0, 0.8, 1.0, 0.4
 SLOT = 20.0
 TOL = 1e-9
+T_RELEASE = 80.0
 
 
 def closest_st(a0, a1, b0, b1):
@@ -144,20 +157,33 @@ def build_doc(pairs, extra_forces=()):
         assert set_idx == list(range(len(set_idx))), "unset levels must come last"
     spec["cells"] = [c for c, _l in cells]
     cfg["initial_eps_levels"] = [lev for _c, lev in cells if lev is not None]
+    vk.set_mode(doc, "updated", dynamics=DYNAMICS)
     return doc
+
+
+def node_force(x0, x1):
+    """Updated mode, T = 0: the force on the two end nodes of a rod from
+    their first step, inverting dx = dt M F."""
+    x0, x1 = np.asarray(x0, float), np.asarray(x1, float)
+    dx = x1 - x0
+    axis = x0[1] - x0[0]
+    spine = np.linalg.norm(axis)
+    u = axis / spine
+    g_par, g_perp = vk.rod_cap_drag(ETA, RAD, spine)
+    d_par = (dx @ u)[:, None] * u
+    return (g_par * d_par + g_perp * (dx - d_par)) / DT
 
 
 def probe(pairs):
     comp = vk.build(build_doc(pairs))
-    rec = vk.record(comp, DT, DT, ["agent_masses", "agent_ends"])
+    rec = vk.record(comp, DT, DT, ["agent_ends"])
     e0, e1 = rec["agent_ends"][0], rec["agent_ends"][1]
-    m = rec["agent_masses"][0]
     out = []
     for pi, ((_c, _a, la), (_c2, _b, lb)) in enumerate(pairs):
         i, j = 2 * pi, 2 * pi + 1
         a, b = np.array(e0[i]), np.array(e0[j])
-        fa = vk.probe_force(a, np.array(e1[i]), m[i] / 2, DT)
-        fb = vk.probe_force(b, np.array(e1[j]), m[j] / 2, DT)
+        fa = node_force(a, np.array(e1[i]))
+        fb = node_force(b, np.array(e1[j]))
         fe = np.vstack([fa, fb])
         fp = predict(a, b, la, lb)
         x = np.vstack([a, b])
@@ -169,9 +195,9 @@ def probe(pairs):
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F12 rod_harmonic_adhesion"))
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F12 rod_harmonic_adhesion (mode {mode})"))
     X = np.array([1.0, 0, 0])
     rows, all_ok = [], True
 
@@ -226,10 +252,9 @@ def main():
     ang = 30.0
     pair = [((np.zeros(3), X, 1.0),
              (np.array([0, 0, 0.8]), rot_z(ang), 1.0))]
-    doc = build_doc(pair, [{"type": "collisions_complete", "k": 100.0},
-                           {"type": "friction", "constant": 2.0}])
+    doc = build_doc(pair, [{"type": "collisions_complete", "k": 100.0}])
     comp = vk.build(doc)
-    rec = vk.record(comp, 20.0, 0.1, ["agent_ends"])
+    rec = vk.record(comp, T_RELEASE, 0.1, ["agent_ends"])
     angles, seps = [], []
     for ends in rec["agent_ends"]:
         a, b = np.array(ends[0]), np.array(ends[1])
@@ -239,13 +264,13 @@ def main():
         seps.append(np.linalg.norm(a.mean(axis=0) - b.mean(axis=0)))
     angles = np.array(angles)
     mono = bool(np.all(np.diff(angles) <= 1e-9))
-    late = rec["time"] >= 10.0
+    late = rec["time"] >= T_RELEASE / 2
     slope, icpt = np.polyfit(rec["time"][late], 1 / angles[late], 1)
     resid = 1 / angles[late] - (slope * rec["time"][late] + icpt)
     r2 = 1 - resid.var() / (1 / angles[late]).var()
     ok = angles[0] > 29 and mono and angles[-1] < 5.0
     all_ok &= ok
-    print(f"(d) release at 30 deg: angle {angles[0]:.1f} -> {angles[-1]:.2f} deg after 20 s "
+    print(f"(d) release at 30 deg: angle {angles[0]:.1f} -> {angles[-1]:.2f} deg after {T_RELEASE:g} s "
           f"(monotonic: {mono}); centre distance {seps[0]:.3f} -> {seps[-1]:.3f}; "
           f"late tail 1/angle linear in t, R^2 = {r2:.4f}  {vk.verdict(ok)}")
     vk.write_csv(DATA / "rod_harmonic_adhesion_release.csv", ["time", "angle_deg", "centre_distance"],
@@ -265,11 +290,11 @@ def main():
     a.legend(frameon=False, fontsize=9)
     b.plot(rec["time"], angles, "-", color=vk.COLORS[1], label="engine")
     tt = rec["time"][late]
-    b.plot(tt, 1 / (slope * tt + icpt), "--", color="k", lw=1, label="1/(a t + b) fit, t >= 10 s")
+    b.plot(tt, 1 / (slope * tt + icpt), "--", color="k", lw=1, label=f"1/(a t + b) fit, t >= {T_RELEASE / 2:g} s")
     b.legend(frameon=False, fontsize=9)
     b.set_xlabel("time (s)")
     b.set_ylabel("angle between rods (deg)")
-    b.set_title("released 30 deg pair (+ contacts, friction)")
+    b.set_title("released 30 deg pair (+ contacts, overdamped)")
     fig.tight_layout()
     vk.save(fig, FIGS / "rod_harmonic_adhesion.svg")
     print(f"\nOVERALL: {vk.verdict(all_ok)}")

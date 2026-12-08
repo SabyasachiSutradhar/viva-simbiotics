@@ -8,26 +8,34 @@ GOAL
     probability per step, the per-cap limit (port extension
     `max_surface_bonds_per_cap`) against the Java per-cell limit, the spring
     force of a bond and the extension at which it breaks - by lifting cells
-    off the floor with a negative gravity.
+    off the floor with a negative buoyant weight (cells lighter than the
+    medium).
 
 SYSTEM (composite.yaml = the Ridges substrate set-up; edited per part)
     100 x 20 x 100 um box, x and z periodic, y solid; the floor (y = -10)
     carries "agar"; cells carry an "adhesin" site; mechanism k, extension
     percentage p, spring offset o, rate. Rods radius 0.4, spine 2.0, equal
-    caps; spheres r = 0.5. Forces: friction, gravity, interactions. dt 0.01 s.
-      A. kinetics and the range rule: 300 rods lying on the floor, rate 1/s:
-         per cap with gravity 0.1; per cap with gravity 0; per cap 0.1 um
-         above the floor with the default range and with surface_range 0.6;
-         Java per-cell mode resting on the floor with gravity 0.
-      B. limits, rate 100/s (a node in range bonds with certainty): 20 rods
-         with max_surface_bonds_per_cap 1, 2, 3; Java per-cell mode
-         (max_surface_bonds_per_cap 0, max_surface_bonds 3) for 20 rods and
-         20 spheres. 0.5 s.
-      C. lift-off: one sphere, rate 100/s, friction 2, gravity -G (upwards)
-         from the start, for (k, p, o) = (1, 0.5, 0), (1, 0.5, 0.1),
-         (2, 0.5, 0) and G = (0.25, 0.5, 0.75, 0.9, 1.1, 1.5) G*. 40 s.
+    caps; spheres r = 0.5. Forces: interactions. dt 0.01 s.
+    MODE: updated only (max_surface_bonds_per_cap is a port extension;
+    base refuses it). Dynamics: temperature 0; the base-era friction and
+    gravity forces are replaced by the drag (viscosity) and the buoyant
+    weight W = delta_rho V g 1e-6 pN along -y (V = node volume; a rod end
+    node carries half the rod).
+      A. kinetics and the range rule: 300 rods lying on the floor, rate 1/s,
+         viscosity 1: per cap with weight (W_PUSH = 0.05 pN per node, pushes
+         the caps onto the floor); per cap with no weight; per cap 0.1 um above
+         the floor with the default range and with surface_range 0.6; Java
+         per-cell mode resting on the floor with no weight.
+      B. limits, rate 100/s (a node in range bonds with certainty), weight
+         W_PUSH on every node: 20 rods with max_surface_bonds_per_cap 1, 2, 3;
+         Java per-cell mode (max_surface_bonds_per_cap 0, max_surface_bonds
+         3) for 20 rods and 20 spheres. 0.5 s.
+      C. lift-off: one sphere, rate 100/s, viscosity 0.5, an upward weight W
+         (negative delta_rho) from the start, for (k, p, o) = (1, 0.5, 0),
+         (1, 0.5, 0.1), (2, 0.5, 0) and W = (0.25, 0.5, 0.75, 0.9, 1.1, 1.5)
+         W*. 80 s.
       D. the Ridges rod (k 1, p 0.5, o 0, 1 bond per cap) lifted with
-         G = 0.8 G* and 1.2 G*.
+         W = 0.8 W* and 1.2 W* per cap.
 
 PREDICTION (adhesion.rs run_adhesion_per_node; interactions.rs update_bonds)
     Per-cap mode: a node whose centre is within surface_range (default its
@@ -36,12 +44,22 @@ PREDICTION (adhesion.rs run_adhesion_per_node; interactions.rs update_bonds)
     P(cap bonded) = 1 - (1 - rate dt)^N. A node beyond the range never does.
     Java per-cell mode: only on steps in which the node was pushed into the
     face, so a cell resting on the floor with no force on it never bonds.
+    Java anchors that bond 0.01 um inside the box with rest length r, so a
+    bonded node is pushed off the face by k 0.01 = 0.01 pN; it keeps
+    touching (and bonding on later steps) only if its weight exceeds that.
+    Base used gravity 0.1 (a weight m_n 0.1 = 0.04 pN for the sphere); here
+    W_PUSH = 0.05 pN per node (a realistic delta_rho = 100 kg/m^3 gives only
+    6e-4 pN, which the first bond lifts off the floor: 1 bond per node).
     The per-cap bond is anchored on the face below the node; rest length
     R = r (1 + o); force k (d - R) along the bond (two-sided); it breaks once
     d - R > p R.
-    Lift-off: in equilibrium k (d - R) = m_node G, so the bond holds iff
-    G < G* = k p R / m_node, and the node then sits at
-    y = floor + R + m_node G / k.
+    Lift-off (updated): the overdamped node relaxes to the force balance
+    k (d - R) = W (no inertia, so no overshoot), with W the upward weight of
+    the node. The bond holds iff W < W* = k p R, and the node then sits at
+    y = floor + R + W / k. The approach is geometric, (1 - k dt/gamma)^n,
+    with k/gamma >= 1/4.7 s here (sphere gamma = 6 pi 0.5 r = 4.71, rod end
+    node across its axis g_perp = 4.07), so after 80 s the residual is
+    below 1e-7 um.
 
 MEASUREMENT / PASS
     A. bonded fraction of caps vs step within 4 binomial s.e. (exactly 0
@@ -62,26 +80,44 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("updated",)
+ETA = 1.0                 # pN s / um^2, parts A, B
+ETA_LIFT = 0.5            # parts C, D (faster relaxation, rods still stable)
+RHO_WEIGHT = 100.0        # kg / m^3: a realistic weight, for comparison only
+W_PUSH = 0.05             # pN per node: keeps nodes pressed onto the floor
+G_ACC = 9.81
+T_LIFT = 80.0
 DT = 0.01
 FLOOR = -10.0
 R_ROD, R_BALL = 0.4, 0.5
 X = [1.0, 0.0, 0.0]
 
 
-def make(cells, gravity, friction=5.0, mech=None, limits=None):
+def node_volume(species):
+    """Volume carried by one node: a sphere, or half a rod."""
+    if species == "ball":
+        return 4.0 / 3.0 * np.pi * R_BALL ** 3
+    return 0.5 * (np.pi * R_ROD ** 2 * 2.0 + 4.0 / 3.0 * np.pi * R_ROD ** 3)
+
+
+def rho_for(weight, species):
+    """delta_rho (kg/m^3) giving a node of `species` the weight `weight` pN
+    along -y (negative weight = lifted)."""
+    return weight * 1e6 / (node_volume(species) * G_ACC)
+
+
+def make(cells, delta_rho, eta=ETA, mech=None, limits=None):
     """cells: list of (species, position). mech: mechanism overrides.
     limits: cell_adhesion overrides (both species)."""
     doc = vk.load_composite_doc(HERE / "composite.yaml")
     spec = vk.sim_config(doc)["spec"]
-    spec["forces"][0]["constant"] = friction
-    spec["forces"][1]["constant"] = gravity
     spec["interaction_mechanisms"][0].update(mech or {})
     for sp in spec["species"]:
         sp["behaviours"][0].update(limits or {})
     spec["cells"] = [{"species": s, "position": list(map(float, p)), **({"orientation": X} if s == "rod" else {})}
                      for s, p in cells]
+    vk.set_mode(doc, "updated", dynamics={"viscosity": eta, "temperature": 0.0,
+                                          "delta_rho": delta_rho, "g": G_ACC})
     comp = vk.build(doc)
     return comp, vk.world_of(comp)
 
@@ -95,11 +131,6 @@ def rod_grid(n, embed=0.001):
     side = int(np.ceil(np.sqrt(n)))
     return [("rod", [-45.0 + 90.0 * (k % side) / side, FLOOR + R_ROD - embed,
                      -45.0 + 90.0 * (k // side) / side]) for k in range(n)]
-
-
-def mass_of(species):
-    comp, _w = make([(species, [0.0, 0.0, 0.0])], 0.0)
-    return comp.state["simbiotics"]["instance"]._readout()["agent_masses"][0]
 
 
 def surface_bonds_per_cell(w):
@@ -117,12 +148,12 @@ def part_a(rows):
     p = rate * DT
     steps = np.arange(1, n_steps + 1)
     ramp = 1 - (1 - p) ** steps                    # an attempt every step from step 1
-    conds = [  # label, gravity, rest height above touching, limits, prediction
-        ("per cap, gravity 0.1", 0.1, 0.0, {}, ramp),
-        ("per cap, gravity 0", 0.0, 0.0, {}, ramp),
+    conds = [  # label, delta_rho, rest height above touching, limits, prediction
+        ("per cap, weight on", rho_for(W_PUSH, "rod"), 0.0, {}, ramp),
+        ("per cap, no weight", 0.0, 0.0, {}, ramp),
         ("per cap, 0.1 um above, default range", 0.0, 0.1, {}, 0 * ramp),
         ("per cap, 0.1 um above, range 0.6", 0.0, 0.1, {"surface_range": 0.6}, ramp),
-        ("Java per cell, gravity 0", 0.0, 0.0,
+        ("Java per cell, no weight", 0.0, 0.0,
          {"max_surface_bonds_per_cap": 0, "max_surface_bonds": 3}, 0 * ramp),
     ]
     out, ok_all = {}, True
@@ -158,7 +189,7 @@ def part_b(rows):
         cells = rod_grid(20) if sp == "rod" else \
             [("ball", [-45.0 + 20.0 * (k % 5), FLOOR + R_BALL - 0.001, -45.0 + 20.0 * (k // 5)])
              for k in range(20)]
-        comp, w = make(cells, 0.1, mech={"rate": 100.0}, limits=lim)
+        comp, w = make(cells, rho_for(W_PUSH, sp), mech={"rate": 100.0}, limits=lim)
         step_to(comp, w, 50)
         per = surface_bonds_per_cell(w)
         ok = bool(np.all(per == expect))
@@ -170,10 +201,11 @@ def part_b(rows):
 
 
 # ---------------------------------------------------------------- parts C, D
-def lift(species, mech, G, t_end=40.0):
+def lift(species, mech, W, t_end=T_LIFT):
+    """Lift one cell with an upward weight W pN per node."""
     r = R_BALL if species == "ball" else R_ROD
     cells = [(species, [0.0, FLOOR + r - 0.001, 0.0])]
-    comp, w = make(cells, -G, friction=2.0, mech={"rate": 100.0, **mech})
+    comp, w = make(cells, rho_for(-W, species), eta=ETA_LIFT, mech={"rate": 100.0, **mech})
     ys, ts = [], []
     n_end = int(round(t_end / DT))
     for n in range(1, n_end + 1, 10):
@@ -191,53 +223,53 @@ def lift(species, mech, G, t_end=40.0):
 def part_cd(rows):
     ok_all = True
     traces = []
-    mass_ball = mass_of("ball")
     sets = [("k 1, p 0.5, o 0", {"spring_constant": 1.0, "extension_percentage": 0.5, "spring_offset": 0.0}),
             ("k 1, p 0.5, o 0.1", {"spring_constant": 1.0, "extension_percentage": 0.5, "spring_offset": 0.1}),
             ("k 2, p 0.5, o 0", {"spring_constant": 2.0, "extension_percentage": 0.5, "spring_offset": 0.0})]
     for label, mech in sets:
         k, p, o = mech["spring_constant"], mech["extension_percentage"], mech["spring_offset"]
         R = R_BALL * (1 + o)
-        gstar = k * p * R / mass_ball
+        gstar = k * p * R
         for fG in (0.25, 0.5, 0.75, 0.9, 1.1, 1.5):
             G = fG * gstar
             nb, y_end, ts, ys, _w = lift("ball", mech, G)
             holds = fG < 1
-            y_pred = FLOOR + R + mass_ball * G / k
+            y_pred = FLOOR + R + G / k
             ok = (nb == 1) == holds and (not holds or abs(y_end - y_pred) < 1e-6)
             ok_all &= ok
-            print(f"C. sphere {label:<18} G = {fG:<4} G* ({G:.4f}): bond {'held' if nb else 'broke'}"
+            print(f"C. sphere {label:<18} W = {fG:<4} W* ({G:.4f} pN): bond {'held' if nb else 'broke'}"
                   + (f", height {y_end - FLOOR:.6f} (predicted {y_pred - FLOOR:.6f})" if nb else "")
                   + f"  {vk.verdict(ok)}")
             rows.append(("C", f"sphere {label}", fG, G, nb, y_end - FLOOR,
                          y_pred - FLOOR if holds else "", vk.verdict(ok)))
             if label == sets[0][0]:
-                traces.append((f"G = {fG:g} G*", ts, ys - FLOOR, y_pred - FLOOR if holds else None))
+                traces.append((f"W = {fG:g} W*", ts, ys - FLOOR, y_pred - FLOOR if holds else None))
     # D: the Ridges rod, one bond per cap
     mech = {"spring_constant": 1.0, "extension_percentage": 0.5, "spring_offset": 0.0}
-    m_rod = mass_of("rod")
-    gstar = 1.0 * 0.5 * R_ROD / (m_rod / 2)
+    gstar = 1.0 * 0.5 * R_ROD
     for fG in (0.8, 1.2):
         G = fG * gstar
         nb, y_end, _t, _y, _w = lift("rod", mech, G)
         holds = fG < 1
-        y_pred = FLOOR + R_ROD + (m_rod / 2) * G / 1.0
+        y_pred = FLOOR + R_ROD + G / 1.0
         ok = (nb == 2) == holds and (holds or nb == 0) and (not holds or abs(y_end - y_pred) < 1e-6)
         ok_all &= ok
-        print(f"D. Ridges rod (mass {m_rod:.4f}), G = {fG} G* ({G:.4f}): "
+        print(f"D. Ridges rod, W = {fG} W* ({G:.4f} pN per cap, delta_rho "
+              f"{rho_for(-G, 'rod'):.4g} kg/m^3): "
               f"{nb} cap bonds left" + (f", height {y_end - FLOOR:.6f} (predicted {y_pred - FLOOR:.6f})"
                                         if nb else "") + f"  {vk.verdict(ok)}")
         rows.append(("D", "Ridges rod", fG, G, nb, y_end - FLOOR, y_pred - FLOOR if holds else "",
                      vk.verdict(ok)))
-    print(f"   G* for the Ridges rod = {gstar:.4f} (in units of the GRAVITY constant; "
-          f"Ridges uses 0.1 downwards)")
+    print(f"   W* per cap of the Ridges rod = k p r = {gstar:.4f} pN; a realistic weight "
+          f"(delta_rho {RHO_WEIGHT:g} kg/m^3) is {RHO_WEIGHT * node_volume('rod') * G_ACC * 1e-6:.2e} pN "
+          f"downwards")
     return ok_all, traces, gstar
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F14 substrate bonds"))
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F14 substrate bonds (mode {mode})"))
     ra, rb, rc = [], [], []
     ok_a, kin = part_a(ra)
     ok_b = part_b(rb)
@@ -247,7 +279,7 @@ def main():
                                            "predicted", "_"], ra)
     vk.write_csv(DATA / "B_limits.csv", ["part", "case", "bonds_per_cell", "expected", "_",
                                          "verdict"], rb)
-    vk.write_csv(DATA / "CD_liftoff.csv", ["part", "case", "G_over_Gstar", "G", "bonds_left",
+    vk.write_csv(DATA / "CD_liftoff.csv", ["part", "case", "W_over_Wstar", "W_pN", "bonds_left",
                                            "height_um", "height_predicted", "verdict"], rc)
 
     plt = vk.plt
@@ -271,7 +303,7 @@ def main():
     b.set_ylim(0.45, 0.9)
     b.set_xlabel("time (s)")
     b.set_ylabel("sphere centre above the floor (um)")
-    b.set_title("C. lift-off, k 1, p 0.5 (dotted: r + mG/k)")
+    b.set_title("C. lift-off, k 1, p 0.5 (dotted: r + W/k)")
     b.legend(frameon=False, fontsize=8, ncol=2)
     fig.tight_layout()
     vk.save(fig, FIGS / "substrate_bonds.svg")

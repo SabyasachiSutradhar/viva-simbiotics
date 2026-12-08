@@ -1,6 +1,8 @@
 # F10: `chemical_adhesion`
 
-**Verdict: PASS.** The Hill dependence, the gap profile, the cut-offs and the midpoint read all match to 10⁻¹¹ or better.
+**Verdict: PASS (mode updated).** The Hill dependence, the gap profile, the cut-offs and the midpoint read all match to 10⁻¹¹ or better.
+
+**Modes.** `chemical_adhesion` is a port extension, so base refuses it. The case runs in updated mode only.
 
 ## Goal
 
@@ -12,7 +14,7 @@ Check the port extension `chemical_adhesion`, which makes two cells stick only w
 
 ## System
 
-`code/composite.yaml` is a 100 µm periodic box with a static chemical field `eps` (no diffusion, no decay) on a 16³ grid of 6.25 µm voxels. Spheres of r = 0.5 start at rest, with `chemical_adhesion` as the only force: strength 2, half 1, range 1 µm. TIME_STEP 0.01 s. The cases are:
+`code/composite.yaml` is a 100 µm periodic box with a static chemical field `eps` (no diffusion, no decay) on a 16³ grid of 6.25 µm voxels. Spheres of r = 0.5 start at rest, with `chemical_adhesion` as the only force: strength 2, half 1, range 1 µm. TIME_STEP 0.01 s. Updated mode, viscosity 1 pN s/µm², temperature 0. The cases are:
 
 - **(a)** A uniform field with C ∈ {0, 0.25, 1, 4} and hill ∈ {1, 4}. Seven pairs at surface gaps from −0.1 to 1.1 µm.
 - **(b)** A field rising along x, C = 0.1 + 0.05 × (voxel index), with hill 1. Pairs aligned along x at gap 0.4, at 12 positions, so the concentrations at the two cells and at their midpoint all differ.
@@ -28,18 +30,18 @@ In (b), C is read with `World.extracellular_concentration_interpolated`, the sam
 
 ## Measurement
 
-One step from rest; F = m·Δx/dt².
+One step of the overdamped update. A sphere moves by Δx = dt·F/γ with γ = 6πηr, and at temperature 0 nothing else moves it. So F = γ·Δx/dt.
 
 ## Results
 
 | Hill | C | s | Max error (/ strength) |
 |---|---|---|---|
-| 1 | 0 / 0.25 / 1 / 4 | 0 / 0.400 / 1.000 / 1.600 | 0 / 1.9e-12 / 1.8e-12 / 4.6e-12 |
-| 4 | 0 / 0.25 / 1 / 4 | 0 / 0.00778 / 1.000 / 1.992 | 0 / 2.0e-12 / 1.8e-12 / 4.2e-12 |
+| 1 | 0 / 0.25 / 1 / 4 | 0 / 0.400 / 1.000 / 1.600 | 0 / 7.1e-13 / 2.9e-13 / 5.0e-13 |
+| 4 | 0 / 0.25 / 1 / 4 | 0 / 0.00778 / 1.000 / 1.992 | 0 / 4.9e-13 / 2.9e-13 / 7.0e-13 |
 
-**Gradient (b):** the force follows C at the midpoint to 8.5e-12. Reading C at the left cell instead would be off by up to 8.9%, and at the right cell by up to 2.4%. The pair forces sum to zero.
+**Gradient (b):** the force follows C at the midpoint to 1.4e-12. Reading C at the left cell instead would be off by up to 8.9%, and at the right cell by up to 2.4%. The pair forces sum to zero.
 
-`figures/chemical_adhesion.svg`: left, the Hill curves; middle, the gap profiles; right, the gradient case, with the engine against the midpoint, left-cell and right-cell reads. Data: `data/chemical_adhesion.csv`.
+`figures/updated/chemical_adhesion.svg`: left, the Hill curves; middle, the gap profiles; right, the gradient case, with the engine against the midpoint, left-cell and right-cell reads. Data: `data/updated/chemical_adhesion.csv`.
 
 ## Conclusion
 

@@ -1,0 +1,3 @@
+check,mode,result,detail,verdict
+refusal,base,refused,"ValueError: mode base: force 'rod_drag_anisotropy' is a port extension, not in Java Simbiotics; use ""mode"": ""updated""",PASS
+ratio,base,1.215457,"old 1.3, Ridges 2.0",PASS

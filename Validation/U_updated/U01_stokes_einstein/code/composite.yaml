@@ -1,0 +1,42 @@
+# U01 Stokes-Einstein - base condition (run_stokes_einstein.py sweeps the
+# radius and the temperature).
+# 2000 free spheres (r = 1 um) in a 400 um box with inactive (open) walls,
+# placed uniformly in the central 100 um cube. No forces at all: in updated
+# mode the dynamics block supplies the drag 6 pi eta r and the thermal noise.
+# Water viscosity 1e-3 pN s/um^2, T = 298.15 K. TIME_STEP 0.1 s.
+# INITIAL_VOLUME_VARIATION 0 so every sphere has exactly the set radius.
+name: U01_stokes_einstein
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: false
+      spec:
+        mode: updated
+        dynamics: {viscosity: 1.0e-3, temperature: 298.15}
+        domain: {size: [400.0, 400.0, 400.0]}
+        boundaries: {x: inactive, y: inactive, z: inactive}
+        constants: {TIME_STEP: 0.1, INITIAL_VOLUME_VARIATION: 0.0}
+        forces: []
+        species:
+        - {name: ball, diameter: 2.0}
+        populations:
+        - species: ball
+          count: 2000
+          area: {min: [-50.0, -50.0, -50.0], max: [50.0, 50.0, 50.0]}
+        seed: 1
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_ids: [stores, agent_ids]
+      agent_positions: [stores, agent_positions]
+      agent_radii: [stores, agent_radii]
+    interval: 1.0
+  stores:
+    time: 0.0
+    agent_ids: []
+    agent_positions: []
+    agent_radii: []

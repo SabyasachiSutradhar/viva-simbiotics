@@ -16,6 +16,8 @@ SYSTEM (composite.yaml, then edited per condition here)
           aligned along x at gap 0.4 um and placed at 12 positions, so the
           concentrations at the two cells and at the midpoint all differ.
     TIME_STEP 0.01 s.
+    MODE: updated only (chemical_adhesion is a port extension; base refuses
+    it). Dynamics: viscosity ETA = 1 pN s/um^2, temperature 0 (no noise).
 
 PREDICTION (forces.rs, ChemicalAdhesion)
     For cells whose surface gap is 0 < g < range:
@@ -26,8 +28,9 @@ PREDICTION (forces.rs, ChemicalAdhesion)
     (the same read the force uses); the test is that the force follows C at
     the midpoint and not C at either cell.
 
-MEASUREMENT / PASS
-    One step from rest, F = m dx / dt^2. (a), (b): every force within 1e-9
+MEASUREMENT / PASS (updated)
+    The overdamped update moves a sphere by dx = dt F / gamma in one step,
+    gamma = 6 pi ETA r, so F = gamma dx / dt (T = 0: no noise). (a), (b): every force within 1e-9
     (relative to strength) of the prediction; pair forces sum to zero.
     (b) also reports how far the force would be off had it read C at a cell.
 
@@ -44,8 +47,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("updated",)
+ETA = 1.0                                   # pN s / um^2
+DYNAMICS = {"viscosity": ETA, "temperature": 0.0}
 DT = 0.01
 R = 0.5
 STRENGTH, HALF, RANGE = 2.0, 1.0, 1.0
@@ -74,17 +78,19 @@ def run(pairs, hill, field):
             for ix, x in enumerate(centres) for y in centres for z in centres]
     spec["cells"] = [{"species": "ball", "position": list(map(float, p))}
                      for pair in pairs for p in pair]
+    vk.set_mode(doc, "updated", dynamics=DYNAMICS)
     c = vk.build(doc)
-    rec = vk.record(c, DT, DT, ["agent_positions", "agent_masses"])
+    rec = vk.record(c, DT, DT, ["agent_positions"])
     x0, x1 = np.array(rec["agent_positions"][0]), np.array(rec["agent_positions"][1])
-    f = vk.probe_force(x0, x1, np.array(rec["agent_masses"][0])[:, None], DT)
+    gamma = vk.sphere_drag(ETA, np.array(vk.world_of(c).radii()))[:, None]
+    f = vk.probe_force_overdamped(x0, x1, gamma, DT)
     return f[0::2], f[1::2], vk.world_of(c)
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F10 chemical_adhesion"))
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F10 chemical_adhesion (mode {mode})"))
     rows, all_ok = [], True
     gaps = np.array([-0.1, 0.1, 0.3, 0.5, 0.7, 0.9, 1.1])
     profiles = []

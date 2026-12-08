@@ -7,10 +7,20 @@ GOAL
     chemistry.rs StandardDiffusion), and then against continuum physics.
     Composite port of validation 06 (numbers in data/*_v1.csv).
 
+MODES
+    base:    Java Newtonian update, friction c = 2 the only force.
+    updated: overdamped dynamics, eta = 1e-3 pN s/um^2, temperature 0 (no
+             thermal noise), no forces. In both modes nothing pushes the cell
+             or the particles, so nothing moves and every prediction below is
+             the same in both modes: secretion, shedding, the cap, crowding
+             and the field are rules that do not involve the dynamics.
+             (No part here uses set_cell_eps_rates / cell_eps_rates, which
+             base refuses.)
+
 SYSTEM
     code/composite_particles.yaml: one sphere r = 0.5 um, `eps_secretion`,
-    EPS particles of diameter 0.5 um, friction only (nothing moves), 80 um
-    box, TIME_STEP 0.125 s.
+    EPS particles of diameter 0.5 um, friction only in base, none in updated
+    (nothing moves), 80 um box, TIME_STEP 0.125 s.
     code/composite_field.yaml: one sphere at a voxel centre, `secretor` of
     chemical EPS (s = 1 /s), D = 1 um^2/s, k = 0.01 /s, 64^3 grid
     (h = 1.25 um), TIME_STEP 0.25 s.
@@ -77,8 +87,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("base", "updated")
+MODE = vk.current_mode(MODES)
+DATA, FIGS = vk.out_dirs(HERE.parent, MODE)
+DYN = {"viscosity": 1.0e-3, "temperature": 0.0}       # updated: no noise, nothing moves
 DTP = 0.125
 DTF = 0.25
 R = 0.5
@@ -100,6 +112,7 @@ def check(part, name, ok, detail):
 
 def particles(g, vc, dev=0.0, cap=1_000_000, cells=None, seed=1):
     doc = vk.load_composite_doc(HERE / "composite_particles.yaml")
+    vk.set_mode(doc, MODE, DYN if MODE == "updated" else None)
     sp = vk.sim_config(doc)["spec"]
     sp["species"][0]["behaviours"][0].update(
         {"growth_rate": g, "volume_threshold": vc, "deviation": dev, "max_secretions": cap})
@@ -112,6 +125,7 @@ def particles(g, vc, dev=0.0, cap=1_000_000, cells=None, seed=1):
 
 def field(k=0.01, cells=(SRC,), seed=1, interval=DTF):
     doc = vk.load_composite_doc(HERE / "composite_field.yaml")
+    vk.set_mode(doc, MODE, DYN if MODE == "updated" else None)
     sp = vk.sim_config(doc)["spec"]
     sp["chemicals"][0]["degradation"] = k
     sp["cells"] = [{"species": "cell", "position": list(map(float, p))} for p in cells]
@@ -487,7 +501,7 @@ def fig_field(traces, profs):
 
 
 def main():
-    vk.banner("A06 EPS")
+    print(vk.banner(f"A06 EPS, mode {MODE}"))
     Arows, eng, mc = part_a()
     Brows = part_b()
     C = part_c()
@@ -498,6 +512,7 @@ def main():
     vk.write_csv(DATA / "checks.csv", ["part", "check", "detail", "verdict"], CHECKS)
     n_ok = sum(c[3] == vk.verdict(True) for c in CHECKS)
     print(f"\n{n_ok}/{len(CHECKS)} checks pass")
+    print(f"OVERALL: {vk.verdict(n_ok == len(CHECKS))}")
 
 
 if __name__ == "__main__":

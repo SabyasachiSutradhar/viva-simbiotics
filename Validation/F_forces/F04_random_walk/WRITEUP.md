@@ -1,6 +1,8 @@
 # F04: random-walk force
 
-**Verdict: PASS.** All five conditions are within 1.3 standard errors of the prediction, including the dependence on the timestep.
+**Verdict: PASS (base).** All five conditions are within 1.3 standard errors of the prediction, including the dependence on the timestep.
+
+**Modes.** This case runs in **base** only. The `random_walk` force is refused in updated mode, where thermal motion comes from the `dynamics` block (validation U01). Outputs are in `data/base/` and `figures/base/`. In base a sphere's mass is π·r³ = 0.393 (Java's integer 4/3 is 1). D does not depend on the mass, so the prediction is unchanged.
 
 ## Goal
 
@@ -20,19 +22,19 @@ which is the Brownian value scaled by the kick probability. At rate·dt = 1 it e
 
 ## Measurement
 
-For each cell, take the time-averaged MSD at lags of 5–50 s (well beyond the momentum relaxation time m/γ = 0.26 s) and fit it with a free intercept. That gives D per cell, then the mean and standard error over the 400 cells.
+For each cell, take the time-averaged MSD at lags of 5–50 s (well beyond the momentum relaxation time m/γ = 0.20 s) and fit it with a free intercept. That gives D per cell, then the mean and standard error over the 400 cells.
 
-## Results
+## Results (base)
 
 | Rate (1/s) | dt (s) | p = rate·dt | D predicted (µm²/s) | D measured | Standard errors off |
 |---|---|---|---|---|---|
 | 1 | 0.01 | 0.01 | 4.167e-4 | 4.083e-4 ± 0.07e-4 | −1.24 |
-| 10 | 0.01 | 0.1 | 4.167e-3 | 4.245e-3 ± 0.07e-3 | +1.15 |
+| 10 | 0.01 | 0.1 | 4.167e-3 | 4.245e-3 ± 0.07e-3 | +1.16 |
 | 100 | 0.01 | 1.0 | 4.167e-2 | 4.112e-2 ± 0.07e-2 | −0.82 |
 | 10 | 0.005 | 0.05 | 2.083e-3 | 2.086e-3 ± 0.03e-3 | +0.07 |
 | 10 | 0.02 | 0.2 | 8.333e-3 | 8.410e-3 ± 0.14e-3 | +0.54 |
 
-`figures/random_walk_D.svg`: left, the mean MSD against 6·D_pred·t; right, D against the kick probability. Data: `data/random_walk_summary.csv` and `data/random_walk_msd.csv`.
+`figures/base/random_walk_D.svg`: left, the mean MSD against 6·D_pred·t; right, D against the kick probability. Data: `data/base/random_walk_summary.csv` and `data/base/random_walk_msd.csv`.
 
 ## Conclusion
 

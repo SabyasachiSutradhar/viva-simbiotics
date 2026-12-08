@@ -1,0 +1,12 @@
+part,check,detail,verdict
+A,mass grows by g dt per step,max |m - m_pred| 0.0e+00,PASS
+A,division step = C,step 45039 vs C = 45039 (703.73 s); m before = 2.613809 >= m_thr 2.613805,PASS
+A,"daughters each m_b, length L_b (Java)","1.206371579, 1.206371579 vs 1.206371579; L_d = 2.0000 (L_b 2.0); lost m_div - sum = 0.201097",PASS
+B,"node positions (mother inner, daughter both)",max error 0.0e+00,PASS
+B,mother outer end jitter within +-0.01,"jitter (-0.0003, +0.0077, -0.0005)",PASS
+B,both masses m_b (Java) (ratio 0.3 ignored),"1.206372, 1.206372; mother had 2.607590",PASS
+B,inner ends 2 r apart (caps touch),0.800000000000,PASS
+B,outer span = 2 L_b + 2 r (Java: daughters at L_b),span 4.7873 -> 4.8044 (predicted 4.8000 + jitter),PASS
+C,N(t) and every cell mass = per-step prediction,"5 doublings at steps [45039, 90078, 135117, 180156, 225195]; cycles [45039, 45039, 45039, 45039, 45039]; N = 32; max |m - m_pred| 0e+00",PASS
+C,cycle = C1 every generation; mass lost at each division,total mass 43.809 vs no-loss 50.043: 12.5 % low,PASS
+C,monolayer (z = 0),max |z| 0.0e+00,PASS

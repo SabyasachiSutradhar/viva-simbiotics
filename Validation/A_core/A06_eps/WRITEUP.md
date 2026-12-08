@@ -1,6 +1,6 @@
 # A06: Extracellular polymeric substance (EPS): particles and field
 
-**Verdict: PASS (27/27).**
+**Verdict: PASS in both modes: base 27/27, updated 27/27.** Every check gives the same number in the two modes (see Modes).
 - Particle shedding happens on the exact step the code predicts.
 - The `max_secretions` cap admits max + 1 particles, as in Java.
 - Crowding delays shedding exactly as the blocked fraction of the spawn sphere predicts.
@@ -15,11 +15,20 @@ The port represents secreted matrix in two ways:
 
 This validation checks both against the rules in the code, then against continuum physics. It is the composite port of validation 06; its numbers are in `data/*_v1.csv`.
 
+## Modes
+
+- **base:** Java Newtonian update. Friction c = 2 is the only force.
+- **updated:** overdamped dynamics, η = 10⁻³ pN·s/µm², temperature 0 (no thermal noise), no forces.
+
+In both modes nothing pushes the cell or the particles, so nothing moves. Secretion, shedding, the cap, crowding and the field are rules that do not involve the dynamics. The predictions are therefore the same in both modes, and so are the results: the per-check output of the two runs is identical, line for line.
+
+No part of this case uses `set_cell_eps_rates` or the `cell_eps_rates` input, which base refuses. The field part (secretor rates) loads and runs in both modes. Outputs are in `data/<mode>/` and `figures/<mode>/`.
+
 ## System
 
 | Composite | Set-up |
 |---|---|
-| `code/composite_particles.yaml` | one sphere, r = 0.5 µm, `eps_secretion`; EPS particles of diameter 0.5 µm; friction only, so nothing moves; 80 µm box; TIME_STEP 0.125 s |
+| `code/composite_particles.yaml` | one sphere, r = 0.5 µm, `eps_secretion`; EPS particles of diameter 0.5 µm; friction only in base, no forces in updated, so nothing moves; 80 µm box; TIME_STEP 0.125 s |
 | `code/composite_field.yaml` | one sphere at a voxel centre, `secretor` of chemical EPS at s = 1 /s; D = 1 µm²/s, k = 0.01 /s; 64³ grid (h = 1.25 µm); TIME_STEP 0.25 s (D·dt/h² = 0.16) |
 
 Both time steps are binary-exact, so the process-bigraph clock never skips or doubles a step, and every step can be recorded.
@@ -59,7 +68,7 @@ The mean steady profile solves the lattice equation (L − k)·C = −(s/h³)·�
 
 ## Results
 
-**A. Shedding times** (`data/A_particle_timing.csv`)
+**A. Shedding times** (`data/<mode>/A_particle_timing.csv`)
 
 | g | V_c | n_acc | first particle | cycle (s) | V_c/g (s) |
 |---|---|---|---|---|---|
@@ -74,7 +83,7 @@ The mean steady profile solves the lattice equation (L − k)·C = −(s/h³)·�
 
 **B. Cap.** max_secretions = 0, 1, 5, 10 gave 1, 2, 6, 11 particles, and none afterwards. So `max_secretions: 0` still sheds one particle.
 
-**C. Crowding** (`figures/eps_particles.svg`, `data/C_crowding.csv`)
+**C. Crowding** (`figures/<mode>/eps_particles.svg`, `data/<mode>/C_crowding.csv`)
 - One cell placed **72 particles in 3000 s, against 585 uncrowded**.
 - The blocked steps agree with Σφ/(1 − φ):
   - over the 48 intervals with φ < 0.9: 89 against 103 ± 24;
@@ -88,7 +97,7 @@ The mean steady profile solves the lattice equation (L − k)·C = −(s/h³)·�
 
 **E. The field.** The engine's 64³ field after 400 s equals a numpy StandardDiffusion driven by the engine's per-step secretion: max difference 6.5·10⁻¹² of the peak.
 
-**F. Halo** (`data/F_halo.csv`)
+**F. Halo** (`data/<mode>/F_halo.csv`)
 
 | k (1/s) | √(D/k) (µm) | λ, fit to lattice | λ, fit to engine | engine against lattice, 2h < r < 25 µm |
 |---|---|---|---|---|
@@ -116,7 +125,7 @@ The fitted prefactor is 0.0794 against 1/(4πD) = 0.0796.
 
 ## Conclusion
 
-Both EPS representations do exactly what the code specifies.
+Both EPS representations do exactly what the code specifies, in both modes.
 - **The field** is exact, conservative and physically correct: use it when the amount and spread of matrix matter.
 - **The particles** follow the Java rules exactly, including two that a modeller must know:
   - the cap admits one extra particle;

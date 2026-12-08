@@ -1,0 +1,3 @@
+part,check,detail,verdict
+B,pressure = |contact force| (pair),max rel err 1.6e-14 over 10 cell-steps with contact,PASS
+C,deaths = {pressure > threshold} each step,15 deaths over 25600 steps; predicted 15; mismatched steps 0,PASS

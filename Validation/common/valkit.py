@@ -431,6 +431,24 @@ def sphere_mass_mode(radius, mode):
     return (1.0 if mode == "base" else 4.0 / 3.0) * np.pi * radius ** 3
 
 
+def cap_factor(mode):
+    """End-cap volume factor: 1 in base (Java's (4/3) is integer division),
+    4/3 in updated (the true sphere and capsule)."""
+    return 1.0 if mode == "base" else 4.0 / 3.0
+
+
+def rod_volume(r, length, mode):
+    """A rod's engine volume (= mass at density 1): pi r^2 (L + c r) with
+    c = cap_factor(mode), i.e. pi r^2 (L + r) in base, pi r^2 (L + 4r/3) in
+    updated."""
+    return np.pi * r * r * (length + cap_factor(mode) * r)
+
+
+def rod_length_from_mass(m, r, mode, rho=1.0):
+    """Inverse of rod_volume (Rod::set_mass): L = m / (rho pi r^2) - c r."""
+    return m / (rho * np.pi * r * r) - cap_factor(mode) * r
+
+
 def sphere_drag(eta, r):
     """Stokes drag 6 pi eta r."""
     return 6.0 * np.pi * eta * r

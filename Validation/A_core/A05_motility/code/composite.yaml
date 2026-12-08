@@ -1,7 +1,7 @@
 # A05 motility - base condition (run_motility.py swaps the behaviour per part).
-# Non-interacting spheres r = 0.5 um (mass = volume) in a 200 um box; friction
+# Non-interacting spheres r = 0.5 um in a 200 um box (base mode; the script sets the mode); friction
 # c = 20 is the only force besides the motility behaviour (no Brownian force,
-# no collisions), so v_run = F/c and tau = m/c = 0.026 s. TIME_STEP 0.005 s.
+# no collisions), so v_run = F/c and tau = m/c = pi r^3/c = 0.0196 s. TIME_STEP 0.005 s.
 # A static (diffusion 0) chemical A on a 2^6 grid (h = 3.125 um); the script
 # writes a linear profile C(z) = 1 + slope*z into it before the run.
 # Every cell starts at the origin, at rest, with direction +x.

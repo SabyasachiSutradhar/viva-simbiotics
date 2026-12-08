@@ -1,0 +1,3 @@
+random_part,nodes,max_size,repeat_diff_rel,in_all_diff_rel,verdict
+brownian,8,2.859979220782313,0.0,7.492623551067605e-12,PASS
+random_walk,5,2.8435446356956655,0.0,4.906378623888339e-12,PASS

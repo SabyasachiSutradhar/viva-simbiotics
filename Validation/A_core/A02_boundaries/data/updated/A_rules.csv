@@ -1,0 +1,15 @@
+boundary,v0,samples,max_abs_error,counters_min_max,reference,verdict
+solid,1.0,40,0.0,0/0,0/0,PASS
+solid,40.0,40,4.440892098500626e-16,0/0,0/0,PASS
+friction,1.0,40,0.0,0/0,0/0,PASS
+friction,40.0,40,4.440892098500626e-16,0/0,0/0,PASS
+periodic,1.0,40,0.0,0/0,0/0,PASS
+periodic,40.0,40,1.4654943925052066e-14,0/0,0/0,PASS
+cyclical_counting,1.0,40,0.0,1/0,1/0,PASS
+cyclical_counting,40.0,40,1.4654943925052066e-14,16/0,16/0,PASS
+inactive,1.0,40,0.0,0/0,0/0,PASS
+inactive,40.0,40,2.842170943040401e-14,0/0,0/0,PASS
+bactostat,1.0,40,0.0,25/0,25/0,PASS
+bactostat,40.0,40,2.842170943040401e-14,39/0,39/0,PASS
+no_return,1.0,40,0.0,0/0,0/0,PASS
+no_return,40.0,40,4.440892098500626e-16,0/0,0/0,PASS

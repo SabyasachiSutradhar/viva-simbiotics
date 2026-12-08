@@ -16,6 +16,8 @@ SYSTEM (composite.yaml, then probe spheres placed here)
       (d) x periodic (y, z solid), strength 1, range 1: spheres near the x
           faces feel nothing, spheres near y faces are pushed as in (a).
     TIME_STEP 0.01 s.
+    MODE: updated only (wall_repulsion is a port extension; base refuses
+    it). Dynamics: viscosity ETA = 1 pN s/um^2, temperature 0 (no noise).
 
 PREDICTION (forces.rs, Force::wall)
     For each non-periodic face, gap = distance from the node's SURFACE to the
@@ -23,8 +25,10 @@ PREDICTION (forces.rs, Force::wall)
         strength * (1 - max(gap, 0) / range)
     and the pushes of all faces add.
 
-MEASUREMENT / PASS
-    One step from rest, F = m dx / dt^2; every component within 1e-9
+MEASUREMENT / PASS (updated)
+    The overdamped update moves a sphere by dx = dt F / gamma in one step,
+    gamma = 6 pi ETA r (no noise at T = 0, no velocity memory), so the force
+    is read back as F = gamma dx / dt; every component within 1e-9
     (relative to strength) of the prediction.
 
 Run:  PYTHONPATH=$PWD python Validation/F_forces/F08_wall_repulsion/code/run_wall_repulsion.py
@@ -40,8 +44,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "common"))
 import valkit as vk  # noqa: E402
 
-DATA = HERE.parent / "data"
-FIGS = HERE.parent / "figures"
+MODES = ("updated",)
+ETA = 1.0                                   # pN s / um^2
+DYNAMICS = {"viscosity": ETA, "temperature": 0.0}
 DT = 0.01
 R = 0.5
 LO, HI = -10.0, 10.0
@@ -82,17 +87,18 @@ def run(cells_pos, strength, rng, boundaries):
     spec["forces"] = [{"type": "wall_repulsion", "strength": strength, "range": rng}]
     spec["boundaries"] = boundaries
     spec["cells"] = [{"species": "ball", "position": p.tolist()} for p in cells_pos]
+    vk.set_mode(doc, "updated", dynamics=DYNAMICS)
     c = vk.build(doc)
-    rec = vk.record(c, DT, DT, ["agent_positions", "agent_masses"])
+    rec = vk.record(c, DT, DT, ["agent_positions"])
     x0, x1 = np.array(rec["agent_positions"][0]), np.array(rec["agent_positions"][1])
-    m = np.array(rec["agent_masses"][0])[:, None]
-    return vk.probe_force(x0, x1, m, DT)
+    gamma = vk.sphere_drag(ETA, np.array(vk.world_of(c).radii()))[:, None]
+    return vk.probe_force_overdamped(x0, x1, gamma, DT)
 
 
 def main():
-    DATA.mkdir(exist_ok=True)
-    FIGS.mkdir(exist_ok=True)
-    print(vk.banner("F08 wall_repulsion"))
+    mode = vk.current_mode(MODES)
+    DATA, FIGS = vk.out_dirs(HERE.parent, mode)
+    print(vk.banner(f"F08 wall_repulsion (mode {mode})"))
     solid = {"x": "solid", "y": "solid", "z": "solid"}
     rows, all_ok, profiles = [], True, []
     for label, strength, rng in [("(a) strength 1, range 1", 1.0, 1.0),

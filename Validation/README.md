@@ -10,8 +10,8 @@ Every validation is a **process-bigraph composite** (`code/*.yaml`, run through 
 
     <group>/<NN_process>/
       code/        composite YAML + run_*.py (goals and method in the header)
-      data/        every CSV the script writes; *_v1.csv = numbers from the first suite
-      figures/     editable SVG (+ PNG)
+      data/<mode>/     every CSV the script writes, per model mode (base, updated)
+      figures/<mode>/  editable SVG (+ PNG), per model mode
       WRITEUP.md   goal, system, prediction, results, findings, conclusion
 
 | Group | Covers |
@@ -19,6 +19,12 @@ Every validation is a **process-bigraph composite** (`code/*.yaml`, run through 
 | `A_core/` | the core processes: diffusion, boundaries, adhesion, growth + Monod, motility + chemotaxis, EPS |
 | `B_rods_death/` | rod growth and division (with site-bond hand-over), death |
 | `F_forces/` | every force unit, one at a time, against the exact discrete-time prediction |
+| `U_updated/` | physics only the updated mode has: Stokes-Einstein diffusion, rod diffusion, sedimentation, overdamped springs that never bounce |
+| `C_paper/` | a case study from the Simbiotics paper (coaggregation, Naylor et al. 2017 Fig 5), base mode |
+
+**Two model modes** (see `docs/SPEC.md`, "Model mode"). Every script declares the modes it supports in `MODES = (...)` and runs in the mode given by `--mode` or `VALIDATION_MODE`:
+- **base**: Java Simbiotics as it is, quirks included (Newtonian update with mass, `friction` / `brownian` / `gravity` forces, Java's rod division and its πr³ and πr²(L + r) volumes). Port extensions are refused.
+- **updated**: overdamped Langevin dynamics with size-dependent drag, thermal noise and buoyant weight; the true sphere and capsule volumes; half-mass rod division; the port extensions.
 
 Shared helpers live in `common/valkit.py`:
 - the figure style;
@@ -28,27 +34,42 @@ Shared helpers live in `common/valkit.py`:
 
 ## Running
 
-    PYTHONPATH=$PWD python Validation/run_all.py            # everything, one line per validation
-    PYTHONPATH=$PWD python Validation/run_all.py A05 B01    # a selection
+    PYTHONPATH=$PWD python Validation/run_all.py --mode both   # everything, one line per validation and mode
+    PYTHONPATH=$PWD python Validation/run_all.py A05 B01       # a selection (default mode: base)
     PYTHONPATH=$PWD python Validation/A_core/A06_eps/code/run_eps.py
 
-Each script prints every check with PASS or FAIL and writes `data/checks.csv`.
+Each script prints every check with PASS or FAIL and writes `data/<mode>/checks.csv`. A script asked for a mode it does not support prints SKIP.
 - The F validations take seconds.
 - The A and B ones take minutes; A05 takes about 40 minutes.
 
 ## The validations
 
-| | Process | Key predictions tested | Result |
-|---|---|---|---|
-| A01 | Translational diffusion | D = B²/(6c²) from the integrator; MSD with inertia; isotropy over 2000 cells | PASS; all within 0.5 s.e. |
-| A02 | Boundary conditions | 7 boundary kinds, step by step and in a population | PASS (after the crossing-counter fix) |
-| A03 | Cell–cell adhesion | bond formation per step, strict contact, spring, break, cap, aggregation | PASS 23/23 (after the `max_cell_bonds` fix) |
-| A04 | Growth, division, Monod | constant_growth, division step and split; three-process Monod composite hand-offs; batch culture; specific-rate mode | PASS 70/70; unpaid biomass 5.6 % (absolute rates), **3.1 % with specific rates** |
-| A05 | Motility and chemotaxis | run_tumble chain step by step; D_eff; run speed; random_walk; chemotaxis tumble rule and drift against a numpy re-implementation | PASS 39/39 |
-| A06 | EPS particles and field | shedding step, cap, crowding; field exact against numpy, mass balance, λ = √(D/k) | PASS 27/27 |
-| B01 | Rod growth and division | L(m), division step, half-mass daughters and their geometry, mass-conserving colony (and Java's rule), site-bond hand-over | PASS 16/16 (after the division fix) |
-| B02 | Death | random_death survival (also via the `death_rates` input), pressure, pressure_death rule | PASS 10/10 |
-| F01–F17 | Forces | friction, Stokes, gravity, random walk, collisions (3 kinds), walls, species pairs, chemical / EPS / rod-harmonic / site / substrate adhesion, rod drag, spine bonds, superposition | all PASS (see each WRITEUP) |
+Last full run: 2026-12-08, after the capsule-volume change (engine change 7). Numbers are checks passed / checks run; "–" means the case does not run in that mode (the process is Java-only or an extension).
+
+| | Process | Key predictions tested | base | updated |
+|---|---|---|---|---|
+| A01 | Translational diffusion | base: D = B²/(6c²) from the integrator, MSD with inertia, isotropy; updated: D = kT/(6πηr) | PASS 7/7 | PASS 8/8 |
+| A02 | Boundary conditions | 7 boundary kinds, step by step and in a population | PASS 28/28 | PASS 28/28 |
+| A03 | Cell–cell adhesion | bond formation per step, strict contact, spring, break, cap, aggregation | PASS 23/23 | PASS 24/24 |
+| A04 | Growth, division, Monod | constant_growth, division step and split, Monod composite hand-offs, batch culture; updated: specific rates | PASS 65/65 | PASS 57/57 |
+| A05 | Motility and chemotaxis | run_tumble chain step by step; D_eff; run speed; random_walk; chemotaxis rule and drift | PASS 39/39 | PASS 39/39 |
+| A06 | EPS particles and field | shedding step, cap, crowding; field exact against numpy, mass balance, λ = √(D/k) | PASS 27/27 | PASS 27/27 |
+| B01 | Rod growth and division | L(m), division step, daughters and their geometry; base: Java's reset; updated: half-mass daughters, capsule volume, site-bond hand-over | PASS 11/11 | PASS 14/14 |
+| B02 | Death | random_death survival, pressure, pressure_death rule (random_death is an extension) | PASS 2/2 | PASS 10/10 |
+| F01 | Friction | Java friction force | PASS 7/7 | – |
+| F02 | Stokes drag force | Java stokes_law | PASS 10/10 | – |
+| F03 | Gravity | base: mass × g; updated: buoyant weight Δρ·V·g | PASS 5/5 | PASS 6/6 |
+| F04 | Random walk | Java random_walk | PASS 5/5 | – |
+| F05–F07 | Collisions (sphere, complete, capsule) | contact force for every geometry, equal and opposite | PASS 5/5, 12/12, 12/12 | PASS 6/6, 12/12, 12/12 |
+| F08–F14 | Extension forces: walls, species pairs, chemical / EPS / rod-harmonic / site adhesion, substrate bonds | exact force laws, bond attach and detach statistics | – | PASS 4/4, 9/9, 9/9, 13/13, 12/12, 32/32, 30/30 |
+| F15 | Rod drag anisotropy | base: `rod_drag_anisotropy`; updated: slender-body drag | PASS 2/2 | PASS 3/3 |
+| F16 | Spine bonds | static stretch, breaking, relaxation (base rings, updated does not) | PASS 15/15 | PASS 15/15 |
+| F17 | Superposition | forces add | PASS 3/3 | PASS 2/2 |
+| U01 | Stokes–Einstein | D = kT/(6πηr), 1/r scaling | – | PASS 11/11 |
+| U02 | Rod diffusion | D∥ and D⊥ from slender-body drag | – | PASS 12/12 |
+| U03 | Sedimentation | terminal speed Δρ·V·g/γ, sedimentation length kT/F | – | PASS 4/4 |
+| U04 | No bounce | overdamped springs relax without overshoot; base rings as predicted | – | PASS 9/9 |
+| C01 | Coaggregation (paper Fig 5) | Java sweep scripts: OD fall with K, density and range | see its WRITEUP | – |
 
 ## Principles
 
@@ -79,7 +100,7 @@ Each script prints every check with PASS or FAIL and writes `data/checks.csv`.
 3. **Rod division conserves mass** (B01).
    - Java's rule reset both daughters to the birth mass, losing ρπr³ (7.7 %) per division.
    - Each daughter now gets half the mother's mass. `PORT_ROD_DIVISION_JAVA = 1` restores Java's rule.
-   - This changes every model with dividing rods: daughters are born at L_b + r/2, and later cycles are about 7 % shorter.
+   - This changes every updated-mode model with dividing rods: daughters are born at L_b + r/3 (with the capsule volume, change 7), and later cycles are about 5 % shorter. Base sets `PORT_ROD_DIVISION_JAVA = 1`.
    - Rust tests in `tests/morphology.rs`.
 4. **Specific growth rates** (A04, option a; opt-in).
    - `constant_growth` `specific: true`, `World.set_cell_specific_growth_rates`, the `SimbioticsProcess` input `cell_specific_growth_rates`, and `MonodKinetics` `growth_output: specific`.
@@ -89,6 +110,11 @@ Each script prints every check with PASS or FAIL and writes `data/checks.csv`.
    - `rod_drag_anisotropy` raised the drag across a rod's axis to f·γ but left the Brownian noise isotropic. A rod therefore diffused sideways at D/f² instead of D/f, half the physical value at f = 2.
    - The noise across the axis is now multiplied by √f (no extra random numbers are drawn). `scale_brownian: false` restores the old behaviour.
    - Validated in F15 part B and F17 (b); Rust test `rod_brownian_noise_is_scaled_across_the_axis`.
+6. **Two model modes** (2026-12-07). `"mode": "base"` (the default) runs Java Simbiotics as it is and refuses port extensions; `"mode": "updated"` runs overdamped Langevin dynamics with drag from each node's size (Stokes for spheres, slender-body for rods), thermal noise at a temperature and buoyant weight, and refuses the Java drag and noise forces. The engine refuses an updated model whose time step is unstable (dt ≥ γ_min/k_max). Rust tests in `tests/mode.rs`; new validations U01–U04.
+7. **True capsule volume in updated mode** (2026-12-08).
+   - Java writes the cap volume as `(4/3)*r`, integer division, so its rods have volume πr²(L + r), 5 % low for a birth rod, and a length 0.13 µm too long for their mass.
+   - Updated mode now uses πr²(L + 4r/3) everywhere: mass, length from mass, division, drag and buoyant weight. Base keeps Java's formula. One constant, `PORT_SPHERE_MASS_PREFACTOR`, sets the cap factor for spheres and rods alike (1 in base, 4/3 otherwise); updated refuses any other value.
+   - Validated in B01 (division at m = 2.6808, daughters at L_b + r/3) and F16 (c); Rust tests `updated_rod_has_true_capsule_volume`, `base_rod_keeps_java_volume`, `updated_refuses_java_volume_factor`, `rod_volume_java_factor`.
 
 ## Open issues (reported, not changed)
 
