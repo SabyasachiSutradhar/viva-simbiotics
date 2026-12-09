@@ -13,6 +13,7 @@ There are 105 Rust tests and 41 Python tests. Each milestone ends with the Java
 `verification/` models for that area (where they exist) ported as Rust tests.
 
 Legend: `[x]` done and tested; `[-]` deliberately not ported (reason given).
+For a key-by-key list of what is and is not ported, see `docs/PORT_COVERAGE.md`.
 
 ---
 
@@ -76,7 +77,7 @@ Legend: `[x]` done and tested; `[-]` deliberately not ported (reason given).
 - [x] `EPSProduction` + `EPSParticle` (inert biomass excluded from division volume; EPS-EPS bonding)
 - [x] `CellularProperties`
 - [x] Tests: straight runs at F/gamma, random-walk spreading, chemotaxis up a gradient, plasmid spreading, pressure death, EPS secretion
-- [-] `network.CellNetwork`, `synthetic.BandSensor`: model-specific, not in `Library`
+- [-] `network.CellNetwork` (Library key `logic`): not ported; use states with `boolean_grn` and links. `synthetic.BandSensor`: model-specific, not in `Library`
 
 ## M7 - Measurement devices and exporters (`devices.rs`, `exporters.rs`, `schedules.rs`)
 
