@@ -345,7 +345,14 @@ pub fn change_mass(w: &mut World, a: usize, dm: f64) {
 /// `spine_bond.forceRestingLength(length)` (`CapsularBody.apply`).
 fn set_spine_rest(w: &mut World, a: usize, length: f64) {
     let (n0, n1) = (w.agents[a].nodes[0], w.agents[a].nodes[1]);
-    if let Some(k) = w.bond_index_between(n0, n1) {
+    // The per-node bond lists go stale whenever a bond is pushed, and a single
+    // division in this step does that. Rebuilding them costs O(bonds) once;
+    // without it every growing rod falls through to the scan below, which is
+    // O(rods * bonds) a step and dominates a colony of any size.
+    if w.bonds_dirty {
+        w.rebuild_node_bonds();
+    }
+    if let Some(k) = w.spine_bond_index(n0, n1) {
         w.bonds[k].resting_length = length;
         return;
     }

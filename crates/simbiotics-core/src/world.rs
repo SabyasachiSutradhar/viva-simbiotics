@@ -1466,8 +1466,11 @@ impl World {
         self.bonds_dirty = true;
     }
 
-    /// Index of the bond `a -> b` via the node bond lists (if current).
-    pub(crate) fn bond_index_between(&self, a: u32, b: u32) -> Option<usize> {
+    /// Index of the spine bond `a -> b` via the node bond lists (if current).
+    ///
+    /// Only a spine matches, so a caller that wants the rod's own spine cannot
+    /// pick up some other bond that happens to join the same two nodes.
+    pub(crate) fn spine_bond_index(&self, a: u32, b: u32) -> Option<usize> {
         let ai = a as usize;
         if self.bonds_dirty || ai + 1 >= self.bond_start.len() {
             return None;
@@ -1475,7 +1478,10 @@ impl World {
         self.bond_idx[self.bond_start[ai] as usize..self.bond_start[ai + 1] as usize]
             .iter()
             .map(|&k| k as usize)
-            .find(|&k| self.bonds[k].a == a && self.bonds[k].b == Some(b))
+            .find(|&k| {
+                let bond = &self.bonds[k];
+                bond.kind == BondKind::Spine && bond.a == a && bond.b == Some(b)
+            })
     }
 
     /// Call after editing `bonds` directly, so the per-node bond lists are
