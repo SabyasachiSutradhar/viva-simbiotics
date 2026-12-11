@@ -152,6 +152,7 @@ class SimbioticsProcess(Process):
             "agent_velocities": "overwrite[list]",
             "agent_ends": "overwrite[list]",
             "bond_counts": "overwrite[map[float]]",
+            "eps_positions": "overwrite[list]",
         }
 
     def initial_state(self):
@@ -193,7 +194,8 @@ class SimbioticsProcess(Process):
 
     def _detail(self):
         if not self.emit_detail:
-            return {"agent_velocities": [], "agent_ends": [], "bond_counts": {}}
+            return {"agent_velocities": [], "agent_ends": [], "bond_counts": {},
+                    "eps_positions": []}
         w = self.world
         counts: dict[str, float] = {}
         for _a, _b, kind in w.bonds():
@@ -206,6 +208,7 @@ class SimbioticsProcess(Process):
             "agent_ends": [None if e is None else [list(e[0]), list(e[1])]
                            for e in w.rod_ends()],
             "bond_counts": counts,
+            "eps_positions": [list(p) for p in w.eps_positions()],
         }
 
     def update(self, state, interval):
