@@ -159,16 +159,16 @@ EPS_HILL = 1.0
 SITES = 3                # binding sites along a spine (ends + middle)
 SLOTS = 3               # bonds per site
 SITE_RANGE = 1.0        # um, one layer spacing: nearest neighbours only
-CELL_SPRING_K = 2.0      # spring constant of each bond at e = 1 (k = K * e)
-BOND_RATE = 1.0          # 1/s per free pair of sites at e = 1
+CELL_SPRING_K = 0.10      # spring constant of each bond at e = 1 (k = K * e)
+BOND_RATE = 10.0          # 1/s per free pair of sites at e = 1
 BOND_CHECK_DT = 1.0      # s between searches for new bonds
 K0 = 0.0001              # 1/s, detachment rate of an unloaded bond
 F0 = 100.0             # characteristic detachment force: an upper-layer
                          # bond (K e ~ 1.8) stretched 0.2 um feels F ~ 0.36
                          # and turns over only ~2x faster than unloaded
 # --- substrate bonds ---------------------------------------------------------
-SUB_SPRING = 10.0
-SUB_RATE = 1.0           # 1/s
+SUB_SPRING = 0.1
+SUB_RATE = 10.0           # 1/s
 SUB_EXTENSION = 0.75
 MAX_SUB_BONDS_PER_CAP = 1
 
@@ -180,8 +180,8 @@ COLLISION_K = 100.0
 VISCOSITY = 1.0         # pN s/um^2 (water 0.001). Chosen so a rod end cap's
                          # drag along the axis is 5.0, as DRAG was; across the
                          # axis it is 6.1 (slender-body ratio 1.22, was 1.3)
-TEMPERATURE = 298.15     # K, thermal noise (D along a rod ~ 4e-4 um^2/s)
-GRAVITY = 6.9e-4   # the old push per unit mass (not real gravity); it is
+TEMPERATURE = 0     # K, thermal noise (D along a rod ~ 4e-4 um^2/s)
+GRAVITY = 0.005 + 6.9e-4   # the old push per unit mass (not real gravity); it is
 DELTA_RHO = GRAVITY / 9.81e-6   # expressed as an effective density difference
                          # (kg/m^3) so the downward force per volume is the same
 
@@ -195,7 +195,7 @@ THREADS = 1              # engine threads for this run. One is fastest for a
                          # colony of this size (thread spawn costs more than it
                          # saves), and it lets the four variant scripts run side
                          # by side, one core each.
-T_END = 10 * 3600.0      # s
+T_END = 6 * 3600.0      # s
 MAX_RODS = 80000
 MAX_WALL_S = 12 * 3600    # s of wall-clock time
 CONTROL_DT = 20.0        # s between nutrient / growth / EPS updates

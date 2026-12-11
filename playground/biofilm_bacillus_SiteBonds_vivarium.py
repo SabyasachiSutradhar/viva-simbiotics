@@ -127,7 +127,7 @@ ANIM = OUT / "animations"
 # --- cells -------------------------------------------------------------------
 R_ROD = 0.4              # um, rod radius
 L_BIRTH = 2.0            # um, spine length at birth (2.8 um end to end)
-DT = 0.02                # s, engine timestep (updated mode needs < 0.025 s:
+DT = 0.025                # s, engine timestep (updated mode needs < 0.025 s:
                          # drag 5.0 per cap over the spine spring 200)
 
 # --- nutrient ----------------------------------------------------------------
@@ -167,7 +167,7 @@ F0 = 100.0             # characteristic detachment force: an upper-layer
 # --- substrate bonds ---------------------------------------------------------
 SUB_SPRING = 10.0
 SUB_RATE = 1.0           # 1/s
-SUB_EXTENSION = 0.5
+SUB_EXTENSION = 0.75
 MAX_SUB_BONDS_PER_CAP = 1
 
 # --- other mechanics ---------------------------------------------------------
@@ -175,11 +175,11 @@ COLLISION_K = 100.0
 # Previous values (Newtonian engine), kept for reference:
 #   DRAG = 5.0, ROD_DRAG_FACTOR = 1.3, BROWNIAN = 0.2, GRAVITY = 0.1 + 6.9e-4
 # --- dynamics block ("mode": "updated") --------------------------------------
-VISCOSITY = 0.75         # pN s/um^2 (water 0.001). Chosen so a rod end cap's
+VISCOSITY = 1.0         # pN s/um^2 (water 0.001). Chosen so a rod end cap's
                          # drag along the axis is 5.0, as DRAG was; across the
                          # axis it is 6.1 (slender-body ratio 1.22, was 1.3)
 TEMPERATURE = 298.15     # K, thermal noise (D along a rod ~ 4e-4 um^2/s)
-GRAVITY = 0.1 + 6.9e-4   # the old push per unit mass (not real gravity); it is
+GRAVITY = 6.9e-4   # the old push per unit mass (not real gravity); it is
 DELTA_RHO = GRAVITY / 9.81e-6   # expressed as an effective density difference
                          # (kg/m^3) so the downward force per volume is the same
 

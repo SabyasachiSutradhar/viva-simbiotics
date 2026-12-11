@@ -135,13 +135,13 @@ EPS_MIN_FRAC = 0.01      # level at saturating nutrient (monod -> 1)
 EPS_HILL = 1.0
 
 # --- cell-cell bonds (Java CellAdhesion, end caps only) ----------------------
-CELL_SPRING_K = 2.0      # spring constant of an end-to-end bond
+CELL_SPRING_K = 10.0      # spring constant of an end-to-end bond
 CELL_BOND_EXTENSION = 0.5  # a bond breaks when stretched beyond this
                          # fraction of its rest length (2 R_ROD)
 MAX_CELL_BONDS = 10      # bonds per cell, substrate bonds included (Java)
 # --- substrate bonds ---------------------------------------------------------
-SUB_SPRING = 10.0
-SUB_RATE = 1.0           # 1/s
+SUB_SPRING = 1.0
+SUB_RATE = 10.0           # 1/s
 SUB_EXTENSION = 0.5
 MAX_SURFACE_BONDS = 2    # substrate bonds per cell (Java: per cell)
 
@@ -149,7 +149,7 @@ MAX_SURFACE_BONDS = 2    # substrate bonds per cell (Java: per cell)
 COLLISION_K = 100.0
 DRAG = 5.0               # friction on every node
 BROWNIAN = 0.2
-GRAVITY =  0.1 + 6.9e-4     # not actual gravity forecthat pushes down the cell into the agar plate
+GRAVITY =  0.4      # not actual gravity forecthat pushes down the cell into the agar plate
 
 # --- run ---------------------------------------------------------------------
 BOX_XZ = 350.0           # um, box width (x and z); room for 10 h
@@ -157,7 +157,7 @@ BOX_Y = 50.0             # um, box height
 SEED_N = 5               # rods at t = 0 ...
 SEED_RADIUS = 10.0       # ... in a disc of this radius (um)
 SEED = 1
-T_END = 8 * 3600.0      # s
+T_END = 6 * 3600.0      # s
 MAX_RODS = 80000
 MAX_WALL_S = 12 * 3600    # s of wall-clock time
 CONTROL_DT = 20.0        # s between nutrient / growth / EPS updates

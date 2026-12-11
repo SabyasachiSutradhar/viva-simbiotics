@@ -100,7 +100,7 @@ import process_bigraph as pb                             # noqa: E402
 
 from viva_simbiotics.core import build_core              # noqa: E402
 
-OUT = HERE / "Simbiotics_maxbonds8"
+OUT = HERE / "Simbiotics_maxbonds4"
 DATA = OUT / "data"
 FIGS = OUT / "figures"
 ANIM = OUT / "animations"
@@ -137,21 +137,21 @@ EPS_MIN_FRAC = 0.01      # level at saturating nutrient (monod -> 1)
 EPS_HILL = 1.0
 
 # --- cell-cell bonds (Java CellAdhesion, end caps only) ----------------------
-CELL_SPRING_K = 10.0      # spring constant of an end-to-end bond
+CELL_SPRING_K = 0.17      # spring constant of an end-to-end bond
 CELL_BOND_EXTENSION = 0.5  # a bond breaks when stretched beyond this
                          # fraction of its rest length (2 R_ROD)
 MAX_CELL_BONDS = 8       # bonds per cell, substrate bonds included (Java)
 # --- substrate bonds ---------------------------------------------------------
-SUB_SPRING = 1.0
-SUB_RATE = 10.0           # 1/s
+SUB_SPRING = 0.10
+SUB_RATE = 1.0           # 1/s
 SUB_EXTENSION = 0.5
 MAX_SURFACE_BONDS = 2    # substrate bonds per cell (Java: per cell)
 
 # --- other mechanics ---------------------------------------------------------
 COLLISION_K = 100.0
 DRAG = 5.0               # friction on every node
-BROWNIAN = 0.2
-GRAVITY =  0.4      # not actual gravity forecthat pushes down the cell into the agar plate
+BROWNIAN = 0.0
+GRAVITY =  0.05      # not actual gravity forecthat pushes down the cell into the agar plate
 
 # --- run ---------------------------------------------------------------------
 BOX_XZ = 350.0           # um, box width (x and z); room for 10 h
@@ -187,6 +187,7 @@ RADIAL_BIN = 2.0         # um, ring width for the azimuthal mean height
 RIDGE_SMOOTH = 1       # um, Gaussian width that hides single-rod speckle
 RING_FRACS = (0.5, 0.75) # rings (fraction of colony radius) for the spectra
 RING_BAND = 4.0          # um, radial width averaged along each ring
+
 
 plt.rcParams.update({
     "svg.fonttype": "none",
