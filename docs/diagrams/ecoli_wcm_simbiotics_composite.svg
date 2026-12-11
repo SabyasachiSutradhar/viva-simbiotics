@@ -1,13 +1,49 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!--
   E. coli colony: a v2ecoli whole-cell model (WCM) in every cell, inside a Simbiotics colony composite.
   Process-bigraph vocabulary: Store = ellipse, Process = rectangle, Port = dot on the WCM boundary.
   All text is 24 px; colours and weights live in the <style> block. Each part is a named <g id="..."> layer.
 -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1490" viewBox="0 0 1900 1490"
-     font-family="Helvetica, Arial, sans-serif" font-size="24">
-  <defs>
-    <style>
+
+<svg
+   width="1900"
+   height="1490"
+   viewBox="0 0 1900 1490"
+   font-family="Helvetica, Arial, sans-serif"
+   font-size="24"
+   version="1.1"
+   id="svg116"
+   sodipodi:docname="ecoli_wcm_simbiotics_composite.svg"
+   inkscape:export-filename="ecoli_wcm_simbiotics_composite.png"
+   inkscape:export-xdpi="96"
+   inkscape:export-ydpi="96"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview116"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.46315789"
+     inkscape:cx="950"
+     inkscape:cy="744.88636"
+     inkscape:window-width="2060"
+     inkscape:window-height="1211"
+     inkscape:window-x="961"
+     inkscape:window-y="31"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="svg116" />
+  <defs
+     id="defs6">
+    <style
+       id="style1">
       text        { font-size: 24px; fill: #1a1a1a; }
       .b          { font-weight: 700; }
       .i          { font-style: italic; }
@@ -33,177 +69,1119 @@
       .port-in    { fill: #2f7fd1; stroke: #fff; stroke-width: 2; }
       .port-out   { fill: #e07b28; stroke: #fff; stroke-width: 2; }
     </style>
-    <radialGradient id="nutrientField" cx="0.5" cy="0.5" r="0.62">
-      <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#dfeaf7"/><stop offset="1" stop-color="#9fc3ea"/>
+    <radialGradient
+       id="nutrientField"
+       cx="0.5"
+       cy="0.5"
+       r="0.62">
+      <stop
+         offset="0"
+         stop-color="#ffffff"
+         id="stop1" />
+      <stop
+         offset="0.55"
+         stop-color="#dfeaf7"
+         id="stop2" />
+      <stop
+         offset="1"
+         stop-color="#9fc3ea"
+         id="stop3" />
     </radialGradient>
-    <linearGradient id="ecmBar" x1="0" x2="1" y1="0" y2="0">
-      <stop offset="0" stop-color="#fdf0e2"/><stop offset="1" stop-color="#e07b28"/>
+    <linearGradient
+       id="ecmBar"
+       x1="0"
+       x2="1"
+       y1="0"
+       y2="0">
+      <stop
+         offset="0"
+         stop-color="#fdf0e2"
+         id="stop4" />
+      <stop
+         offset="1"
+         stop-color="#e07b28"
+         id="stop5" />
     </linearGradient>
-    <marker id="headIn" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="#2f7fd1"/></marker>
-    <marker id="headOut" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="#e07b28"/></marker>
+    <marker
+       id="headIn"
+       viewBox="0 0 10 10"
+       refX="5"
+       refY="5"
+       markerWidth="3.2"
+       markerHeight="3.2"
+       orient="auto">
+      <path
+         d="M0,0 L10,5 L0,10 z"
+         fill="#2f7fd1"
+         id="path5" />
+    </marker>
+    <marker
+       id="headOut"
+       viewBox="0 0 10 10"
+       refX="5"
+       refY="5"
+       markerWidth="3.2"
+       markerHeight="3.2"
+       orient="auto">
+      <path
+         d="M0,0 L10,5 L0,10 z"
+         fill="#e07b28"
+         id="path6" />
+    </marker>
   </defs>
-
-  <rect id="background" width="1900" height="1490" fill="#ffffff"/>
-
+  <rect
+     id="background"
+     width="1900"
+     height="1490"
+     fill="#ffffff" />
   <!-- ===================== PANEL A: whole-cell model (v2ecoli) in each cell ===================== -->
-  <g id="panelA-wcm">
-    <rect class="bubble" x="60" y="40" width="1780" height="560" rx="110" ry="110"/>
-    <g id="wcm-header">
-      <text x="576" y="152" class="b mid">Whole-Cell Model</text>
-      <text x="576" y="186" class="mid muted">(v2ecoli, running inside each cell)</text>
+  <g
+     id="panelA-wcm">
+    <rect
+       class="bubble"
+       x="60"
+       y="40"
+       width="1780"
+       height="560"
+       rx="110"
+       ry="110"
+       id="rect6" />
+    <g
+       id="wcm-header">
+      <text
+         x="576"
+         y="152"
+         class="b mid"
+         id="text6">Whole-Cell Model</text>
+      <text
+         x="576"
+         y="186"
+         class="mid muted"
+         id="text7">(v2ecoli, running inside each cell)</text>
     </g>
-    <g id="new-components">
-      <rect class="newframe" x="1057" y="62" width="741" height="380" rx="18"/>
-      <text x="1083" y="96" class="b">New Components:</text>
-      <text x="1097" y="130">CsgD regulon / c-di-GMP signalling</text>
-      <text x="1097" y="160">Curli: csgBAC, csgDEFG</text>
-      <text x="1097" y="190">pEtN-cellulose: bcsRQABZC, bcsEFG</text>
-      <text x="1097" y="220">(BcsG adds pEtN to cellulose)</text>
+    <g
+       id="new-components">
+      <rect
+         class="newframe"
+         x="1057"
+         y="62"
+         width="741"
+         height="380"
+         rx="18"
+         id="rect7" />
+      <text
+         x="1083"
+         y="96"
+         class="b"
+         id="text8">New Components:</text>
+      <text
+         x="1097"
+         y="130"
+         id="text9">CsgD regulon / c-di-GMP signalling</text>
+      <text
+         x="1097"
+         y="160"
+         id="text10">Curli: csgBAC, csgDEFG</text>
+      <text
+         x="1097"
+         y="190"
+         id="text11">pEtN-cellulose: bcsRQABZC, bcsEFG</text>
+      <text
+         x="1097"
+         y="220"
+         id="text12">(BcsG adds pEtN to cellulose)</text>
     </g>
-    <g id="wcm-internal-wires">
-      <path class="edge" d="M212.2,368 C212.2,342 303.5,348 303.5,326"/>
-      <path class="edge" d="M394.9,368 C394.9,342 303.5,348 303.5,326"/>
-      <path class="edge" d="M394.9,368 C394.9,342 486.2,348 486.2,326"/>
-      <path class="edge" d="M577.6,368 C577.6,342 486.2,348 486.2,326"/>
-      <path class="edge" d="M577.6,368 C577.6,342 667.0,348 667.0,326"/>
-      <path class="edge" d="M756.3,368 C756.3,342 486.2,348 486.2,326"/>
-      <path class="edge" d="M756.3,368 C756.3,342 667.0,348 667.0,326"/>
-      <path class="edge" d="M937.0,368 C937.0,342 667.0,348 667.0,326"/>
-      <path class="edge" d="M937.0,368 C937.0,342 937.0,348 937.0,326"/>
-      <path class="edge" d="M1189.1,368 C1189.1,342 937.0,348 937.0,326"/>
-      <path class="edge" d="M1189.1,368 C1189.1,342 1189.1,348 1189.1,326"/>
-      <path class="edge" d="M1403.7,368 C1403.7,342 1189.1,348 1189.1,326"/>
-      <path class="edge" d="M1403.7,368 C1403.7,342 1403.7,348 1403.7,326"/>
-      <path class="edge" d="M1642.5,368 C1642.5,342 1189.1,348 1189.1,326"/>
-      <path class="edge" d="M1642.5,368 C1642.5,342 1642.5,348 1642.5,326"/>
+    <g
+       id="wcm-internal-wires">
+      <path
+         class="edge"
+         d="M212.2,368 C212.2,342 303.5,348 303.5,326"
+         id="path12" />
+      <path
+         class="edge"
+         d="M394.9,368 C394.9,342 303.5,348 303.5,326"
+         id="path13" />
+      <path
+         class="edge"
+         d="M394.9,368 C394.9,342 486.2,348 486.2,326"
+         id="path14" />
+      <path
+         class="edge"
+         d="M577.6,368 C577.6,342 486.2,348 486.2,326"
+         id="path15" />
+      <path
+         class="edge"
+         d="M577.6,368 C577.6,342 667.0,348 667.0,326"
+         id="path16" />
+      <path
+         class="edge"
+         d="M756.3,368 C756.3,342 486.2,348 486.2,326"
+         id="path17" />
+      <path
+         class="edge"
+         d="M756.3,368 C756.3,342 667.0,348 667.0,326"
+         id="path18" />
+      <path
+         class="edge"
+         d="M937.0,368 C937.0,342 667.0,348 667.0,326"
+         id="path19" />
+      <path
+         class="edge"
+         d="M937.0,368 C937.0,342 937.0,348 937.0,326"
+         id="path20" />
+      <path
+         class="edge"
+         d="M1189.1,368 C1189.1,342 937.0,348 937.0,326"
+         id="path21" />
+      <path
+         class="edge"
+         d="M1189.1,368 C1189.1,342 1189.1,348 1189.1,326"
+         id="path22" />
+      <path
+         class="edge"
+         d="M1403.7,368 C1403.7,342 1189.1,348 1189.1,326"
+         id="path23" />
+      <path
+         class="edge"
+         d="M1403.7,368 C1403.7,342 1403.7,348 1403.7,326"
+         id="path24" />
+      <path
+         class="edge"
+         d="M1642.5,368 C1642.5,342 1189.1,348 1189.1,326"
+         id="path25" />
+      <path
+         class="edge"
+         d="M1642.5,368 C1642.5,342 1642.5,348 1642.5,326"
+         id="path26" />
     </g>
-    <g id="wcm-boundary-wires">
-      <path class="edge" d="M577.6,424 C577.6,458 394.9,448 394.9,478"/>
-      <path class="edge" d="M937.0,424 C937.0,458 394.9,448 394.9,478"/>
-      <path class="edge" d="M937.0,424 C937.0,458 886.7,448 886.7,478"/>
-      <path class="edge" d="M1403.7,424 C1403.7,458 1403.7,448 1403.7,478"/>
-      <path class="edge" d="M1642.5,424 C1642.5,458 1403.7,448 1403.7,478"/>
+    <g
+       id="wcm-boundary-wires">
+      <path
+         class="edge"
+         d="M577.6,424 C577.6,458 394.9,448 394.9,478"
+         id="path27" />
+      <path
+         class="edge"
+         d="M937.0,424 C937.0,458 394.9,448 394.9,478"
+         id="path28" />
+      <path
+         class="edge"
+         d="M937.0,424 C937.0,458 886.7,448 886.7,478"
+         id="path29" />
+      <path
+         class="edge"
+         d="M1403.7,424 C1403.7,458 1403.7,448 1403.7,478"
+         id="path30" />
+      <path
+         class="edge"
+         d="M1642.5,424 C1642.5,458 1403.7,448 1403.7,478"
+         id="path31" />
     </g>
-    <g id="wcm-stores">
-      <ellipse class="store" cx="303.5" cy="300" rx="96.0" ry="26"/><text x="303.5" y="308" class="mid">Chromosome</text>
-      <ellipse class="store" cx="486.2" cy="300" rx="65.3" ry="26"/><text x="486.2" y="308" class="mid">mRNAs</text>
-      <ellipse class="store" cx="667.0" cy="300" rx="68.0" ry="26"/><text x="667.0" y="308" class="mid">Proteins</text>
-      <ellipse class="store" cx="937.0" cy="300" rx="85.4" ry="26"/><text x="937.0" y="308" class="mid">Metabolites</text>
-      <ellipse class="store-new" cx="1189.1" cy="300" rx="114.7" ry="26"/><text x="1189.1" y="308" class="mid">c-di-GMP / CsgD</text>
-      <ellipse class="store-new" cx="1403.7" cy="300" rx="89.3" ry="26"/><text x="1403.7" y="308" class="mid">Curli (CsgA)</text>
-      <ellipse class="store-new" cx="1642.5" cy="300" rx="101.4" ry="26"/><text x="1642.5" y="308" class="mid">pEtN-cellulose</text>
+    <g
+       id="wcm-stores">
+      <ellipse
+         class="store"
+         cx="303.5"
+         cy="300"
+         rx="96.0"
+         ry="26"
+         id="ellipse31" />
+      <text
+         x="303.5"
+         y="308"
+         class="mid"
+         id="text31">Chromosome</text>
+      <ellipse
+         class="store"
+         cx="486.2"
+         cy="300"
+         rx="65.3"
+         ry="26"
+         id="ellipse32" />
+      <text
+         x="486.2"
+         y="308"
+         class="mid"
+         id="text32">mRNAs</text>
+      <ellipse
+         class="store"
+         cx="667.0"
+         cy="300"
+         rx="68.0"
+         ry="26"
+         id="ellipse33" />
+      <text
+         x="667.0"
+         y="308"
+         class="mid"
+         id="text33">Proteins</text>
+      <ellipse
+         class="store"
+         cx="937.0"
+         cy="300"
+         rx="85.4"
+         ry="26"
+         id="ellipse34" />
+      <text
+         x="937.0"
+         y="308"
+         class="mid"
+         id="text34">Metabolites</text>
+      <ellipse
+         class="store-new"
+         cx="1189.1"
+         cy="300"
+         rx="114.7"
+         ry="26"
+         id="ellipse35" />
+      <text
+         x="1189.1"
+         y="308"
+         class="mid"
+         id="text35">c-di-GMP / CsgD</text>
+      <ellipse
+         class="store-new"
+         cx="1403.7"
+         cy="300"
+         rx="89.3"
+         ry="26"
+         id="ellipse36" />
+      <text
+         x="1403.7"
+         y="308"
+         class="mid"
+         id="text36">Curli (CsgA)</text>
+      <ellipse
+         class="store-new"
+         cx="1642.5"
+         cy="300"
+         rx="101.4"
+         ry="26"
+         id="ellipse37" />
+      <text
+         x="1642.5"
+         y="308"
+         class="mid"
+         id="text37">pEtN-cellulose</text>
     </g>
-    <g id="wcm-processes">
-      <rect class="proc" x="137.8" y="368" width="148.7" height="56"/><text x="212.2" y="404" class="mid">Replication</text>
-      <rect class="proc" x="310.6" y="368" width="168.7" height="56"/><text x="394.9" y="404" class="mid">Transcription</text>
-      <rect class="proc" x="503.2" y="368" width="148.7" height="56"/><text x="577.6" y="404" class="mid">Translation</text>
-      <rect class="proc" x="676.0" y="368" width="160.7" height="56"/><text x="756.3" y="404" class="mid">Degradation</text>
-      <rect class="proc" x="860.7" y="368" width="152.7" height="56"/><text x="937.0" y="404" class="mid">Metabolism</text>
-      <rect class="proc-new" x="1093.4" y="368" width="191.4" height="56"/><text x="1189.1" y="404" class="mid">Curli regulation</text>
-      <rect class="proc-new" x="1308.7" y="368" width="190.0" height="56"/><text x="1403.7" y="404" class="mid">Curli Assembly</text>
-      <rect class="proc-new" x="1522.8" y="368" width="239.4" height="56"/><text x="1642.5" y="404" class="mid">Cellulose Synthesis</text>
+    <g
+       id="wcm-processes">
+      <rect
+         class="proc"
+         x="137.8"
+         y="368"
+         width="148.7"
+         height="56"
+         id="rect37" />
+      <text
+         x="212.2"
+         y="404"
+         class="mid"
+         id="text38">Replication</text>
+      <rect
+         class="proc"
+         x="310.6"
+         y="368"
+         width="168.7"
+         height="56"
+         id="rect38" />
+      <text
+         x="394.9"
+         y="404"
+         class="mid"
+         id="text39">Transcription</text>
+      <rect
+         class="proc"
+         x="503.2"
+         y="368"
+         width="148.7"
+         height="56"
+         id="rect39" />
+      <text
+         x="577.6"
+         y="404"
+         class="mid"
+         id="text40">Translation</text>
+      <rect
+         class="proc"
+         x="676.0"
+         y="368"
+         width="160.7"
+         height="56"
+         id="rect40" />
+      <text
+         x="756.3"
+         y="404"
+         class="mid"
+         id="text41">Degradation</text>
+      <rect
+         class="proc"
+         x="860.7"
+         y="368"
+         width="152.7"
+         height="56"
+         id="rect41" />
+      <text
+         x="937.0"
+         y="404"
+         class="mid"
+         id="text42">Metabolism</text>
+      <rect
+         class="proc-new"
+         x="1093.4"
+         y="368"
+         width="191.4"
+         height="56"
+         id="rect42" />
+      <text
+         x="1189.1"
+         y="404"
+         class="mid"
+         id="text43">Curli regulation</text>
+      <rect
+         class="proc-new"
+         x="1308.7"
+         y="368"
+         width="190.0"
+         height="56"
+         id="rect43" />
+      <text
+         x="1403.7"
+         y="404"
+         class="mid"
+         id="text44">Curli Assembly</text>
+      <rect
+         class="proc-new"
+         x="1522.8"
+         y="368"
+         width="239.4"
+         height="56"
+         id="rect44" />
+      <text
+         x="1642.5"
+         y="404"
+         class="mid"
+         id="text45">Cellulose Synthesis</text>
     </g>
-    <g id="wcm-boundary-stores">
-      <ellipse class="store" cx="394.9" cy="524" rx="215.5" ry="46" stroke="#2f7fd1" stroke-width="2.5"/>
-      <text x="394.9" y="518" class="b mid">boundary.external</text>
-      <text x="394.9" y="548" class="mid">local glucose, O₂, density, stress</text>
-      <ellipse class="store" cx="886.7" cy="524" rx="171.4" ry="46"/>
-      <text x="886.7" y="518" class="b mid">listeners / exchange</text>
-      <text x="886.7" y="548" class="mid">dry mass, uptake, divide</text>
-      <ellipse class="store-new" cx="1403.7" cy="524" rx="190.0" ry="46" stroke="#e07b28" stroke-width="2.5"/>
-      <text x="1403.7" y="518" class="b mid">ecm (secreted)</text>
-      <text x="1403.7" y="548" class="mid">curli, pEtN-cellulose per cell</text>
+    <g
+       id="wcm-boundary-stores">
+      <ellipse
+         class="store"
+         cx="394.9"
+         cy="524"
+         rx="215.5"
+         ry="46"
+         stroke="#2f7fd1"
+         stroke-width="2.5"
+         id="ellipse45" />
+      <text
+         x="394.9"
+         y="518"
+         class="b mid"
+         id="text46">boundary.external</text>
+      <text
+         x="394.9"
+         y="548"
+         class="mid"
+         id="text47">local glucose, O₂, density, stress</text>
+      <ellipse
+         class="store"
+         cx="886.7"
+         cy="524"
+         rx="171.4"
+         ry="46"
+         id="ellipse47" />
+      <text
+         x="886.7"
+         y="518"
+         class="b mid"
+         id="text48">listeners / exchange</text>
+      <text
+         x="886.7"
+         y="548"
+         class="mid"
+         id="text49">dry mass, uptake, divide</text>
+      <ellipse
+         class="store-new"
+         cx="1403.7"
+         cy="524"
+         rx="190.0"
+         ry="46"
+         stroke="#e07b28"
+         stroke-width="2.5"
+         id="ellipse49" />
+      <text
+         x="1403.7"
+         y="518"
+         class="b mid"
+         id="text50">ecm (secreted)</text>
+      <text
+         x="1403.7"
+         y="548"
+         class="mid"
+         id="text51">curli, pEtN-cellulose per cell</text>
     </g>
-    <g id="wcm-ports">
-      <circle class="port-in" cx="394.9" cy="600" r="10"/>
-      <circle class="port-out" cx="1403.7" cy="600" r="10"/>
+    <g
+       id="wcm-ports">
+      <circle
+         class="port-in"
+         cx="394.9"
+         cy="600"
+         r="10"
+         id="circle51" />
+      <circle
+         class="port-out"
+         cx="1403.7"
+         cy="600"
+         r="10"
+         id="circle52" />
     </g>
   </g>
   <!-- ===================== Coupling between the panels ===================== -->
-  <g id="coupling-arrows">
-    <path class="arrow-in" d="M394.9,760 L394.9,618" marker-end="url(#headIn)"/>
-    <text x="419" y="648" class="i muted">input port: boundary</text>
-    <text x="419" y="678" class="b blue">colony → cell</text>
-    <text x="419" y="708" class="blue">field sampled at the cell → boundary.external</text>
-    <path class="arrow-out" d="M1403.7,612 L1403.7,742" marker-end="url(#headOut)"/>
-    <text x="1428" y="648" class="i muted">output port: ecm</text>
-    <text x="1428" y="678" class="b orange">cell → colony</text>
-    <text x="1428" y="708" class="orange">curli<tspan baseline-shift="sub" font-size="16">i</tspan>, pEtN-cellulose<tspan baseline-shift="sub" font-size="16">i</tspan> → cell_adhesion</text>
-    <text x="1151" y="678" class="i muted mid">To / from colony composite</text>
+  <g
+     id="coupling-arrows">
+    <path
+       class="arrow-in"
+       d="M394.9,760 L394.9,618"
+       marker-end="url(#headIn)"
+       id="path52" />
+    <text
+       x="419"
+       y="648"
+       class="i muted"
+       id="text52">input port: boundary</text>
+    <text
+       x="419"
+       y="678"
+       class="b blue"
+       id="text53">colony → cell</text>
+    <text
+       x="419"
+       y="708"
+       class="blue"
+       id="text54">field sampled at the cell → boundary.external</text>
+    <path
+       class="arrow-out"
+       d="M1403.7,612 L1403.7,742"
+       marker-end="url(#headOut)"
+       id="path54" />
+    <text
+       x="1428"
+       y="648"
+       class="i muted"
+       id="text55">output port: ecm</text>
+    <text
+       x="1428"
+       y="678"
+       class="b orange"
+       id="text56">cell → colony</text>
+    <text
+       x="1428"
+       y="708"
+       class="orange"
+       id="text57">curli<tspan
+   baseline-shift="sub"
+   font-size="16"
+   id="tspan56">i</tspan>, pEtN-cellulose<tspan
+   baseline-shift="sub"
+   font-size="16"
+   id="tspan57">i</tspan> → cell_adhesion</text>
+    <text
+       x="1151"
+       y="678"
+       class="i muted mid"
+       id="text58">To / from colony composite</text>
   </g>
   <!-- ===================== PANEL B: Simbiotics colony composite ===================== -->
-  <g id="panelB-colony">
-    <rect class="panelB" x="60" y="760" width="1780" height="690"/>
-    <text x="84" y="804" class="b">Colony Composite (Simbiotics)</text>
-    <rect id="nutrient-field" x="80" y="822" width="1210" height="540" fill="url(#nutrientField)" stroke="#bcd0e8" stroke-width="1"/>
-    <g id="adhesion-bonds">
-      <line class="bond" x1="209.2" y1="920.2" x2="432.4" y2="920.2"/>
-      <line class="bond" x1="209.2" y1="920.2" x2="185.7" y2="1088.5"/>
-      <line class="bond" x1="432.4" y1="920.2" x2="397.2" y2="1102.5"/>
-      <line class="bond" x1="185.7" y1="1088.5" x2="397.2" y2="1102.5"/>
-      <line class="bond" x1="397.2" y1="1102.5" x2="596.9" y2="1116.5"/>
-      <line class="bond" x1="185.7" y1="1088.5" x2="221.0" y2="1263.8"/>
-      <line class="bond" x1="397.2" y1="1102.5" x2="432.4" y2="1291.9"/>
-      <line class="bond" x1="221.0" y1="1263.8" x2="432.4" y2="1291.9"/>
-      <line class="bond" x1="432.4" y1="1291.9" x2="726.1" y2="1270.8"/>
-      <line class="bond" x1="596.9" y1="1116.5" x2="726.1" y2="1270.8"/>
-      <line class="bond" x1="596.9" y1="1116.5" x2="737.9" y2="955.2"/>
-      <line class="bond" x1="432.4" y1="920.2" x2="737.9" y2="955.2"/>
-      <line class="bond" x1="737.9" y1="955.2" x2="890.6" y2="1116.5"/>
-      <line class="bond" x1="737.9" y1="955.2" x2="949.3" y2="906.2"/>
-      <line class="bond" x1="949.3" y1="906.2" x2="1043.3" y2="1060.4"/>
-      <line class="bond" x1="949.3" y1="906.2" x2="1172.5" y2="906.2"/>
-      <line class="bond" x1="1172.5" y1="906.2" x2="1231.3" y2="1102.5"/>
-      <line class="bond" x1="1043.3" y1="1060.4" x2="1231.3" y2="1102.5"/>
-      <line class="bond" x1="890.6" y1="1116.5" x2="1043.3" y2="1060.4"/>
-      <line class="bond" x1="890.6" y1="1116.5" x2="949.3" y2="1277.8"/>
-      <line class="bond" x1="726.1" y1="1270.8" x2="949.3" y2="1277.8"/>
-      <line class="bond" x1="949.3" y1="1277.8" x2="1172.5" y2="1284.9"/>
-      <line class="bond" x1="1231.3" y1="1102.5" x2="1172.5" y2="1284.9"/>
-      <line class="bond" x1="1043.3" y1="1060.4" x2="949.3" y2="1277.8"/>
+  <g
+     id="panelB-colony">
+    <rect
+       class="panelB"
+       x="60"
+       y="760"
+       width="1780"
+       height="690"
+       id="rect58" />
+    <text
+       x="84"
+       y="804"
+       class="b"
+       id="text59">Colony Composite (Simbiotics)</text>
+    <rect
+       id="nutrient-field"
+       x="80"
+       y="822"
+       width="1210"
+       height="540"
+       fill="url(#nutrientField)"
+       stroke="#bcd0e8"
+       stroke-width="1" />
+    <g
+       id="adhesion-bonds">
+      <line
+         class="bond"
+         x1="209.2"
+         y1="920.2"
+         x2="432.4"
+         y2="920.2"
+         id="line59" />
+      <line
+         class="bond"
+         x1="209.2"
+         y1="920.2"
+         x2="185.7"
+         y2="1088.5"
+         id="line60" />
+      <line
+         class="bond"
+         x1="432.4"
+         y1="920.2"
+         x2="397.2"
+         y2="1102.5"
+         id="line61" />
+      <line
+         class="bond"
+         x1="185.7"
+         y1="1088.5"
+         x2="397.2"
+         y2="1102.5"
+         id="line62" />
+      <line
+         class="bond"
+         x1="397.2"
+         y1="1102.5"
+         x2="596.9"
+         y2="1116.5"
+         id="line63" />
+      <line
+         class="bond"
+         x1="185.7"
+         y1="1088.5"
+         x2="221.0"
+         y2="1263.8"
+         id="line64" />
+      <line
+         class="bond"
+         x1="397.2"
+         y1="1102.5"
+         x2="432.4"
+         y2="1291.9"
+         id="line65" />
+      <line
+         class="bond"
+         x1="221.0"
+         y1="1263.8"
+         x2="432.4"
+         y2="1291.9"
+         id="line66" />
+      <line
+         class="bond"
+         x1="432.4"
+         y1="1291.9"
+         x2="726.1"
+         y2="1270.8"
+         id="line67" />
+      <line
+         class="bond"
+         x1="596.9"
+         y1="1116.5"
+         x2="726.1"
+         y2="1270.8"
+         id="line68" />
+      <line
+         class="bond"
+         x1="596.9"
+         y1="1116.5"
+         x2="737.9"
+         y2="955.2"
+         id="line69" />
+      <line
+         class="bond"
+         x1="432.4"
+         y1="920.2"
+         x2="737.9"
+         y2="955.2"
+         id="line70" />
+      <line
+         class="bond"
+         x1="737.9"
+         y1="955.2"
+         x2="890.6"
+         y2="1116.5"
+         id="line71" />
+      <line
+         class="bond"
+         x1="737.9"
+         y1="955.2"
+         x2="949.3"
+         y2="906.2"
+         id="line72" />
+      <line
+         class="bond"
+         x1="949.3"
+         y1="906.2"
+         x2="1043.3"
+         y2="1060.4"
+         id="line73" />
+      <line
+         class="bond"
+         x1="949.3"
+         y1="906.2"
+         x2="1172.5"
+         y2="906.2"
+         id="line74" />
+      <line
+         class="bond"
+         x1="1172.5"
+         y1="906.2"
+         x2="1231.3"
+         y2="1102.5"
+         id="line75" />
+      <line
+         class="bond"
+         x1="1043.3"
+         y1="1060.4"
+         x2="1231.3"
+         y2="1102.5"
+         id="line76" />
+      <line
+         class="bond"
+         x1="890.6"
+         y1="1116.5"
+         x2="1043.3"
+         y2="1060.4"
+         id="line77" />
+      <line
+         class="bond"
+         x1="890.6"
+         y1="1116.5"
+         x2="949.3"
+         y2="1277.8"
+         id="line78" />
+      <line
+         class="bond"
+         x1="726.1"
+         y1="1270.8"
+         x2="949.3"
+         y2="1277.8"
+         id="line79" />
+      <line
+         class="bond"
+         x1="949.3"
+         y1="1277.8"
+         x2="1172.5"
+         y2="1284.9"
+         id="line80" />
+      <line
+         class="bond"
+         x1="1231.3"
+         y1="1102.5"
+         x2="1172.5"
+         y2="1284.9"
+         id="line81" />
+      <line
+         class="bond"
+         x1="1043.3"
+         y1="1060.4"
+         x2="949.3"
+         y2="1277.8"
+         id="line82" />
     </g>
-    <g id="cells">
-      <g transform="translate(209.2,920.2) rotate(25)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#f6c99a"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(432.4,920.2) rotate(-20)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#f2b277"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(949.3,906.2) rotate(15)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#f2b277"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(1172.5,906.2) rotate(10)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#fbe0c4"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(185.7,1088.5) rotate(-35)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#fbe0c4"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(397.2,1102.5) rotate(15)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#ec9a55"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(596.9,1116.5) rotate(-75)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#e07b28"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(890.6,1116.5) rotate(70)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#e07b28"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(1043.3,1060.4) rotate(-10)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#ec9a55"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(1231.3,1102.5) rotate(80)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#fbe0c4"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(221.0,1263.8) rotate(-15)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#fbe0c4"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(432.4,1291.9) rotate(-25)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#f2b277"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(726.1,1270.8) rotate(10)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#ec9a55"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(949.3,1277.8) rotate(-30)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#f2b277"/><text class="rodlbl" y="8">WCM</text></g>
-      <g transform="translate(1172.5,1284.9) rotate(20)"><rect class="rod" x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#fdf0e2"/><text class="rodlbl" y="8">WCM</text></g>
-      <g id="zoomed-cell" transform="translate(737.9,955.2)"><rect x="-90.0" y="-30.0" width="180" height="60" rx="30.0" fill="#ffffff" stroke="#111" stroke-width="2.5"/></g>
+    <g
+       id="cells">
+      <g
+         transform="translate(209.2,920.2) rotate(25)"
+         id="g82">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#f6c99a"
+           id="rect82" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text82">WCM</text>
+      </g>
+      <g
+         transform="translate(432.4,920.2) rotate(-20)"
+         id="g83">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#f2b277"
+           id="rect83" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text83">WCM</text>
+      </g>
+      <g
+         transform="translate(949.3,906.2) rotate(15)"
+         id="g84">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#f2b277"
+           id="rect84" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text84">WCM</text>
+      </g>
+      <g
+         transform="translate(1172.5,906.2) rotate(10)"
+         id="g85">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#fbe0c4"
+           id="rect85" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text85">WCM</text>
+      </g>
+      <g
+         transform="translate(185.7,1088.5) rotate(-35)"
+         id="g86">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#fbe0c4"
+           id="rect86" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text86">WCM</text>
+      </g>
+      <g
+         transform="translate(397.2,1102.5) rotate(15)"
+         id="g87">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#ec9a55"
+           id="rect87" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text87">WCM</text>
+      </g>
+      <g
+         transform="translate(596.9,1116.5) rotate(-75)"
+         id="g88">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#e07b28"
+           id="rect88" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text88">WCM</text>
+      </g>
+      <g
+         transform="translate(890.6,1116.5) rotate(70)"
+         id="g89">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#e07b28"
+           id="rect89" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text89">WCM</text>
+      </g>
+      <g
+         transform="translate(1043.3,1060.4) rotate(-10)"
+         id="g90">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#ec9a55"
+           id="rect90" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text90">WCM</text>
+      </g>
+      <g
+         transform="translate(1231.3,1102.5) rotate(80)"
+         id="g91">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#fbe0c4"
+           id="rect91" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text91">WCM</text>
+      </g>
+      <g
+         transform="translate(221.0,1263.8) rotate(-15)"
+         id="g92">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#fbe0c4"
+           id="rect92" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text92">WCM</text>
+      </g>
+      <g
+         transform="translate(432.4,1291.9) rotate(-25)"
+         id="g93">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#f2b277"
+           id="rect93" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text93">WCM</text>
+      </g>
+      <g
+         transform="translate(726.1,1270.8) rotate(10)"
+         id="g94">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#ec9a55"
+           id="rect94" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text94">WCM</text>
+      </g>
+      <g
+         transform="translate(949.3,1277.8) rotate(-30)"
+         id="g95">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#f2b277"
+           id="rect95" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text95">WCM</text>
+      </g>
+      <g
+         transform="translate(1172.5,1284.9) rotate(20)"
+         id="g96">
+        <rect
+           class="rod"
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#fdf0e2"
+           id="rect96" />
+        <text
+           class="rodlbl"
+           y="8"
+           id="text96">WCM</text>
+      </g>
+      <g
+         id="zoomed-cell"
+         transform="translate(737.9,955.2)">
+        <rect
+           x="-90.0"
+           y="-30.0"
+           width="180"
+           height="60"
+           rx="30.0"
+           fill="#ffffff"
+           stroke="#111"
+           stroke-width="2.5"
+           id="rect97" />
+      </g>
     </g>
-    <text x="84" y="1398" class="i muted">nutrient field c(x, t): replete at the colony edge, depleted in the core</text>
-    <g id="panelB-info">
-    <rect class="infobox" x="1312" y="790" width="508" height="640" rx="10"/>
-      <text x="1334" y="832" class="b">Processes and environment:</text>
-      <text x="1334" y="890" class="b">SimbioticsProcess</text>
-      <text x="1348" y="919">3D rigid-rod physics: growth, division,</text>
-      <text x="1348" y="948">contact exclusion, drag, thermal jitter</text>
-      <text x="1334" y="990" class="b">Site-adhesion bonds</text>
-      <text x="1348" y="1019">strength k<tspan baseline-shift="sub" font-size="16">i</tspan> and range r<tspan baseline-shift="sub" font-size="16">i</tspan> per cell, set by</text>
-      <text x="1348" y="1048">curli<tspan baseline-shift="sub" font-size="16">i</tspan> and pEtN-cellulose<tspan baseline-shift="sub" font-size="16">i</tspan> from the WCM</text>
-      <text x="1348" y="1077" class="orange">(new input port: cell_adhesion)</text>
-      <text x="1334" y="1119" class="b">NutrientDiffusion</text>
-      <text x="1348" y="1148">reaction–diffusion of glucose, O₂ on</text>
-      <text x="1348" y="1177">the voxel grid; uptake is the sink</text>
-      <text x="1334" y="1219" class="b">WholeCellBridge (Step)</text>
-      <text x="1348" y="1248">samples the field at each cell, returns</text>
-      <text x="1348" y="1277">uptake, dry mass and divide to Simbiotics</text>
-      <rect x="1334" y="1305" width="160" height="22" fill="url(#ecmBar)" stroke="#888" stroke-width="0.8"/>
-      <text x="1510" y="1325">cell fill: ECM output</text>
-      <text x="1334" y="1353" class="muted">low</text><text x="1494" y="1353" class="muted end">high</text>
-      <line class="bond" x1="1334" y1="1383" x2="1494" y2="1383"/>
-      <text x="1510" y="1391">adhesion bond</text>
+    <text
+       x="84"
+       y="1398"
+       class="i muted"
+       id="text97">nutrient field c(x, t): replete at the colony edge, depleted in the core</text>
+    <g
+       id="panelB-info">
+      <rect
+         class="infobox"
+         x="1312"
+         y="790"
+         width="508"
+         height="640"
+         rx="10"
+         id="rect98" />
+      <text
+         x="1334"
+         y="832"
+         class="b"
+         id="text98">Processes and environment:</text>
+      <text
+         x="1334"
+         y="890"
+         class="b"
+         id="text99">SimbioticsProcess</text>
+      <text
+         x="1348"
+         y="919"
+         id="text100">3D rigid-rod physics: growth, division,</text>
+      <text
+         x="1348"
+         y="948"
+         id="text101">contact exclusion, drag, thermal jitter</text>
+      <text
+         x="1334"
+         y="990"
+         class="b"
+         id="text102">Site-adhesion bonds</text>
+      <text
+         x="1348"
+         y="1019"
+         id="text103">strength k<tspan
+   baseline-shift="sub"
+   font-size="16"
+   id="tspan102">i</tspan> and range r<tspan
+   baseline-shift="sub"
+   font-size="16"
+   id="tspan103">i</tspan> per cell, set by</text>
+      <text
+         x="1348"
+         y="1048"
+         id="text105">curli<tspan
+   baseline-shift="sub"
+   font-size="16"
+   id="tspan104">i</tspan> and pEtN-cellulose<tspan
+   baseline-shift="sub"
+   font-size="16"
+   id="tspan105">i</tspan> from the WCM</text>
+      <text
+         x="1348"
+         y="1077"
+         class="orange"
+         id="text106">(new input port: cell_adhesion)</text>
+      <text
+         x="1334"
+         y="1119"
+         class="b"
+         id="text107">NutrientDiffusion</text>
+      <text
+         x="1348"
+         y="1148"
+         id="text108">reaction–diffusion of glucose, O₂ on</text>
+      <text
+         x="1348"
+         y="1177"
+         id="text109">the voxel grid; uptake is the sink</text>
+      <text
+         x="1334"
+         y="1219"
+         class="b"
+         id="text110">WholeCellBridge (Step)</text>
+      <text
+         x="1348"
+         y="1248"
+         id="text111">samples the field at each cell, returns</text>
+      <text
+         x="1348"
+         y="1277"
+         id="text112">uptake, dry mass and divide to Simbiotics</text>
+      <rect
+         x="1334"
+         y="1305"
+         width="160"
+         height="22"
+         fill="url(#ecmBar)"
+         stroke="#888"
+         stroke-width="0.8"
+         id="rect112" />
+      <text
+         x="1510"
+         y="1325"
+         id="text113">cell fill: ECM output</text>
+      <text
+         x="1334"
+         y="1353"
+         class="muted"
+         id="text114">low</text>
+      <text
+         x="1494"
+         y="1353"
+         class="muted end"
+         id="text115">high</text>
+      <line
+         class="bond"
+         x1="1334"
+         y1="1383"
+         x2="1494"
+         y2="1383"
+         id="line115" />
+      <text
+         x="1510"
+         y="1391"
+         id="text116">adhesion bond</text>
     </g>
   </g>
 </svg>
