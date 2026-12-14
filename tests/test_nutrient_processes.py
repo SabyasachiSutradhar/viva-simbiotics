@@ -1,6 +1,7 @@
 """MonodKinetics, NutrientDiffusion and per-cell growth rates."""
 import numpy as np
 import process_bigraph as pb
+import pytest
 
 from viva_simbiotics.processes.monod_kinetics import MonodKinetics
 from viva_simbiotics.processes.nutrient_diffusion import NutrientDiffusion
@@ -78,12 +79,16 @@ def test_set_cell_growth_rates_per_cell():
 
 def test_per_cell_eps_rate_and_matrix():
     """EPS secretion is controllable per cell and reports back."""
+    # EPS_BONDS_TO_CELLS and the per-cell EPS rate are port extensions, so the
+    # model runs in updated mode. Temperature 0 switches the thermal noise off,
+    # so the matrix stays where it was secreted.
     w = load_world({"domain": {"size": [20, 20, 20]},
                     "boundaries": {"x": "solid", "y": "solid", "z": "solid"},
                     "constants": {"TIME_STEP": 0.05, "EPS_DEFAULT_DIAMETER": 0.6,
                                   "EPS_BONDS_TO_CELLS": 1},
-                    "forces": [{"type": "collisions_complete"}, {"type": "interactions"},
-                               {"type": "friction", "constant": 2.0}],
+                    "mode": "updated",
+                    "dynamics": {"viscosity": 2.0, "temperature": 0.0},
+                    "forces": [{"type": "collisions_complete"}, {"type": "interactions"}],
                     "species": [{"name": "b", "morphology": {"type": "sphere", "diameter": 1.0},
                                  "behaviours": [{"type": "eps_secretion", "growth_rate": 0.0,
                                                  "deviation": 0.0, "volume_threshold": 0.113,
@@ -108,10 +113,12 @@ def test_set_force_constant_species_pairs():
     w = load_world({"domain": {"size": [20, 20, 20]},
                     "boundaries": {"x": "solid", "y": "solid", "z": "solid"},
                     "constants": {"TIME_STEP": 0.05},
+                    # species_pairs is a port extension: updated mode, no noise.
+                    "mode": "updated",
+                    "dynamics": {"viscosity": 2.0, "temperature": 0.0},
                     "forces": [{"type": "collisions_complete"},
                                {"type": "species_pairs", "range": 0.8,
-                                "pairs": [{"a": "b", "b": "b", "strength": 0.0}]},
-                               {"type": "friction", "constant": 2.0}],
+                                "pairs": [{"a": "b", "b": "b", "strength": 0.0}]}],
                     "species": [{"name": "b", "morphology": {"type": "sphere", "diameter": 1.0},
                                  "behaviours": []}],
                     "populations": [], "seed": 1})
@@ -154,23 +161,31 @@ def test_eps_field_halo_is_steep_and_conserved():
 
 
 def test_chemical_adhesion_is_local():
-    """Two patches, one force: only the patch that secretes holds together."""
+    """Two patches, one force: only the patch that secretes is pulled together.
+
+    chemical_adhesion is a port extension, so the model runs in updated mode.
+    Temperature 0 switches the thermal noise off, which makes the test
+    deterministic: a patch moves only if the force acts on it.
+    """
     forces = [{"type": "collisions_complete"},
               {"type": "chemical_adhesion", "chemical": "eps", "range": 1.0,
-               "strength": 6.0, "half": 0.09, "hill": 2.0},
-              {"type": "brownian", "constant": 2.0},
-              {"type": "friction", "constant": 2.0}]
+               "strength": 6.0, "half": 0.09, "hill": 2.0}]
     spec = _eps_field_spec([], forces)
+    spec["mode"] = "updated"
+    spec["dynamics"] = {"viscosity": 0.25, "temperature": 0.0}
     spec["species"] = [
         {"name": "secretor", "morphology": {"type": "sphere", "diameter": 1.0},
          "behaviours": [{"type": "secretor", "chemical": "eps", "rate": 1.0}]},
         {"name": "silent", "morphology": {"type": "sphere", "diameter": 1.0}, "behaviours": []},
     ]
     w = load_world(spec)
-    for x in (-1.1, 0.0, 1.1):
-        for y in (-1.1, 0.0, 1.1):
+    # Both patches start as the same 3 x 3 square, spaced 1.6 um: a 0.6 um
+    # surface gap, inside the force's 1.0 um range.
+    for x in (-1.6, 0.0, 1.6):
+        for y in (-1.6, 0.0, 1.6):
             w.spawn_at("secretor", (x - 6.0, y, 0.0))
             w.spawn_at("silent", (x + 6.0, y, 0.0))
+    rg0 = 1.6 * np.sqrt(4.0 / 3.0)       # radius of gyration of the square
     w.run_until(300.0)
     pos, sp = np.array(w.positions()), np.array(w.cell_species())
     rg = {}
@@ -178,16 +193,22 @@ def test_chemical_adhesion_is_local():
         q = pos[sp == i]
         if len(q):
             rg[name] = float(np.sqrt(((q - q.mean(0)) ** 2).sum(1).mean()))
-    assert rg["secretor"] < 3.0        # matrix between them -> stuck
-    assert rg["silent"] > 5.0          # same force, no matrix -> gone
+    # matrix between them -> drawn in towards contact (spacing 1.0 um)
+    assert rg["secretor"] < 0.8 * rg0
+    # same force, no matrix -> the patch holds its shape. It contracts by a few
+    # parts in 10^5: the halo of the other patch, 12 um away, is down by
+    # exp(-12 / lambda) with lambda = sqrt(D / k) = 1.41 um, but not to zero.
+    assert rg["silent"] == pytest.approx(rg0, rel=1e-3)
 
 
 def test_chemical_adhesion_needs_the_chemical_to_exist():
-    import pytest
-    with pytest.raises(Exception):
-        load_world(_eps_field_spec(
-            [], [{"type": "chemical_adhesion", "chemical": "nope", "range": 1.0,
-                  "strength": 1.0, "half": 0.1}]))
+    spec = _eps_field_spec(
+        [], [{"type": "chemical_adhesion", "chemical": "nope", "range": 1.0,
+              "strength": 1.0, "half": 0.1}])
+    spec["mode"] = "updated"
+    spec["dynamics"] = {"viscosity": 0.25, "temperature": 0.0}
+    with pytest.raises(ValueError, match="nope"):
+        load_world(spec)
 
 
 def test_set_cell_secretion_rates():

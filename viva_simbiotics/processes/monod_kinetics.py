@@ -72,6 +72,15 @@ class MonodKinetics(Process):
         self.shape = tuple(int(n) for n in config["shape"])
         self.bmin = np.asarray(config["bounds_min"], dtype=float)
         self.voxel_volume = float(np.prod(self.h))
+        # A typo here used to fall through to the absolute branch, which reports
+        # a growth RATE where the composite expects a SPECIFIC rate: the cells
+        # then grow at the wrong rate and nothing says so.
+        self.growth_output = config["growth_output"]
+        if self.growth_output not in ("absolute", "specific"):
+            raise ValueError(
+                "growth_output must be 'absolute' or 'specific', "
+                f"not {self.growth_output!r}"
+            )
         self.factor = {}   # per-cell mu_max multiplier (mu_cv > 0)
 
     def _factors(self, ids):
@@ -79,6 +88,11 @@ class MonodKinetics(Process):
         if cv <= 0:
             return 1.0
         sigma = np.sqrt(np.log(1 + cv**2))
+        # drop the cells that are gone, so the cache tracks the population
+        # rather than every cell that has ever lived (as PlateNutrientEPS does)
+        live = set(ids)
+        if len(self.factor) > len(live):
+            self.factor = {i: f for i, f in self.factor.items() if i in live}
         out = np.empty(len(ids))
         for n, i in enumerate(ids):
             f = self.factor.get(i)
@@ -111,7 +125,7 @@ class MonodKinetics(Process):
         if not ids:
             return {"cell_growth_rates": {}, "cell_specific_growth_rates": {},
                     "nutrient_uptake": uptake, "cell_mu": {}}
-        specific = self.config["growth_output"] == "specific"
+        specific = self.growth_output == "specific"
         vol = np.asarray(state["agent_volumes"], dtype=float)
         ijk = voxel_index(state["agent_positions"], self.bmin, self.h, self.shape)
         flat = np.ravel_multi_index(ijk.T, self.shape)

@@ -54,8 +54,12 @@ def test_eps_levels_reach_the_engine_through_a_composite():
         "domain": {"size": [40.0, 20.0, 40.0]},
         "boundaries": {"x": "solid", "y": "solid", "z": "solid"},
         "constants": {"TIME_STEP": 0.05},
-        "forces": [{"type": "collisions_complete", "k": 100.0},
-                   {"type": "friction", "constant": 5.0}, {"type": "interactions"}],
+        # cell_eps_levels is a port extension, so the model runs in updated
+        # mode, as the agar-plate scripts in playground/ do. Viscosity 2.0
+        # keeps the explicit step stable against the spine spring at dt = 0.05.
+        "mode": "updated",
+        "dynamics": {"viscosity": 2.0, "temperature": 0.0},
+        "forces": [{"type": "collisions_complete", "k": 100.0}, {"type": "interactions"}],
         "species": [{"name": "cell",
                      "morphology": {"type": "bacillus", "length": 2.0, "radius": R},
                      "behaviours": [{"type": "constant_growth", "rate": 0.0}]}],

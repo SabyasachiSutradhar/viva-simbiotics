@@ -1,6 +1,6 @@
 """PlateNutrientEPS - well-mixed plate nutrient, per-cell growth and EPS (Vivarium step).
 
-The biology of ``playground/biofilm_bacillus_SiteBonds.py`` as a process-bigraph
+The biology of ``playground/biofilm_bacillus_SiteBonds_vivarium.py`` as a process-bigraph
 ``Step``, so the colony runs as a composite: ``SimbioticsProcess`` owns the
 bodies, bonds and mechanics; this step owns the nutrient and the cells' growth
 and EPS. After every ``SimbioticsProcess`` update the step reads the rods and
@@ -13,7 +13,7 @@ sets what the engine uses over the next interval:
                                                            redrawn when the cell divides
     rate_i     = mu_i * m_i                                -> cell_growth_rates (mass/s)
     eps_i      = eps_min + (1 - eps_min) (1 - monod_i)^eps_hill  -> cell_eps_levels
-    left      -= sum_i rate_i * control_dt                 biomass the cells will make
+    left      -= sum_i rate_i * dt                        biomass the cells will make
 
 y_i is the height of the rod centre (mean of its two end caps). A cell whose
 mass falls below ``division_drop`` of its last value has divided (the mother
@@ -41,6 +41,24 @@ import numpy as np
 from process_bigraph import Step
 
 
+def nutrient_at_height(y, plate_level, y_floor, r_rod, decay):
+    """Nutrient seen by a cell whose centre is at height `y`: the plate level,
+    falling off exponentially with the height above the bottom layer (whose
+    centres sit at ``y_floor + r_rod``).
+
+    This is the single definition of the profile: `PlateNutrientEPS.update`
+    calls it, and so do the playground scripts that plot it.
+    """
+    above = np.maximum(np.asarray(y, dtype=float) - y_floor - r_rod, 0.0)
+    return plate_level * np.exp(-above / decay)
+
+
+def eps_level(monod, eps_min_frac, eps_hill):
+    """EPS level from the Monod factor: `eps_min` at saturation, rising to 1
+    as the nutrient runs out. The single definition, as above."""
+    return eps_min_frac + (1 - eps_min_frac) * (1 - np.asarray(monod, dtype=float)) ** eps_hill
+
+
 class PlateNutrientEPS(Step):
     config_schema = {
         "n0": {"_type": "float", "_default": 1.0},              # plate level at t = 0
@@ -54,7 +72,8 @@ class PlateNutrientEPS(Step):
         "eps_hill": {"_type": "float", "_default": 1.0},
         "growth_cv": {"_type": "float", "_default": 0.15},
         "division_drop": {"_type": "float", "_default": 0.7},
-        "control_dt": {"_type": "float", "_default": 20.0},     # s, the SimbioticsProcess interval
+        "control_dt": {"_type": "float", "_default": 20.0},     # s, the FIRST step only;
+        #   after that the draw uses the time elapsed since the last call
         "seed": {"_type": "integer", "_default": 2},
     }
 
@@ -131,12 +150,19 @@ class PlateNutrientEPS(Step):
             ends = np.array(state["agent_ends"], dtype=float).reshape(-1, 2, 3)
             y = 0.5 * (ends[:, 0, 1] + ends[:, 1, 1])
             mass = np.asarray(state["agent_masses"], dtype=float)
-            above = np.maximum(y - c["y_floor"] - c["r_rod"], 0.0)
-            n = S * np.exp(-above / c["decay"])
+            n = nutrient_at_height(y, S, c["y_floor"], c["r_rod"], c["decay"])
             monod = n / (c["ks"] + n)
             rate = c["mu_max"] * monod * self._factors(ids, mass) * mass
-            eps = c["eps_min_frac"] + (1 - c["eps_min_frac"]) * (1 - monod) ** c["eps_hill"]
-            self.left = max(self.left - float(rate.sum()) * c["control_dt"], 0.0)
+            eps = eps_level(monod, c["eps_min_frac"], c["eps_hill"])
+            # Draw against the time that has actually passed since the last
+            # call, not a configured constant: `control_dt` had to be kept
+            # equal to the SimbioticsProcess interval by hand, and a mismatch
+            # drained the plate at the wrong rate without saying so. It is now
+            # only the first call's step, before there is an elapsed time.
+            dt = c["control_dt"]
+            if self._last_time is not None and t > self._last_time:
+                dt = t - self._last_time
+            self.left = max(self.left - float(rate.sum()) * dt, 0.0)
             upd = {"cell_growth_rates": dict(zip(ids, rate.tolist())),
                    "cell_eps_levels": dict(zip(ids, eps.tolist())),
                    "plate_level": S, "cell_eps": eps.tolist()}

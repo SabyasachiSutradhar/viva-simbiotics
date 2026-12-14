@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import warnings
 
 from viva_simbiotics import simbiotics_core
 
@@ -60,7 +61,13 @@ def load_world(spec):
         text = spec
     else:
         text = json.dumps(spec)
-    return simbiotics_core.World.from_json(text)
+    world = simbiotics_core.World.from_json(text)
+    # The engine collects non-fatal notes while building the model (an alias it
+    # resolved, a quirk constant it ignored). Nothing read them before, so they
+    # were invisible to every caller.
+    for note in world.warnings():
+        warnings.warn(f"simbiotics: {note}", RuntimeWarning, stacklevel=2)
+    return world
 
 
 def suspension_skin(x: float, cells: int) -> float:

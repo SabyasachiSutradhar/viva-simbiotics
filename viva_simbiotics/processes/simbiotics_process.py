@@ -25,8 +25,9 @@ Configuration
   each cell before the first step (validation cases start from a known state);
 * ``initial_eps_levels`` - ``[e, ...]`` in the same order, the per-cell
   ``eps_level`` read by ``eps_adhesion`` / ``site_adhesion``;
-* ``emit_detail`` - also emit ``agent_velocities``, ``agent_ends`` and
-  ``bond_counts`` (off by default: they cost a pass over every cell and bond).
+* ``emit_detail`` - also emit ``agent_velocities``, ``agent_ends``,
+  ``bond_counts`` and ``eps_positions`` (off by default: they cost a pass over
+  every cell, bond and EPS particle).
 
 Port semantics
 --------------
@@ -100,6 +101,7 @@ class SimbioticsProcess(Process):
         self.world = load_world(model_file if model_file else config["spec"])
         self.emit_agents = bool(config.get("emit_agents", True))
         self.emit_detail = bool(config.get("emit_detail", False))
+        self._divisions = {}   # daughter id -> mother id, from the last update
         if config.get("output_dir"):
             self.world.set_output_dir(config["output_dir"])
         ids = list(self.world.cell_ids())
@@ -187,7 +189,7 @@ class SimbioticsProcess(Process):
             "agent_volumes": list(w.volumes()) if agents else [],
             "agent_masses": list(w.masses()) if agents else [],
             "agent_growth_rates": self._specific_growth_rates() if agents else {},
-            "divisions": dict(getattr(self, "_divisions", {})),
+            "divisions": dict(self._divisions),
             "eps_count": float(w.eps_count()),
             **self._detail(),
         }
@@ -240,11 +242,20 @@ class SimbioticsProcess(Process):
             self.world.set_cell_specific_growth_rates([int(k) for k in per_cell_mu],
                                                       [float(v) for v in per_cell_mu.values()])
         self._divisions = {}
-        for mother, ratio in (state.get("divide_cells") or {}).items():
-            try:
-                daughter = self.world.divide_cell(int(mother), float(ratio))
-            except ValueError:
-                continue
-            self._divisions[str(daughter)] = str(mother)
+        divide = state.get("divide_cells") or {}
+        if divide:
+            # A cell that died or divided earlier this step is gone, and asking
+            # for it again is normal. An id that is not a cell at all is a
+            # caller's bug, and used to be swallowed by the same `except`.
+            live = {int(i) for i in self.world.cell_ids()}
+            for mother, ratio in divide.items():
+                if int(mother) not in live:
+                    continue
+                try:
+                    daughter = self.world.divide_cell(int(mother), float(ratio))
+                except ValueError:
+                    # alive but could not divide (no room): legitimate
+                    continue
+                self._divisions[str(daughter)] = str(mother)
         self.world.run_until(self.world.time() + float(interval))
         return self._readout()

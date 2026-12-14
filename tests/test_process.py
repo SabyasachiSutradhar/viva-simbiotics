@@ -63,9 +63,13 @@ def test_growth_rates_input_drives_division():
 
 
 def test_death_rates_input_kills_cells():
+    # random_death is a port extension, so the model runs in updated mode.
+    # Temperature 0 switches the thermal noise off: the cells sit still and
+    # only the death rate matters.
     spec = {
         "domain": {"size": [100.0, 100.0, 100.0]}, "seed": 1, "constants": {"TIME_STEP": 0.1},
-        "forces": [{"type": "friction", "constant": 2.0}],
+        "mode": "updated", "dynamics": {"viscosity": 1.0, "temperature": 0.0},
+        "forces": [],
         "species": [{"name": "a", "diameter": 1.0, "behaviours": [{"type": "random_death", "rate": 0.0}]}],
         "populations": [{"species": "a", "count": 500}],
     }

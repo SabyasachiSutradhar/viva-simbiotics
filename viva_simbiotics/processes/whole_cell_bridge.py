@@ -89,7 +89,11 @@ class WholeCellBridge(Process):
         for cid in list(pool.ids()):
             if cid.startswith(PENDING):
                 self.pending_age[cid] = self.pending_age.get(cid, 0) + 1
-                if self.pending_age[cid] > 3:      # Simbiotics could not divide that cell
+                # Drop it if its mother is gone (it will never be born), or if
+                # Simbiotics has not divided that cell in three steps. Without
+                # the first test a motherless pending cell kept being placed at
+                # another cell's position, so it read the wrong local nutrient.
+                if cid[len(PENDING):] not in alive or self.pending_age[cid] > 3:
                     pool.remove(cid); self.pending_age.pop(cid)
             elif cid not in alive:
                 pool.remove(cid)
@@ -98,6 +102,9 @@ class WholeCellBridge(Process):
             if cid not in known:
                 pool.create(cid, self.rng)
         step_ids = ids + [c for c in pool.ids() if c.startswith(PENDING)]
+        # every pending cell's mother is alive (checked above), so `where` has
+        # an entry for each of these; the default is only for a cell added
+        # between the prune and here
         step_pos = np.array([where.get(c[len(PENDING):] if c.startswith(PENDING) else c, pos[0])
                              for c in step_ids])
 
