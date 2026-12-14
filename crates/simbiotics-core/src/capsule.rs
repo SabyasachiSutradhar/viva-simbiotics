@@ -267,9 +267,14 @@ impl World {
     /// Runs over the same body-centre grid as `capsule_collisions`, with every
     /// radius inflated by that cell's shell, so the search reach carries
     /// `2 * r_max` and capsule-only contacts are not lost the way cap-to-cap
-    /// contacts were. Bodies whose shells are both zero are skipped: with no
-    /// matrix there is nothing for this force to do, and the stiff body
-    /// contact already owns that range.
+    /// contacts were.
+    ///
+    /// A PAIR is skipped when *both* its shells are zero: there is no matrix
+    /// between them, and the stiff body contact already owns that range. The
+    /// skip cannot be applied per body, because a capsuled cell and a bare one
+    /// must still stand off at `R_eff_a + r_b` - dropping the bare cell from
+    /// the candidate list would leave the capsuled one with no partner and no
+    /// force at all.
     pub(crate) fn eps_capsule_repulsion(&mut self, force_index: usize, threads: usize) {
         let Force::EpsCapsule { stiffness, .. } = self.forces[force_index] else {
             return;
@@ -285,15 +290,13 @@ impl World {
         // One entry per living cell that has a shell: its geometry, with the
         // radius already inflated to R_eff.
         let mut bodies: Vec<SiteBody> = Vec::new();
+        let mut shells: Vec<bool> = Vec::new();
         let mut items: Vec<(u32, V3)> = Vec::new();
         let (mut lmax, mut rmax) = (0.0f64, 0.0f64);
+        let mut any_shell = false;
         for a in 0..self.agents.len() {
             let ag: &Agent = &self.agents[a];
             if !feels.get(ag.species as usize).copied().unwrap_or(false) {
-                continue;
-            }
-            let shell = ag.property(RADIUS).unwrap_or(0.0);
-            if shell <= 0.0 {
                 continue;
             }
             // `site_body` already returns R_eff = r + shell, the same radius
@@ -302,19 +305,22 @@ impl World {
             let Some(body) = Self::site_body(&self.agents, nodes, bounds, a) else {
                 continue;
             };
+            let has = ag.property(RADIUS).unwrap_or(0.0) > 0.0;
+            any_shell |= has;
             lmax = lmax.max(body.spine_length());
             rmax = rmax.max(body.radius());
             items.push((bodies.len() as u32, bounds.into_bounds(body.centre())));
             bodies.push(body);
+            shells.push(has);
         }
-        if bodies.len() < 2 {
+        if bodies.len() < 2 || !any_shell {
             return;
         }
         // two capsules can touch only if their centres are within
         // L_a/2 + L_b/2 + R_a + R_b <= lmax + 2 r_max = the cell size
         let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax, &items, bounds);
 
-        let (bodies, items, grid) = (&bodies, &items, &grid);
+        let (bodies, shells, items, grid) = (&bodies, &shells, &items, &grid);
         let n = bodies.len();
         let threads = threads.max(1).min(n);
         let chunk = n.div_ceil(threads).max(1);
@@ -336,8 +342,8 @@ impl World {
                             let a = &bodies[ka];
                             for &c in near.iter() {
                                 let c = c as usize;
-                                if c == ka {
-                                    continue;
+                                if c == ka || !(shells[ka] || shells[c]) {
+                                    continue; // no matter between them
                                 }
                                 // each body computes only the force on its own
                                 // nodes, so the pair is symmetric without a

@@ -357,3 +357,32 @@ fn division_splits_the_accumulated_amount_and_the_rate() {
         "the rate follows the mass: {ra} + {rb} vs 2.0"
     );
 }
+
+/// A capsuled cell next to a bare one must still stand off at
+/// `R_eff_a + r_b`: the matrix belongs to one of them, but it is still
+/// between them.
+///
+/// Regression: the repulsion pass first dropped every body whose own shell
+/// was zero, which removed the bare cell from the candidate list and left
+/// the capsuled one with no partner and no force at all. The skip belongs
+/// on the PAIR (both shells zero), not on the body.
+#[test]
+fn a_capsuled_cell_stands_off_from_a_bare_one() {
+    let half = 1.0;
+    let mut w = world(false, half);
+    let (a, b) = (ball(&mut w, -0.35), ball(&mut w, 0.35));
+    w.step();
+    let e = amount_for_half_shell(half) * 1e4; // saturate a's shell only
+    let ids: Vec<u64> = vec![w.agents[a].id, w.agents[b].id];
+    assert_eq!(w.set_cell_eps_amounts(&ids, &[e, 0.0]), 2);
+    run(&mut w, 2000);
+
+    assert!((shell(&w, a) - R_MAX).abs() < 1e-3, "a's shell: {}", shell(&w, a));
+    assert_eq!(shell(&w, b), 0.0, "b has no EPS and so no shell");
+    let want = 2.0 * R + R_MAX; // R_eff_a + r_b
+    let got = separation(&w, a, b);
+    assert!(
+        (got - want).abs() < 2e-2,
+        "one shell between them still holds them at {want}, got {got}"
+    );
+}
