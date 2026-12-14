@@ -1,0 +1,876 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{courier}
+\usepackage{microtype}
+\usepackage[htt]{hyphenat}
+\emergencystretch=3em
+\hyphenpenalty=250
+\tolerance=1200
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{pdflscape}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{placeins}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{figures/}}
+\setlist[itemize]{itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlist[description]{itemsep=3pt,topsep=4pt,parsep=0pt}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\um}{\,\mu\mathrm{m}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{viva-simbiotics:\\ goal, structure of the Rust port, model modes,\\ and the biofilm on an agar plate}
+\author{Sabyasachi Sutradhar}
+\date{11 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This document describes \code{viva-simbiotics}. \code{viva-simbiotics} is a port of the
+Simbiotics individual-based bacterial simulator from Java to Rust, with Python bindings and
+a Vivarium (process-bigraph) wrapper. The document states the goal of the work, describes the
+structure of the port, and describes the two model modes that the port offers. The base mode
+reproduces Java Simbiotics, including its known quirks. The updated mode replaces the
+Newtonian dynamics of Java Simbiotics with overdamped Langevin dynamics, and allows a set of
+extensions that Java Simbiotics does not have. The document then describes one complete
+application, a toy model of a biofilm growing on an agar plate.
+
+\medskip
+\noindent
+\textit{Language.} This document uses plain, controlled English, in line with the ICAO plain
+language convention: short sentences, the active voice, one idea per sentence, common words
+used in their common meaning, and the same word for the same thing throughout. Technical
+terms are defined when they first appear.
+\end{abstract}
+
+\tableofcontents
+\bigskip
+
+\section{The goal}\label{sec:goal}
+
+The long-term goal is to model bacterial colonies at the scale of a whole biofilm, with the
+behaviour of each cell set by a model of that cell. Three requirements follow from this goal.
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Scale.} The model must handle $10^5$ to $10^6$ cells for several simulated hours,
+      on a laptop or a single workstation.
+\item \textbf{Composition.} The mechanical model must exchange data, every control interval,
+      with models that other people wrote. Examples are a nutrient field, a metabolic model,
+      and a whole-cell model.
+\item \textbf{Physical consistency.} The forces, the drag and the random motion must be
+      consistent with each other, so that a measured diffusion coefficient or a measured
+      settling speed means what it says.
+\end{enumerate}
+
+Simbiotics \cite{naylor2017} already meets the first requirement in part, and it already
+models the biology that is needed. It does not meet the second requirement, because it is a
+closed Java application with its own graphical interface. It does not meet the third
+requirement, because its random motion is not tied to its drag.
+
+The work described here therefore has three parts:
+
+\begin{description}[leftmargin=*,style=nextline]
+\item[Part 1: port the science layer of Simbiotics to Rust.]
+      The port must reproduce the update rules of Java Simbiotics, so that published results
+      can be reproduced and so that the port can be checked against the original.
+\item[Part 2: wrap the engine as a Vivarium process.]
+      The engine must be usable as one process among others, wired to other processes through
+      shared stores.
+\item[Part 3: add the physics that the goal needs.]
+      The added physics must be clearly separated from the ported physics, so that a reader
+      always knows which rules a given result used.
+\end{description}
+
+Part 3 is the reason for the two model modes described in \cref{sec:modes}. A model declares
+which mode it uses. The engine then refuses anything that does not belong to that mode. A
+result is therefore either a Java Simbiotics result or a port result. It is never a mixture
+of the two by accident.
+
+\section{Background: what Simbiotics is}\label{sec:background}
+
+Simbiotics \cite{naylor2017} models bacteria as physical agents in three dimensions. Each
+cell has a body and a set of behaviours.
+
+The body is made of one or more \emph{nodes}. A node is a sphere with a position, a velocity,
+a mass and a radius. A spherical cell (a coccus) has one node. A rod-shaped cell (a bacillus)
+has two end nodes joined by a spring that is called the \emph{spine}. Chains and branches use
+longer trees of nodes. Nodes collide with each other, collide with the walls of the domain,
+and can be joined by \emph{bonds}, which are springs.
+
+The behaviours are the biological rules. They grow the cell, divide it, kill it, move it, let
+it read and write chemicals, run gene networks inside it, and let it react to its
+surroundings.
+
+A simulation advances in fixed time steps. In each step the engine runs the behaviours, then
+solves the chemistry, then sums the forces on every node, then moves every node. The order is
+fixed, and it is described in the methods note \cite{methods}.
+
+\section{Why the port was made}\label{sec:why}
+
+The Java code base holds about 160\,000 lines in 1\,308 files. About half of it is a
+graphical interface, a three-dimensional renderer, and a distributed runtime called
+\code{cx3dp}. None of that is needed to run a model. The science layer is the part that
+computes results.
+
+The port covers the science layer only. The graphical interface, the renderer, the cameras
+and the distributed runtime are not ported, and they are not planned. \Cref{tab:notported}
+lists what is left out and why.
+
+\begin{table}[tbp]
+\centering
+\small
+\caption{Parts of Java Simbiotics that the port leaves out on purpose.}
+\label{tab:notported}
+\begin{tabularx}{\linewidth}{L{5.1cm} r X}
+\toprule
+Part & Size & Reason \\
+\midrule
+Swing and Java3D interface, \code{visualisation/} & $\sim$10k lines & The port is a library. Figures are drawn in Python. \\
+\code{cx3dp} distributed runtime & $\sim$21k lines & Replaced by \code{spatial.rs}, a hash grid with a Verlet neighbour list. \\
+Video and camera devices & small & Display only. \\
+454 hard-coded model classes & $\sim$60k lines & A model becomes data. See \cref{sec:spec}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The port brings three practical gains.
+
+\begin{itemize}
+\item \textbf{Speed.} On the same number of cores, the Rust engine runs the Figure 9 and
+      Figure 10 stress tests of the original paper 6 to 61 times faster than the Java code
+      \cite{methods}.
+\item \textbf{Reproducibility.} All random numbers come from counter-based streams keyed by
+      the seed, the step number and the identity of the cell or node. A run with a given seed
+      gives the same result every time, and the result does not depend on the number of
+      threads. A test checks this. Java uses one global generator that is not seeded, so it
+      cannot give this.
+\item \textbf{Composition.} The engine has no interface and no global state. It can therefore
+      be driven by another program, which is what \cref{sec:layers} describes.
+\end{itemize}
+
+\section{Structure of the port}\label{sec:structure}
+
+\subsection{The four layers}\label{sec:layers}
+
+The software has four layers. Each layer talks only to the layer directly below it.
+\Cref{fig:architecture} shows the layers.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{architecture.pdf}
+\caption{The four layers. A Vivarium composite wires processes to shared stores.
+\code{SimbioticsProcess} drives the Rust \code{World} through the pyo3 bindings. The engine
+keeps the agents, their physical nodes, the bonds, the force list, the chemical field and the
+measurement devices in flat arrays.}
+\label{fig:architecture}
+\end{figure}
+
+\begin{description}[leftmargin=*,style=nextline]
+\item[Layer 1: the engine, \code{crates/simbiotics-core} (about 16\,600 lines of Rust).]
+      This layer holds the whole model in one structure, \code{World}. It has no external
+      dependencies. It knows nothing about Python and nothing about Vivarium. This is why it
+      can be tested on its own with \code{cargo test}. There are 190 tests at this layer.
+\item[Layer 2: the bindings, \code{crates/simbiotics-py}.]
+      A thin pyo3 layer exposes \code{World} to Python as
+      \code{viva\_simbiotics.simbiotics\_core}. A model is built from a specification (see
+      \cref{sec:spec}), advanced with \code{run\_until(t)} or \code{run\_steps(n)}, and read
+      back as plain Python lists.
+\item[Layer 3: the processes, \code{viva\_simbiotics/processes/}.]
+      Each process is a process-bigraph \code{Process} or \code{Step}. A process never touches
+      the internals of the engine. It only calls the binding methods.
+      \Cref{tab:processes} lists the processes.
+\item[Layer 4: the composites, \code{viva\_simbiotics/composites/}.]
+      A composite is a YAML file. It knows the names of processes and the names of ports, and
+      nothing else. This is what makes it possible to add a controller, or to replace one
+      model with another, without editing either side.
+\end{description}
+
+\begin{table}[tbp]
+\centering
+\small
+\caption{The Vivarium processes in \code{viva\_simbiotics/processes/}.}
+\label{tab:processes}
+\begin{tabularx}{\linewidth}{L{3.9cm} l X}
+\toprule
+Name & Kind & What it does \\
+\midrule
+\code{SimbioticsProcess}  & Process & Runs the Rust engine. Applies its input ports to the engine, advances the world by the interval, and reports its observables on output ports. \\
+\code{MonodKinetics}      & Step    & Reads a nutrient field and sets a Monod growth rate for each cell. \\
+\code{NutrientDiffusion}  & Process & Solves a nutrient field on a grid and takes up nutrient at the cells. \\
+\code{PlateNutrientEPS}   & Step    & The well-mixed agar plate: the nutrient level, the growth rate of each cell, and the EPS level of each cell. See \cref{sec:biofilm}. \\
+\code{MixingController}   & Process & Changes a force constant on a schedule. A demonstration of control. \\
+\code{WholeCellBridge}    & Process & Lets an external whole-cell model decide when a cell divides. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{A model is data, not code}\label{sec:spec}
+
+Java Simbiotics writes each model as a Java class with a \code{build()} method. There are 454
+such classes. The port does not translate them into Rust. Instead, a model is one JSON object,
+called a \emph{spec}. The same spec can be written as YAML inside a Vivarium composite.
+
+Two loaders read a model:
+
+\begin{itemize}
+\item \code{spec::world\_from\_json} in Rust, and \code{viva\_simbiotics.schema.load\_world}
+      in Python, read the spec format. Parameter names follow the Java field names.
+\item The same function also accepts a model file saved by the Simbiotics graphical interface.
+      Those files are converted first. Of the 28 example models shipped with Simbiotics 1.1,
+      22 load without any change. The other 6 need data files that are not shipped, or classes
+      that Java also rejects.
+\end{itemize}
+
+The loader refuses any key that it does not know. A model that uses a part of Java Simbiotics
+that is not ported therefore fails to load, with the name of the missing part. It never runs
+with that part silently ignored. The full list of what loads and what does not is in
+\code{docs/PORT\_COVERAGE.md}.
+
+\subsection{The repository}\label{sec:repo}
+
+\Cref{tab:repo} shows where each layer lives, and where the tests, the validation
+suite and the documents live.
+
+\begin{table}[tbp]
+\centering
+\small
+\caption{Layout of the repository.}
+\label{tab:repo}
+\begin{tabularx}{\linewidth}{L{5.6cm} X}
+\toprule
+Path & Contents \\
+\midrule
+\code{crates/simbiotics-core/src/}   & The engine. One file per area: \code{world}, \code{agent}, \code{geometry}, \code{morphology}, \code{forces}, \code{boundary}, \code{spatial}, \code{chemistry}, \code{behaviour}, \code{adhesion}, \code{motility}, \code{intracellular}, \code{triggers}, \code{sbml}, \code{devices}, \code{exporters}, \code{spec}, \code{mode}, \code{overdamped}, \code{drag}, \code{sitebonds}, \code{rodfield}. Each force's world pass lives with the law it applies, so \code{site\_adhesion} is in \code{sitebonds}, the rod field in \code{rodfield}, the rod capsule contacts in \code{geometry} and the rod drag in \code{drag}. \code{keys} holds the loader's key allow-lists. \\
+\code{crates/simbiotics-core/tests/} & 190 tests, including the ports of the Java \code{verification/} models. \\
+\code{crates/simbiotics-py/}         & The pyo3 bindings. \\
+\code{viva\_simbiotics/}             & \code{schema.py}, \code{processes/}, \code{composites/}, \code{core.py}. \\
+\code{tests/}                        & 46 Python tests: bindings, schema, processes, composites. \\
+\code{Validation/}                   & One composite per process and per force, run in both modes. See \cref{sec:validation}. \\
+\code{playground/}                   & Research scripts, including the biofilm model of \cref{sec:biofilm}. \\
+\code{workspace/}                    & Studies and investigations, for the vivarium-workbench. \\
+\code{docs/}                         & This document, the methods note, the tutorial, the specification reference, and the port coverage list. \\
+\code{simbiotics-1.1/}              & The vendored Java upstream: source, the example models, and the \code{verification/} models the ported tests reproduce. It is read, never built, and is 1\,693 of the repository's 2\,533 tracked files. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{The two model modes}\label{sec:modes}
+
+Every model declares one mode with the top-level key \code{"mode"}. A model that does not
+declare a mode runs in base mode.
+
+\begin{description}[leftmargin=*,style=nextline]
+\item[Base mode (\code{"mode": "base"}).]
+      This mode reproduces Java Simbiotics as it is, including its quirks. Use it to reproduce
+      a published Simbiotics result, or to compare the port with the Java code.
+\item[Updated mode (\code{"mode": "updated"}).]
+      This mode replaces the dynamics of Java Simbiotics with overdamped Langevin dynamics,
+      and allows the port extensions. Use it for new work.
+\end{description}
+
+The mode is read before any cell is created. Once the model is built, the engine checks that
+the model uses only what its mode allows. If the model breaks the rule, the load fails and the
+message names the part that broke it. \Cref{tab:modes} lists the differences.
+
+\begin{table}[tbp]
+\centering
+\small
+\caption{Base mode and updated mode, side by side.}
+\label{tab:modes}
+\begin{tabularx}{\linewidth}{L{3.0cm} X X}
+\toprule
+ & \code{"base"} & \code{"updated"} \\
+\midrule
+Purpose & Java Simbiotics as it is & Physically consistent dynamics, plus the port extensions \\[2pt]
+Motion & Newtonian: $\bm{x}' = \bm{x} + \Delta t\,\bm{v} + \Delta t^2 \bm{F}/m$ & Overdamped Langevin: $\bm{x}' = \bm{x} + \Delta t\, \mathsf{M} \bm{F} + \text{noise}$, no mass \\[2pt]
+Drag & The \code{friction} or \code{stokes\_law} force, one constant for every node & From the size of each node, recomputed every step \\[2pt]
+Random motion & \code{brownian}: a fixed amplitude, the same for every node & Thermal: variance $2 k_B T \Delta t / \gamma$ per direction, so $D = k_B T / \gamma$ \\[2pt]
+Gravity & The \code{gravity} force: mass times a constant & Buoyant weight $\Delta\rho\, V g$ \\[2pt]
+Sphere birth mass & $\pi r^3$ (Java evaluates $4/3$ in integer arithmetic) & $\tfrac{4}{3}\pi r^3$ \\[2pt]
+Rod volume & $\pi r^2 (L + r)$, the same integer quirk & $\pi r^2 (L + \tfrac{4}{3} r)$, the true capsule \\[2pt]
+Rod division & Java resets both daughters to the birth size & Each daughter gets half the mass of the mother \\[2pt]
+Port extensions & Refused at load, with the name of the extension & Allowed \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{The base modules}\label{sec:base}
+
+The base modules are the ported parts of Java Simbiotics. They are the same update rules as
+the Java code. This section groups them by area. The key-by-key list, with the Java class name
+for each key, is in \code{docs/PORT\_COVERAGE.md}.
+
+\subsection{Physics}
+
+\paragraph{Integrator.}
+Each node obeys Newton's law. Simbiotics writes the update as
+$\bm{x}_{n+1} = \bm{x}_n + \Delta t\,\bm{v}_n + \Delta t^2 \bm{F}_n / m$ and
+$\bm{v}_{n+1} = (\bm{x}_{n+1} - \bm{x}_n)/\Delta t$. This is the semi-implicit Euler scheme.
+Forces that depend on velocity, such as friction, use the old velocity, so they are explicit.
+The scheme is stable only while $\Delta t\,\gamma / m < 2$, where $\gamma$ is the total drag
+constant on the node.
+
+\paragraph{Forces (16 keys).}
+\code{gravity}, \code{brownian}, \code{friction}, \code{stokes\_law},
+\code{random\_walk} (the force; a behaviour of the same name also exists),
+\code{interactions\_force}, \code{physical\_bonds}, \code{collisions},
+\code{collisions\_extended} (rod capsules), \code{collisions\_complete} (mixed spheres and
+rods), \code{collisions\_hertzian}, \code{collisions\_nonspecific},
+\code{collisions\_adhesive}, \code{collisions\_solid}, \code{collisions\_sticky} and
+\code{dlvo}. Several accept aliases, listed in \code{docs/SPEC.md}.
+
+\paragraph{Boundaries (3 keys).}
+\code{solid}, \code{cyclical} and \code{no\_return}. Each face of the domain can have its own
+kind.
+
+\paragraph{Bodies.}
+\code{coccus} (a sphere) and \code{bacillus} (a rod of two end nodes and a spine). Chains and
+branching bodies use longer node trees. Rod contacts are solved as capsule to capsule, that is,
+segment to segment.
+
+\paragraph{Neighbours.}
+A hash grid with a Verlet neighbour list. The list is rebuilt only when some node has moved
+more than half the skin width. Node order is kept close to the spatial order, which keeps the
+memory access pattern tight.
+
+\subsection{Biology}
+
+\paragraph{Behaviours (22 of the 30 Java keys).}
+\code{constant\_growth}, \code{mitosis}, \code{random\_walk}, \code{run\_tumble},
+\code{chemotaxis}, \code{eps\_secretion}, \code{pressure\_death}, \code{toxicity},
+\code{membrane}, \code{cell\_adhesion}, \code{non\_specific}, \code{hertzian},
+\code{conjugation}, \code{sbml}, \code{gillespie}, \code{boolean\_grn},
+\code{differential\_equations}, \code{ode\_grn}, \code{reporter}, \code{boolean\_reporter},
+\code{trigger} and \code{periodic\_action}.
+
+Eight keys are not ported. Seven of them are hard-coded gene circuits, such as
+\code{repressilator}, which a user can write instead as a \code{differential\_equations} or a
+\code{gillespie} specification. The eighth is \code{reaction\_kinetic\_growth}.
+
+\paragraph{Run, then apply.}
+In one step, the behaviours of every cell read the same frozen state. They do not change the
+world. They only append \emph{effects}, such as ``change this mass'', ``divide this cell'',
+``add this bond''. The effects are committed afterwards, in a fixed order. This mirrors the
+run and apply split of the Java code. It also makes the result independent of the order in
+which the cells are visited.
+
+\paragraph{Triggers.}
+All 7 Java conditions and all 12 Java actions are ported. A condition reads the world, for
+example \code{touched\_surface\_with} or \code{concentration\_threshold}. An action changes a
+cell, for example \code{divide}, \code{change\_state} or \code{kill\_cell}.
+
+\subsection{Chemistry}
+
+A chemical field is solved by an explicit finite volume method on a uniform grid, with a
+double buffer. Sources, sinks and pools are supported. A cell exchanges chemicals with the
+field through a membrane, which can be passive, osmotic, active or of the Poisson kind. Cells
+can secrete, degrade and be poisoned.
+
+\subsection{Intracellular dynamics}
+
+States (Boolean or numeric), Boolean gene networks, ordinary differential equations written as
+text expressions, the Gillespie algorithm, a core subset of SBML, and reporters. Intracellular
+chemicals are split between the daughters at division, and are released at death.
+
+\subsection{Measurement}
+
+Devices: \code{chemostat}, \code{bactostat}, \code{chemical\_source}, \code{chemical\_sink} and
+\code{chemical\_pool}. Measurements: optical density, mean squared displacement, the velocity
+autocorrelation, the radial distribution function, biofilm height, bond counts and aggregate
+counts. A sampler writes any of 19 named quantities to CSV on a fixed interval.
+
+\subsection{The Java quirks that base mode keeps}
+
+Base mode keeps these behaviours on purpose, because the goal of base mode is to reproduce
+Java Simbiotics:
+
+\begin{itemize}
+\item The contact law called ``Hertzian'' in Java uses integer exponents, so it is linear.
+\item A contact force below $\min(r_1, r_2)\,\Delta t$ is raised to that value.
+\item A trigger that reads a concentration in fact reads the quantity in the voxel.
+\item A pair of cells forms a bond at the stated rate, not at twice the stated rate.
+\item Bonding requires strict contact.
+\item A cell with \code{max\_secretions} set to $n$ in fact sheds $n+1$ particles.
+\item A secretor adds a random variation of $\pm 25$ per cent to its rate.
+\item A sphere is created with mass $\pi r^3$, and a rod with volume $\pi r^2 (L + r)$,
+      because Java evaluates the fraction $4/3$ in integer arithmetic.
+\item A rod resets both daughters to the birth size at division, which loses 7.7 per cent of
+      the mass.
+\end{itemize}
+
+The last two items are available in updated mode as well, through the constants
+\code{PORT\_SPHERE\_MASS\_PREFACTOR} and \code{PORT\_ROD\_DIVISION\_JAVA}, but updated mode
+refuses them, because they contradict the volumes that it uses.
+
+\section{The updated modules}\label{sec:updated}
+
+The updated modules are the parts that the port adds. \Cref{fig:portchanges} shows them beside
+the corrections that validation found. An updated model must carry a \code{dynamics} block:
+
+\begin{quote}
+\small
+\code{"mode": "updated",}\\
+\code{"dynamics": \{"viscosity": 0.75, "temperature": 298.15,}\\
+\code{\hphantom{"dynamics": \{}"rod\_drag": "slender\_body", "delta\_rho": 100, "g": 9.81\}}
+\end{quote}
+
+\subsection{Overdamped dynamics}
+
+In updated mode a node has no mass and no velocity memory. In one step it moves by
+\begin{equation}
+\Delta \bm{x} = \mathsf{M}\,\bm{F}\,\Delta t + \bm{\xi},
+\end{equation}
+where $\mathsf{M}$ is the mobility. For a sphere, $\mathsf{M} = 1/\gamma$. For the end node of
+a rod with unit axis $\bm{u}$,
+$\mathsf{M} = \bm{u}\bm{u}/\gamma_\parallel + (\mathsf{I} - \bm{u}\bm{u})/\gamma_\perp$. The
+reported velocity is $\Delta\bm{x}/\Delta t$.
+
+The explicit scheme is stable for a spring of constant $k$ between nodes of drag $\gamma$ only
+while $\Delta t < \gamma / k$. The loader computes the smallest drag and the stiffest spring in
+the model. It refuses a model whose time step is at or above that limit, and it states the
+largest safe step in the message.
+
+\subsection{Drag from the size of the body}
+
+Drag is recomputed every step from the current size of each node. Units are micrometres,
+seconds and piconewtons. Viscosity is in $\mathrm{pN\,s\,\mu m^{-2}}$; water is $10^{-3}$.
+
+\begin{itemize}
+\item \textbf{Sphere:} the Stokes value, $\gamma = 6 \pi \eta r$.
+\item \textbf{Rod:} the slender-body drag of a cylinder of end-to-end length $L$ and diameter
+      $d = 2r$, with aspect ratio $p = L/d$, using the end corrections of Tirado and
+      Garc\'ia de la Torre \cite{tirado1979,tirado1980}:
+      \begin{equation}
+      \gamma_\parallel = \frac{2\pi\eta L}{\ln p + \nu_\parallel}, \qquad
+      \gamma_\perp = \frac{4\pi\eta L}{\ln p + \nu_\perp},
+      \end{equation}
+      with $\nu_\parallel = -0.207 + 0.980/p - 0.133/p^2$ and
+      $\nu_\perp = 0.839 + 0.185/p + 0.233/p^2$. Each end node carries half. Below $p = 1.5$
+      these formulas leave their range of validity, so the rod is then treated as a sphere of
+      the same volume.
+\end{itemize}
+
+The option \code{"rod\_drag": "isotropic"} uses one drag for both directions instead, for a
+model that does not need the direction dependence. It is the orientation average of the
+\emph{mobility}, $\gamma_\mathrm{eff} = 3 / (1/\gamma_\parallel + 2/\gamma_\perp)$, which is what a
+freely tumbling rod feels; the arithmetic mean of the two drags would over-damp it.
+
+\subsection{Thermal noise}
+
+The random displacement has variance $2 k_B T \Delta t / \gamma$ per direction, computed
+separately along a rod and across it. A free node therefore diffuses at $D = k_B T / \gamma$,
+which is the Stokes-Einstein relation. Drag and noise now obey the fluctuation-dissipation
+relation, which the \code{brownian} force of base mode does not. Setting the temperature to
+zero switches the noise off. The noise is drawn from one random stream per step and node, so
+the result does not depend on the number of threads. A two-dimensional model gets no noise off
+the plane.
+
+\subsection{Buoyant gravity}
+
+The downward force is the buoyant weight $\Delta\rho\, V g$, where $\Delta\rho$ is the density
+of the cell minus the density of the medium, in $\mathrm{kg\,m^{-3}}$, and $V$ is the true
+volume of the body. A value of zero switches gravity off. Base mode instead multiplies the
+engine mass by a constant, which is not a force per unit volume.
+
+\subsection{Adhesion and contact extensions}
+
+\begin{description}[leftmargin=*,style=nextline]
+\item[\code{site\_adhesion}: persistent bonds between binding sites.]
+      Every cell carries binding \emph{sites}. A rod has \code{sites} of them spread along its
+      spine. A sphere has one, at its centre. Each site holds at most \code{slots} bonds, and
+      at most one bond to any one partner cell.
+
+      \emph{Attachment.} Every \code{form\_interval}, each free pair of sites on two different
+      cells whose surface gap is under \code{range} attaches with probability
+      $1 - \exp(-\,\text{rate}\cdot e\cdot \text{interval})$, where $e$ is the mean EPS level of
+      the two cells.
+
+      \emph{Force.} $F = \text{strength}\cdot e \cdot \max(d - (r_a + r_b), 0)$ along the line
+      between the two sites. The rest length is the two cells touching, so the bond pulls but
+      never pushes. The collision force handles overlap. The force on a site of a rod is split
+      between the two end nodes of that rod by the lever rule.
+
+      \emph{Detachment.} A bond detaches at the Bell slip-bond rate
+      $k_0 \exp(|F| / f_0)$. A bond whose gap exceeds \code{range} breaks at once. The rate is
+      simulated with a hazard budget, which is exact for a rate that changes in time and needs
+      no random number per step. Strained bonds therefore turn over quickly, relaxed bonds live
+      for about $1/k_0$, and the network settles towards relaxed bonds.
+
+      \emph{Division.} Each bond of a dividing rod moves to the nearest site of the two new
+      cells. If that site is full, or is already bonded to the same partner, the bond is
+      dropped.
+\item[\code{rod\_harmonic\_adhesion}: a bond-free attraction field between rods.]
+      Nothing is stored between steps. Every step, each pair of rods whose surfaces come within
+      \code{range} attracts through three point pairs spread along the part of the two rods
+      that overlaps. Pulling at three points makes a crossed pair turn towards lying side by
+      side, because more of the two rods close together means lower energy. Candidate pairs
+      come from a cached list.
+\item[\code{eps\_adhesion}.] A Hill-shaped attraction scaled by the EPS levels of the two cells.
+\item[\code{chemical\_adhesion}.] Adhesion only where a matrix chemical lies between the two
+      cells. The matrix is a slow diffusing field with turnover, so the steepness of the halo
+      is a physical length, $\lambda = \sqrt{D/k}$, rather than a cutoff.
+\item[\code{species\_pairs}.] Attraction or repulsion set per pair of species.
+\item[\code{wall\_repulsion}.] A soft push away from every non-periodic face.
+\item[\code{max\_surface\_bonds\_per\_cap}.] Substrate bonds counted per end cap of a rod,
+      rather than per cell, and formed by distance rather than only on a step in which the node
+      was pushed into the face.
+\item[\code{EPS\_BONDS\_TO\_CELLS}.] Lets EPS particles bond to cells that they touch.
+\end{description}
+
+\subsection{Rod mechanics extension}
+
+\code{rod\_drag\_anisotropy} adds extra drag across the axis of a rod, for a model that still
+uses the Newtonian \code{friction} force. The Brownian force across the axis is scaled by the
+square root of the same factor, so that drag and noise stay consistent. In updated mode this
+key is refused, because the drag from the body size already does the same thing, and does it
+from the geometry.
+
+\subsection{Growth, death and run-time control}
+
+\begin{itemize}
+\item \textbf{Specific growth.} \code{constant\_growth} with \code{specific} set reads the rate
+      as a specific rate $\mu$ in $\mathrm{s^{-1}}$, and adds $\Delta t\, \mu\, m$ each step.
+      Daughters inherit $\mu$. This is what a Monod model needs. With an absolute rate, both
+      daughters keep the rate of the mother, and the lineage then grows twice as fast as it
+      should.
+\item \textbf{\code{random\_death}.} A constant death rate.
+\item \textbf{Per-cell rates at run time.} \code{set\_cell\_growth\_rates},
+      \code{set\_cell\_specific\_growth\_rates}, \code{set\_cell\_eps\_rates},
+      \code{set\_cell\_eps\_levels} and \code{set\_cell\_secretion\_rates} set a value on
+      individual cells. Each has a matching \code{SimbioticsProcess} input port, so another
+      process can set it every control interval.
+\item \textbf{\code{divide\_cell}.} Divides a named cell now, with a chosen volume ratio, and
+      returns the identity of the daughter. This lets an external model, such as a whole-cell
+      model, decide when a cell divides.
+\end{itemize}
+
+In base mode the per-cell EPS setters and the specific-growth setter raise an error, because
+they are extensions.
+
+\section{The biofilm on an agar plate}\label{sec:biofilm}
+
+This section describes one complete application of the engine. The script is
+\code{playground/biofilm\_bacillus\_SiteBonds\_vivarium.py}. It is a toy model, which means
+that the parameters are chosen to show a mechanism clearly, not to match a measured strain.
+
+\subsection{The question}
+
+A colony of rod-shaped bacteria growing on an agar plate does not stay flat. After some hours
+it forms ridges and wrinkles. One proposed cause is that the cells near the top of the colony
+are starved, that starved cells make more matrix (EPS), and that a stiffer matrix near the top
+buckles the surface. The model asks a narrow version of this question: if the strength of the
+cell-to-cell bonds rises with height, because the nutrient falls with height, what shape does
+the colony take?
+
+\subsection{The system}
+
+\Cref{fig:biofilmsetup} shows the setting. Five rods start flat on the agar, inside a disc of
+radius $10\um$. The domain is $350 \times 50 \times 350\um$. The agar surface is a solid floor.
+The rods lie in the horizontal plane, so the top view is the $x$ to $z$ plane. The model runs
+for 10 simulated hours in updated mode.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{biofilm_setup.pdf}
+\caption{The setting of the agar-plate model. (a) Side view. Colour is the EPS level of the
+cell. Red springs are cell-to-cell site bonds, green springs are bonds to the agar. (b) The
+nutrient, the growth rate and the EPS level against height, for a full plate. (c) One
+cell-to-cell site bond, with its attachment rule, its force and its detachment rule. (d) One
+control interval of the composite.}
+\label{fig:biofilmsetup}
+\end{figure}
+
+\paragraph{Cells.}
+Each cell is a rod of radius $R = 0.4\um$, with a spine of $2.0\um$ at birth, so it is
+$2.8\um$ long end to end. Cells grow, divide along their axis, and collide as capsules.
+
+\paragraph{Nutrient.}
+The plate is treated as one well-mixed pool. This is reasonable because glucose mixes across a
+colony of about $60\um$ in a time $r^2/D \approx 6\,$s, which is shorter than the control
+interval of 20\,s. The level of the pool is
+\begin{equation}
+S(t) = \frac{\text{nutrient that is left}}{N_\mathrm{PLATE}},
+\end{equation}
+and it is the same under every cell. A cell whose centre is at height $y$ sees
+\begin{equation}
+n = S(t)\,\exp\!\left(-\frac{\max(y - y_\mathrm{floor} - R,\ 0)}{\mathrm{DECAY}}\right),
+\end{equation}
+with $\mathrm{DECAY} = 0.5\um$. The offset by the rod radius means that the bottom layer, whose
+centres sit at $y_\mathrm{floor} + R$, sees the full plate level. Layers are $2R = 0.8\um$
+apart, so the nutrient falls by a factor of about 5 from one layer to the next.
+
+\paragraph{Growth.}
+Each cell grows at the specific rate $\mu_i = \mu_\mathrm{max}\, \mathrm{monod}_i\, f_i$, where
+$\mathrm{monod}_i = n_i / (K_S + n_i)$ and $\mu_\mathrm{max} = \ln 2 / 1200\,\mathrm{s}$, that
+is, a doubling time of 20 minutes at saturation. The factor $f_i$ is drawn from a normal
+distribution with mean 1 and a coefficient of variation of 0.15, clipped to the range 0.5 to
+1.5. A cell draws it when it first appears, and redraws it whenever its mass drops below 0.7 of
+its last value, which is how the step detects a division: both the mother, which keeps its
+identifier, and the daughter therefore start each generation with a fresh factor. Without this
+factor, the cells on a uniform plate divide in lockstep, which is an artefact.
+
+The step hands the engine the \emph{absolute} rate $\mu_i m_i$ on the
+\code{cell\_growth\_rates} port, not the specific rate $\mu_i$. The two differ once a cell
+divides between control steps: the engine would carry an absolute rate across the division and
+let the lineage grow too fast. Here the control step runs every 20 seconds against a doubling
+time of 20 minutes, so a cell gains at most 1.7 per cent of its mass between updates and the
+rate is recomputed from the current mass before that matters. The biomass that the cells make
+is taken out of the pool, against the time that has actually elapsed since the last control
+step.
+
+\paragraph{EPS level.}
+The EPS level of a cell is set by its growth, not by a diffusing field:
+\begin{equation}
+e = \mathrm{EPS\_MIN\_FRAC} + (1 - \mathrm{EPS\_MIN\_FRAC})\,(1 - \mathrm{monod})^{\mathrm{EPS\_HILL}}.
+\end{equation}
+With a full plate this gives about 0.14 in the bottom layer, 0.53 in the second layer and 0.89
+in the third. A starved cell near the top therefore carries about six times the EPS of a
+well-fed cell at the bottom.
+
+This choice is deliberate. The matrix of \emph{Bacillus subtilis} and of \emph{Escherichia
+coli} is a network of amyloid fibres and polysaccharide. It is anchored to the cell and it does
+not move. Modelling it as a small molecule that diffuses would be wrong unless its diffusion
+coefficient were near zero. A level carried by the cell, which acts through the bonds of that
+cell, is the closest simple representation.
+
+\paragraph{Cell-to-cell bonds.}
+The \code{site\_adhesion} force of \cref{sec:updated}, with 3 sites per spine and 3 slots per
+site. Bonds form below a surface gap of $1.0\um$, which is one layer spacing, so only near
+neighbours bond. A bond pulls with $F = K\,e\,\max(d - 2R, 0)$ with $K = 2$. Both the
+attachment rate and the stiffness scale with the mean EPS level of the two cells. The upper
+layers are therefore both more likely to bond and more strongly bound.
+
+\paragraph{Bonds to the agar.}
+Up to one spring per end cap, so up to two per cell, with a stiffness of 10.
+
+\paragraph{Mechanics.}
+Updated mode. The viscosity is $1.0\ \mathrm{pN\,s\,\mu m^{-2}}$, chosen so that the drag along
+the axis of one end cap is $6.69\ \mathrm{pN\,s\,\mu m^{-1}}$ and the drag across it is larger
+by the slender-body ratio of 1.22. The temperature is 298.15\,K. The downward push is expressed
+as an effective density difference. The time step is 0.025\,s. The loader checks this against
+the spine spring, which gives a limit of 0.0334\,s.
+
+\subsection{The composite}
+
+\Cref{fig:biofilmwiring} shows the wiring. The model is a composite of two parts:
+
+\begin{description}[leftmargin=*,style=nextline]
+\item[\code{simbiotics}: a \code{SimbioticsProcess}, interval 20\,s.]
+      It owns the bodies, the bonds and the mechanics. In one interval it takes 800 engine
+      steps of 0.025\,s.
+\item[\code{biology}: a \code{PlateNutrientEPS} step.]
+      It owns the nutrient, the growth rate of each cell and the EPS level of each cell.
+\end{description}
+
+The engine sends the time, the cell identities, the rod end points and the masses to the step.
+The step sends the growth rate and the EPS level of each cell back to the engine. Because
+process-bigraph runs a step after the processes it reads from, the rates are computed from the
+rods at time $t$ and are used by the engine from $t$ onwards. There is no lag of one interval.
+
+The step is written to be idempotent in the engine time. Process-bigraph may run a step twice
+for the same state, once at the end of one \code{Composite.run} call and again at the start of
+the next. A repeat call at the same time returns the cached result and draws no nutrient.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.96\linewidth]{biofilm_wiring.pdf}
+\caption{The composite: two processes, their ports, and the stores that connect them. The
+script itself only reads the stores.}
+\label{fig:biofilmwiring}
+\end{figure}
+
+\subsection{What the model produces}
+
+\Cref{tab:biofilmrun} reports the state of a 10 hour run at the end. \Cref{fig:biofilmresult}
+shows the layered nutrient, and \cref{fig:biofilmridges} shows the final surface.
+
+\begin{table}[tbp]
+\centering
+\small
+\caption{A 10 simulated hour run of the agar-plate model, from 5 seed cells. The run took
+1.9 hours of wall-clock time.}
+\label{tab:biofilmrun}
+\begin{tabular}{l r l}
+\toprule
+Quantity & Value & Note \\
+\midrule
+Cells                      & 19\,374 & from 5 seed cells \\
+Colony radius              & $70.8\um$ & largest; $48.1\um$ at the 95th percentile \\
+Colony height              & $14.1\um$ & about 17 cell layers \\
+Footprint                  & $7\,534\ \mu\mathrm{m}^2$ & \\
+Cell-to-cell bonds         & 85\,631 & about 4.4 per cell \\
+Bonds to the agar          & 3\,535  & \\
+Plate level $S$            & 0.965   & the plate is barely drawn down \\
+EPS level, bottom layer    & 0.16    & \\
+EPS level, top layer       & 0.91    & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.92\linewidth]{biofilm_nutrient_layers.pdf}
+\caption{The plate level against time, and the EPS level and the growth rate against height.
+The plate is barely drawn down over 10 hours, so the layering stays as \cref{fig:biofilmsetup}b
+predicts.}
+\label{fig:biofilmresult}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\linewidth]{biofilm_ridge_map.pdf}
+\caption{The height of the top surface at the end of the run, shown three ways: as measured,
+with the colony dome removed, and with the dome removed and the single-cell speckle smoothed
+away. Ridges are red and troughs are blue.}
+\label{fig:biofilmridges}
+\end{figure}
+
+The script also writes, for each run, an animation of the top surface with the colony dome
+removed, a top view coloured by EPS, and ring spectra that test whether the surface has a
+preferred ridge spacing.
+
+\subsection{What the model does not do}
+
+The model has clear limits, and a reader should know them.
+
+\begin{itemize}
+\item The nutrient is one well-mixed pool with a fixed fall-off with height. It is not a
+      diffusing field with uptake, so the model cannot show a nutrient shadow under a thick
+      part of the colony.
+\item There is no fluid around the cells. Cells do not drag each other through a fluid.
+\item There is no osmotic swelling of the matrix, which is a competing explanation for
+      wrinkling.
+\item The parameters are chosen to make the mechanism visible. They are not fitted to a
+      measured strain.
+\end{itemize}
+
+\subsection{Variants in the repository}
+
+Four variants of this model sit beside the main script. They differ only in the constants at
+the top of the file, and they are standalone. Two of them use base mode, so they use the
+Java \code{cell\_adhesion} behaviour, in which bonds form only between the end caps of two
+touching rods and have no binding or unbinding kinetics. The other two use updated mode with
+different numbers of sites and slots. These four are parameter studies in progress, not
+results.
+
+\section{Validation}\label{sec:validation}
+
+The engine is checked in three ways.
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Unit and verification tests.} 190 Rust tests and 46 Python tests. These include
+      ports of the Java \code{verification/} models, such as \code{VER\_Friction},
+      \code{VER\_TwoCellsColliding} and \code{VER\_RadialDiffuse}.
+\item \textbf{The validation suite, \code{Validation/}.} Each case builds the simplest model
+      that exercises exactly one process, runs it as a Vivarium composite, and compares the
+      result with a prediction derived from the code, not from a textbook. Each case writes a
+      short report with its goal, method, result and conclusion.
+      \Cref{tab:validation} lists the groups.
+\item \textbf{The paper figures.} Figures 8f, 9 and 10 of Naylor et al.\ \cite{naylor2017} are
+      reproduced, and Figure 5 on coaggregation is reproduced in base mode.
+\end{enumerate}
+
+\begin{table}[tbp]
+\centering
+\small
+\caption{The validation suite. Every case states the modes that it supports and runs in the
+mode it is given.}
+\label{tab:validation}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+Group & Covers \\
+\midrule
+\code{A\_core/}       & Diffusion, boundaries, adhesion, growth with Monod kinetics, motility with chemotaxis, EPS. \\
+\code{B\_rods\_death/} & Rod growth and division, including the hand-over of site bonds; death. \\
+\code{F\_forces/}      & Every force on its own, against the exact discrete-time prediction. 17 cases. \\
+\code{U\_updated/}     & Physics that only updated mode has: Stokes-Einstein diffusion, rod diffusion, sedimentation, and springs that never bounce. \\
+\code{C\_paper/}       & A case study from the Simbiotics paper, in base mode. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The validation suite found nine faults in the port and one in the methods note. Each one is
+listed in \cref{fig:portchanges} with the case that found it. The most important ones were the
+rod division that lost mass, the absolute growth rate that a daughter should not inherit, and
+the Brownian noise that was not scaled with the direction-dependent drag.
+
+\section{How to run it}\label{sec:run}
+
+\begin{quote}
+\small
+\begin{verbatim}
+cargo test -p simbiotics-core --release     # the engine: 190 tests
+
+uv venv -p 3.12 .venv && source .venv/bin/activate
+uv pip install -e ".[dev]"
+maturin develop --release                   # from the repository ROOT
+pytest -q                                   # the Python layers: 46 tests
+
+PYTHONPATH=$PWD python Validation/run_all.py --mode both
+.venv/bin/python \
+    playground/biofilm_bacillus_SiteBonds_vivarium.py --hours 2
+\end{verbatim}
+\end{quote}
+
+Build the Python extension from the repository root. Building inside
+\code{crates/simbiotics-py} installs a separate package named \code{simbiotics\_core}, which
+nothing imports, and the old extension then stays in place.
+
+\section{Where to read more}\label{sec:more}
+
+\begin{description}[leftmargin=*,style=nextline,font=\normalfont\code]
+\item[docs/Method/viva\_simbiotics\_methods.pdf] The algorithm, the force laws, the
+      discretisation, the stability limits, and the eleven analytic validation cases.
+\item[docs/SPEC.md] Every key of the model format, with its Java field name, its default and
+      its meaning.
+\item[docs/PORT\_COVERAGE.md] What is ported and what is not, key by key.
+\item[docs/TUTORIAL.md] How the port was built, layer by layer, and how to run each layer.
+\item[docs/WRITEUP\_rod\_adhesion.md] The change log of the rod adhesion work, newest entry
+      first, with the reason for each engine change.
+\item[Validation/README.md] The result of the last full run of the validation suite.
+\end{description}
+
+\begin{thebibliography}{9}
+\small
+\bibitem{naylor2017} J. Naylor, H. Fellermann, Y. Ding, W. K. Mohammed, N. S. Jakubovics,
+J. Mukherjee, C. A. Biggs, P. C. Wright and N. Krasnogor.
+\textit{Simbiotics: a multiscale integrative platform for 3D modeling of bacterial populations.}
+ACS Synthetic Biology 6(7), 1194--1210, 2017.
+\bibitem{methods} S. Sutradhar. \textit{Simbiotics in Rust and Vivarium: algorithm, physics and
+validation of an individual-based bacterial simulator.} \code{docs/Method/}, 2026.
+\bibitem{tirado1979} M. M. Tirado and J. Garc\'ia de la Torre.
+\textit{Translational friction coefficients of rigid, symmetric top macromolecules.}
+Journal of Chemical Physics 71, 2581--2587, 1979.
+\bibitem{tirado1980} M. M. Tirado and J. Garc\'ia de la Torre.
+\textit{Rotational dynamics of rigid, symmetric top macromolecules.}
+Journal of Chemical Physics 73, 1986--1993, 1980.
+\bibitem{agmon2022} E. Agmon, R. K. Spangler, C. J. Skalnik, W. Poole, S. M. Peirce,
+J. H. Morrison and M. W. Covert. \textit{Vivarium: an interface and engine for integrative
+multiscale modeling in computational biology.} Bioinformatics 38(7), 1972--1979, 2022.
+\end{thebibliography}
+
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.97\textheight]{port_changes.pdf}
+\caption{What the Rust port adds to Java Simbiotics, and what it corrects. The left column
+lists the port extensions, which only updated mode allows. The right column lists the
+corrections that the validation suite found; the tag on each one names the validation case.
+The footer lists the Java behaviours that both modes keep on purpose.}
+\label{fig:portchanges}
+\end{figure}
+\end{landscape}
+
+
+\end{document}

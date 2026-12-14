@@ -17,6 +17,15 @@ applied in the order listed below, which is the order of Java's
 Units are those of Simbiotics: micrometres, seconds, molecules, and
 molecules per cubic micrometre for concentrations.
 
+**Unknown keys are refused.** Every top-level section, every force object,
+every species object and every constant name is checked against the names
+that part of the loader actually reads, aliases included. A misspelled key
+(`brownain_constant`, `diamter`, `TIEM_STEP`) is an error naming the nearest
+known name, not a silent fall-back to the default. The lists are in
+`crates/simbiotics-core/src/keys.rs`, and `tests/keys.rs` pins them to the
+parsers. Behaviour, device, exporter, schedule and trigger objects are not
+checked yet; their parameter keys are still accepted without comment.
+
 ---
 
 ## Model mode: base or updated
@@ -53,7 +62,8 @@ Updated mode needs a `dynamics` block:
 
 * `viscosity` (required): pN s/um^2. Water is 0.001; a cell in matrix near agar is far more viscous.
 * `temperature` (K, default `World.temperature` = 298.15); 0 switches the noise off.
-* `rod_drag`: `slender_body` (default) or `isotropic` (one drag, the mean).
+* `rod_drag`: `slender_body` (default) or `isotropic` (one drag, the
+  orientation average of the mobility: `3 / (1/g_par + 2/g_perp)`).
 * `delta_rho` (kg/m^3, default 0 = no gravity), `g` (m/s^2, default 9.81).
 
 The load refuses an updated model whose `TIME_STEP` is not below
@@ -205,7 +215,7 @@ or define them inline. Every behaviour takes `behaviour_id`, `active` and
 
 The force `chemical_adhesion` (alias `matrix_adhesion`) then makes neighbours stick *only where matrix lies between them*. Fields: `chemical` (required), `range` (surface gap, um), `strength`, `half`, `hill`. For a pair whose surfaces are `gap` apart it reads the concentration `C` midway between the centres and applies `s = strength * C^hill / (half^hill + C^hill)` and `f = s * (1 - gap/range)` along the line of centres. `hill = 1` is Michaelis-Menten; larger sharpens the switch. The concentration is read with Shepard interpolation so the force does not jump at voxel boundaries; `World.extracellular_concentration_interpolated(chem, pos)` exposes the same read to Python. `set_force_constant("chemical_adhesion", v)` sets `strength`. Unlike a global cohesion constant, two patches of cells in one world under this one force behave differently depending on whether they secrete. The force is validated in `Validation/F_forces/F10_chemical_adhesion`, and the secreted field it reads in `Validation/A_core/A06_eps`.
 
-**EPS / matrix control** (port extensions): `eps_secretion` takes `forms_bonds` (non-zero spawns the `eps_bonding` species, which bonds to touching EPS); the constant `EPS_BONDS_TO_CELLS` (non-zero) also lets EPS bond to touching cells. `World.set_cell_eps_rates(ids, rates)` sets the secretion rate (inert volume/s) of individual cells and lifts their `max_secretions` cap; `World.eps_count()` / `eps_positions()` read the matrix back. `World.cell_growth_rates()` reports each cell's `constant_growth` rate (mass/s). On `SimbioticsProcess` these are the input `cell_eps_rates` and the outputs `agent_growth_rates` (a map of cell id to specific growth rate in 1/s; seconds are the base time unit everywhere in this package) and `eps_count`. `set_force_constant("species_pairs", v)` sets every species pair to strength `v`, so a matrix model can tune cohesion at run time. See `docs/TUTORIAL_VIVARIUM_EPS.md`.
+**EPS / matrix control** (port extensions): `eps_secretion` takes `forms_bonds` (non-zero spawns the `eps_bonding` species, which bonds to touching EPS); the constant `EPS_BONDS_TO_CELLS` (non-zero) also lets EPS bond to touching cells. `World.set_cell_eps_rates(ids, rates)` sets the secretion rate (inert volume/s) of individual cells and lifts their `max_secretions` cap; `World.eps_count()` / `eps_positions()` read the matrix back. `World.cell_growth_rates()` reports each cell's `constant_growth` rate (mass/s). On `SimbioticsProcess` these are the input `cell_eps_rates` and the outputs `agent_growth_rates` (a map of cell id to specific growth rate in 1/s; seconds are the base time unit everywhere in this package) and `eps_count`. `set_force_constant("species_pairs", v)` sets every species pair to strength `v`, so a matrix model can tune cohesion at run time.
 
 **External division** (port extension): `World.divide_cell(id, ratio=None)` divides a cell now, the mother keeping `ratio` of its volume, and returns the daughter's id. The `SimbioticsProcess` input `divide_cells` (`{mother_id: ratio}`) does the same at the start of an update and the output `divisions` reports `{daughter_id: mother_id}`. Used by `WholeCellBridge` so a whole-cell model decides when cells divide (see `docs/WHOLE_CELL.md`).
 

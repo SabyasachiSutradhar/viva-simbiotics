@@ -17,6 +17,14 @@ plt.rcParams["font.family"] = "DejaVu Sans"
 HERE = Path(__file__).resolve().parent
 
 NEW = [
+    ("Model mode and dynamics", "#99000d", [
+        ('"mode": "base"', "Java Simbiotics as it is, quirks included;\nport extensions are refused at load"),
+        ('"mode": "updated"', "the physically consistent dynamics below;\nbrownian / friction / gravity are refused"),
+        ("overdamped integrator", "x' = x + dt M F + noise, no mass,\nno velocity memory"),
+        ("drag from size", "sphere 6 pi eta r; rod end node slender-body\ndrag along and across the axis"),
+        ("thermal noise", "variance 2 kT dt / gamma per direction,\nso D = kT / gamma (Stokes-Einstein)"),
+        ("buoyant gravity", "delta_rho V g, not mass x constant"),
+    ]),
     ("Adhesion and contact forces", "#2b7bba", [
         ("site_adhesion", "binding sites along the rod spine, slots per site;\nEPS-scaled attach, Bell detach k0 exp(|F|/F0)"),
         ("rod_harmonic_adhesion", "bond-free attraction field between rods,\n3 point pairs along the overlap, cached pair list"),
@@ -60,6 +68,7 @@ FIX = [
     ("eps_adhesion max_bonds", "broke Newton's 3rd law; now mutual-nearest rule", "F11"),
     ("Substrate bonds (per cap)", "bond while within surface_range of the face", "F14"),
     ("Sphere birth mass", "(4/3) pi r^3 by default; Java's integer 4/3 = 1\nvia PORT_SPHERE_MASS_PREFACTOR = 1", "A04"),
+    ("Rod (capsule) volume", "Java's pi r^2 (L + r) is the same integer quirk;\nupdated uses pi r^2 (L + 4r/3) for mass, length\nfrom mass, division, drag and buoyant weight", "B01"),
 ]
 
 KEPT = ("Java behaviours kept on purpose: linear 'Hertzian' contacts (integer exponents), "
@@ -74,7 +83,7 @@ def box(ax, x, y, w, h, fc, ec, lw=1.0, r=0.012):
 
 
 def main():
-    fig = plt.figure(figsize=(16, 11.5))
+    fig = plt.figure(figsize=(16, 13.5))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -94,18 +103,18 @@ def main():
     ax.text(0.205, 0.925, "NEW MODULES (port extensions, not in Java)", ha="center", fontsize=13,
             weight="bold", color="#08306b")
     y = 0.905
-    row_h = 0.0285
+    row_h = 0.0215
     for title, col, items in NEW:
-        h = 0.03 + sum(row_h * (1 + d.count("\n") * 0.6) for _, d in items) + 0.006
+        h = 0.026 + sum(row_h * (1 + d.count("\n") * 0.6) for _, d in items) + 0.004
         y0 = y - h
         box(ax, 0.015, y0, 0.375, h, col + "18", col, lw=1.3)
         ax.text(0.025, y - 0.007, title, va="top", fontsize=10.5, weight="bold", color=col)
-        yy = y - 0.035
+        yy = y - 0.031
         for name, desc in items:
             ax.text(0.03, yy, name, va="top", fontsize=9.2, family="DejaVu Sans Mono", weight="bold")
             ax.text(0.185, yy, desc, va="top", fontsize=8.6, linespacing=1.15)
             yy -= row_h * (1 + desc.count("\n") * 0.6)
-        y = y0 - 0.012
+        y = y0 - 0.010
     ax.annotate("", xy=(0.405, 0.525), xytext=(0.39, 0.525),
                 arrowprops=dict(arrowstyle="-|>", lw=2, color="#08306b"))
 
@@ -113,7 +122,7 @@ def main():
     ax.text(0.795, 0.925, "CORRECTIONS TO THE ENGINE (found by validation)", ha="center", fontsize=13,
             weight="bold", color="#67000d")
     y = 0.905
-    h = 0.072
+    h = 0.063
     for i, (name, desc, where) in enumerate(FIX, 1):
         box(ax, 0.61, y - h, 0.375, h - 0.008, "#fee0d2", "#a50f15", lw=1.1)
         ax.text(0.62, y - 0.009, f"{i}. {name}", va="top", fontsize=10, weight="bold", color="#67000d")

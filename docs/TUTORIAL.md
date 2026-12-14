@@ -209,7 +209,9 @@ Python package.
 cd ~/Projects/AgmonLab/viva-simbiotics
 uv venv -p 3.12 .venv && source .venv/bin/activate      # or reuse your viva-biofilm setup
 uv pip install -e ".[dev]"                              # process-bigraph, maturin, pytest, ...
-maturin develop --release -m crates/simbiotics-py/Cargo.toml
+maturin develop --release    # from the repository ROOT. Building inside
+                             # crates/simbiotics-py installs a separate
+                             # simbiotics_core package that nothing imports.
 python -c "from viva_simbiotics import simbiotics_core as s; w=s.World.stress_test(2500,3907); w.run_steps(100); print(w.time(), w.population())"
 pytest -q tests/test_bindings.py
 ```

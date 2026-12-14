@@ -1,6 +1,11 @@
 # Plan: two model modes, "base" and "updated"
 
-Date: 2026-12-07. Branch: `validation-v2`. Background: `docs/SESSION_CONTEXT_2026-12-07.md`.
+Date: 2026-12-07. Branch: `validation-v2`.
+
+**Status: implemented.** This plan is kept as a record of how the two modes were
+designed. What was actually built is described in `docs/Overview/`, and the keys are
+listed in `docs/SPEC.md` under "Model mode". Read those, not this plan, to use the
+modes.
 
 ## 1. What we are building
 

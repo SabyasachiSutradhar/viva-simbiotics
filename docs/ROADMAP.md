@@ -8,8 +8,8 @@ Source: `simbiotics-1.1/src` (Java, GPLv3), 1,308 files / ~160k lines. Scope agr
 * executables (Exit/Pause/ExportPNG);
 * the 454 hard-coded model classes (~60k lines), which become **specs** (JSON/YAML) instead of code. Simbiotics' own GUI model files load unchanged.
 
-**Status: all eight milestones done.** The core crate is about 12.5k lines of Rust.
-There are 105 Rust tests and 41 Python tests. Each milestone ends with the Java
+**Status: all eight milestones done.** The core crate is about 16.6k lines of Rust.
+There are 190 Rust tests and 46 Python tests. Each milestone ends with the Java
 `verification/` models for that area (where they exist) ported as Rust tests.
 
 Legend: `[x]` done and tested; `[-]` deliberately not ported (reason given).

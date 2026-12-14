@@ -1,0 +1,491 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{courier}
+\usepackage{microtype}
+\usepackage[htt]{hyphenat}
+\emergencystretch=3em
+\hyphenpenalty=250
+\tolerance=1200
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage{placeins}
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlist[enumerate]{itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlist[description]{itemsep=3pt,topsep=4pt,parsep=0pt}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% severity tags
+\definecolor{sevcrit}{HTML}{B3261E}
+\definecolor{sevreq}{HTML}{8A4B00}
+\definecolor{sevopt}{HTML}{1F5C8B}
+\definecolor{sevnit}{HTML}{5A5A5A}
+\newcommand{\sev}[2]{\texorpdfstring{\textbf{\textcolor{#1}{#2}}}{#2}}
+\newcommand{\Critical}{\sev{sevcrit}{Critical}}
+\newcommand{\Required}{\sev{sevreq}{Required}}
+\newcommand{\Consider}{\sev{sevopt}{Consider}}
+\newcommand{\Nit}{\sev{sevnit}{Nit}}
+
+\title{viva-simbiotics:\\ a code review of the Rust port, the bindings\\ and the Vivarium
+processes, against the overview note}
+\author{Review prepared for Sabyasachi Sutradhar}
+\date{11 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This note reports a code review of \code{viva-simbiotics}, read against
+\code{docs/Overview/viva\_simbiotics\_overview.pdf}. The review has two axes. The
+\emph{spec} axis asks whether the code does what the overview says it does. The
+\emph{standards} axis asks whether the code is well made. The two axes are reported
+separately, so that a clean piece of code that does the wrong thing is not filed as a minor
+note.
+
+\medskip
+\noindent
+The engine is in good shape. All 182 Rust tests and all 46 Python tests pass, and the
+headline numbers of the overview check out. The physics that was read line by line is
+correct. The problems cluster in one place: several guards are written to handle the cases
+the author thought of, rather than to fail on the cases the author did not. Each of those
+guards fails silently, and produces a plausible number. In a simulator that is the expensive
+kind of failure.
+
+\medskip
+\noindent
+\textit{Language.} This document uses plain, controlled English: short sentences, the active
+voice, one idea per sentence, and the same word for the same thing throughout. Every claim
+that could be checked by running something was checked that way; the command output is
+quoted where it matters.
+\end{abstract}
+
+\tableofcontents
+\bigskip
+
+\section{What was reviewed, and how}\label{sec:method}
+
+The subject is the \code{viva-simbiotics} repository at commit \code{8322c85}, on branch
+\code{validation-v2}. The review covers four layers:
+
+\begin{itemize}
+\item the engine, \code{crates/simbiotics-core/src/} (16\,089 lines of Rust, 36 files);
+\item the bindings, \code{crates/simbiotics-py/src/lib.rs} (717 lines);
+\item the processes, \code{viva\_simbiotics/} (about 1\,100 lines of Python);
+\item the flagship application, \code{playground/biofilm\_bacillus\_SiteBonds\_vivarium.py},
+      and the validation harness, \code{Validation/}.
+\end{itemize}
+
+\noindent The reference document is the overview note. Section numbers in the form
+``\S7.1'' below refer to that note, not to this one.
+
+\subsection{State of the build}
+
+Both suites were run, not assumed.
+
+\begin{itemize}
+\item \code{cargo test -p simbiotics-core --release}: 182 tests, 0 failed, exit code 0.
+\item \code{.venv/bin/python -m pytest -q tests/}: 46 passed in 58\,s.
+\end{itemize}
+
+\noindent These are exactly the counts the overview quotes, as is the line count of the
+engine and the count of 17 cases in \code{Validation/F\_forces/}. The numbers in the note are
+accurate.
+
+\subsection{The one sentence that sums up the findings}
+
+Five separate findings are the same defect wearing different clothes: a check that enumerates
+the cases it knows, and quietly passes everything else. They are the unknown-key check
+(\cref{sec:keys}), the stability guard (\cref{sec:stability}), the updated-mode quirk gate
+(\cref{sec:quirkgate}), the duplicate-force dispatch (\cref{sec:dupforce}), and the
+\code{growth\_output} string (\cref{sec:growthoutput}). Fixing the shape, rather than the five
+instances, is the highest-value work available in this repository.
+
+\section{Spec axis: does the code do what the overview says?}\label{sec:spec}
+
+\subsection{\Critical\ \S4.2's central safety claim is false for parameter
+keys}\label{sec:keys}
+
+The overview states:
+
+\begin{quote}
+``The loader refuses any key that it does not know. A model that uses a part of Java
+Simbiotics that is not ported therefore fails to load, with the name of the missing part. It
+never runs with that part silently ignored.''
+\end{quote}
+
+The second and third sentences are true. The first is not. The loader refuses unknown
+\emph{type} names, at \code{spec.rs:93}, \code{forces.rs:690} and \code{behaviour.rs:579}. It
+never validates \emph{parameter} keys inside an object, \emph{top-level} keys, or
+\emph{constant names}. A search for any such check across \code{crates/} returns nothing.
+
+The behaviour was confirmed by loading five deliberately broken models:
+
+\begin{Verbatim}[fontsize=\small,frame=single,framesep=4pt]
+LOADED  misspelled force param (brownain_constant)   # brownian runs at constant 0
+LOADED  unknown top-level key
+LOADED  misspelled species key (diamter)
+LOADED  misspelled constant name (TIEM_STEP)         # TIME_STEP stays at its default
+REFUSED unknown force type 'repressilator_force'     # the one case that works
+\end{Verbatim}
+
+\code{Constants::define} (\code{constants.rs:81}) inserts any string into the table, so a
+misspelled constant is accepted and is then inert. The whole reproducibility argument of the
+package rests on the claim that a model which uses something unported fails to load. A
+typo'd \code{strength} on \code{site\_adhesion} silently running at its default is the worst
+failure mode the design allows.
+
+\paragraph{Fix.} Check each object's key set against a per-type allow-list in
+\code{force\_from\_json}, \code{species\_from\_json} and the top-level loader. Warn, or
+error, in \code{Constants::define} for a name outside
+$\text{\code{DEFAULTS}} \cup \{\text{\code{PORT\_*}}\}$.
+
+\subsection{\Required\ The updated-mode stability guard is force-kind-specific, not
+exhaustive}\label{sec:stability}
+
+\S7.1 states: ``The loader computes the smallest drag and the stiffest spring in the model.''
+
+\code{overdamped.rs:182--209} matches only six force variants: \code{Collisions},
+\code{CapsuleCollisions}, \code{CompleteCollisions}, \code{NonSpecific},
+\code{SiteAdhesion} and \code{RodHarmonicAdhesion}. It adds the interaction mechanisms and
+the rod spine. Every other force escapes the check.
+
+This was confirmed with spheres at $\gamma = 0.0094$\,pN\,s\,$\mu$m$^{-1}$ and
+\code{TIME\_STEP = 1.0}\,s, which is four orders of magnitude past any usable limit:
+
+\begin{Verbatim}[fontsize=\small,frame=single,framesep=4pt]
+REFUSED  collisions (k=75)                      # caught
+LOADED   collisions_hertzian (spring_constant=1e4)
+LOADED   collisions_sticky   (same COLLISION_SPRING_CONSTANT=75 caught above)
+LOADED   eps_adhesion        (strength=1e4)
+\end{Verbatim}
+
+\code{Force::Hertzian} carries a literal \code{spring\_constant} (\code{spec.rs:137}) and is
+simply absent from the list. \code{collisions\_sticky} uses the very constant that was caught
+one line earlier under a different force name.
+
+\paragraph{Fix.} Make the \code{match} exhaustive, with no wildcard arm, so that adding a
+force variant fails to compile until its stiffness is declared. A new force silently escaping
+the guard is exactly the event this guard exists to prevent. Separately,
+\code{overdamped.rs:188} hardcodes \code{100.0} as the \code{collisions\_extended} spring
+constant; that literal has to track the real value by hand.
+
+\subsection{\Required\ Only one of the two Java quirks is refused in updated
+mode}\label{sec:quirkgate}
+
+\S6.6 and Table 4 state that updated mode refuses both
+\code{PORT\_SPHERE\_MASS\_PREFACTOR} and \code{PORT\_ROD\_DIVISION\_JAVA}, because they
+contradict the volumes that mode uses. \code{mode.rs:209} checks only the first. Confirmed:
+
+\begin{Verbatim}[fontsize=\small,frame=single,framesep=4pt]
+REFUSED updated + PORT_SPHERE_MASS_PREFACTOR=1
+LOADED  updated + PORT_ROD_DIVISION_JAVA=1
+\end{Verbatim}
+
+The constant is not inert. \code{morphology.rs:417} reads it at every rod division, with no
+mode check. An updated-mode model can therefore silently re-enable Java's mass-losing
+division, which discards 7.7 per cent of the mass per division. That is correction number 4
+in Figure 6 of the overview, found by validation case B01 --- the exact fault the validation
+suite was built to catch.
+
+\paragraph{Fix.} One further arm in \code{mode.rs}, beside the existing one.
+
+\subsection{\Required\ \S10's ``How to run it'' does not run}\label{sec:pytest}
+
+The overview tells the reader to run \code{pytest -q} from the repository root. It fails at
+collection:
+
+\begin{Verbatim}[fontsize=\small,frame=single,framesep=4pt]
+Validation/C_paper/C01_coaggregation/fig5e/code/grav_test.py:6: IndexError
+    case, tag = sys.argv[1], sys.argv[2]
+\end{Verbatim}
+
+\code{grav\_test.py} matches pytest's default \code{*\_test.py} discovery glob, and it reads
+\code{sys.argv} at import time. \code{pyproject.toml} sets \code{pythonpath} under
+\code{[tool.pytest.ini\_options]} but does not set \code{testpaths}.
+
+\paragraph{Fix.} Add \code{testpaths = ["tests"]}, or rename the helper script.
+
+\subsection{\Consider\ \S6.1 ``Forces (10 keys)'' undercounts by six}
+
+The loader accepts 16 distinct base force kinds. Six are missing from the overview's list and
+from \code{docs/PORT\_COVERAGE.md} entirely: \code{stokes\_law}, \code{random\_walk},
+\code{physical\_bonds}, \code{collisions\_adhesive}, \code{collisions\_solid} and
+\code{collisions\_sticky}.
+
+\code{stokes\_law} is clearly a first-class ported force: it has its own mode gate
+(\code{mode.rs:113}) and its own validation case, \code{F\_forces/F02\_stokes}. All six are
+documented in \code{SPEC.md}, so the information exists. It is \code{PORT\_COVERAGE.md} ---
+which \S11 bills as ``what is ported and what is not, key by key'' --- that is incomplete.
+
+Separately, the key \code{random\_walk} names both a force (\code{forces.rs:261}) and a
+behaviour (\code{PORT\_COVERAGE.md:228}). The same word means two things in two places of a
+model file. It is worth disambiguating in the documents.
+
+\subsection{Smaller spec findings}
+
+\begin{description}[leftmargin=*,style=nextline]
+
+\item[\Nit\ \S8.2, the growth factor.]
+``It is drawn when the cell is born and kept for its life.''
+\code{plate\_nutrient\_eps.py:113} redraws the factor whenever a cell's mass falls below
+0.7 of its last value, so the \emph{mother} redraws at every division as well. Figure 2(d) of
+the overview says ``redrawn at division'', which matches the code. The prose of \S8.2 does
+not.
+
+\item[\Nit\ \S7.2, isotropic rod drag.]
+``The option \code{"rod\_drag": "isotropic"} uses the mean of the two values.''
+\code{drag.rs:55} computes $(\gamma_\parallel + 2\gamma_\perp)/3$, which is neither the mean
+of two values nor the correct orientation average. The orientationally averaged translational
+diffusion coefficient is
+\[
+  D = \tfrac{1}{3}k_BT\left(\frac{1}{\gamma_\parallel} + \frac{2}{\gamma_\perp}\right),
+  \qquad\text{so}\qquad
+  \gamma_{\mathrm{eff}} = \frac{3}{1/\gamma_\parallel + 2/\gamma_\perp},
+\]
+the harmonic combination. At $p = 3.5$ the two differ by 0.85 per cent
+($7.587\times10^{-3}$ against the code's $7.651\times10^{-3}$). The difference is small, but
+requirement 3 of \S1 is literally that ``a measured diffusion coefficient means what it
+says'', so the harmonic form is the one to use.
+
+\item[\Nit\ Table 3, the repository layout.]
+The table omits \code{simbiotics-1.1/}, the vendored Java upstream. It is 1\,693 of the
+repository's 2\,538 tracked files, and most of its 207\,MB. Vendoring it is defensible for a
+port, but a reader of the entry-point document meets it with no explanation.
+
+\end{description}
+
+\section{Standards axis: is the code well made?}\label{sec:standards}
+
+\subsection{\Required\ The tested site-bond force law is not the one the engine
+runs}\label{sec:sitebonds}
+
+\code{sitebonds::spring()}, the \code{Spring} enum, \code{Params::stiffness},
+\code{Params::can\_form} and \code{Params::detach\_probability} are referenced nowhere
+outside \code{sitebonds.rs}'s own \code{\#[cfg(test)]} block. This was verified by searching
+\code{src/}, \code{tests/} and the bindings.
+
+\code{World::site\_adhesion} reimplements the break test, the slack test and the force
+inline, in squared-distance form, at \code{world.rs:2621--2651}. The module docstring of
+\code{sitebonds.rs} says ``This module holds the pure parts; the world-level passes
+\ldots\ live in \code{world.rs}'', which reads as though \code{world.rs} calls them. It does
+not.
+
+The two copies agree today; each branch was compared. But
+\code{spring\_pulls\_to\_contact\_and\_breaks\_beyond\_range} is green whatever the engine
+does. The EPS clamp lives inside \code{stiffness()} in one copy, and at collection time in
+the other. These are two pieces of logic that must stay in lockstep, and nothing holds them
+there.
+
+\code{detach\_probability} is a further case: it is the \emph{superseded} detachment model.
+The live code uses the hazard budget described in the same docstring. The old model is still
+public and still tested.
+
+\paragraph{Fix.} Either have \code{site\_adhesion} call \code{spring()}, keeping a
+squared-distance \code{reach} prefilter for speed, or delete the pure copy and move its tests
+onto the engine path. Do not keep both.
+
+\subsection{\Required\ Duplicate forces load, and only the first one runs}\label{sec:dupforce}
+
+\code{world.rs:2135}, \code{2143} and \code{2151} dispatch with
+\code{.iter().position(...)}. The second \code{site\_adhesion},
+\code{collisions\_extended} or \code{rod\_harmonic\_adhesion} declared in a model is
+therefore silently inert. Confirmed:
+
+\begin{Verbatim}[fontsize=\small,frame=single,framesep=4pt]
+LOADED  two site_adhesion forces
+        -> forces=['collisions','site_adhesion','site_adhesion'], warnings=[]
+\end{Verbatim}
+
+The second force's declared strength of 99 never acts, and nothing says so.
+
+\paragraph{Fix.} Refuse a duplicate singleton force at load, or at minimum push a warning.
+
+\subsection{\Required\ \code{World.warnings} has no consumer}
+
+\code{mode.rs:135} pushes the one warning the engine can raise: that a model's own
+\code{PORT\_*} constant overrides Java's value. It is exposed to Python at
+\code{crates/simbiotics-py/src/lib.rs:532}.
+
+Nothing in \code{viva\_simbiotics/}, \code{tests/} or \code{playground/} ever reads it. The
+only reader in the repository is \code{tests/mode.rs:34}, in Rust. Every user who builds a
+world through \code{schema.load\_world} or \code{SimbioticsProcess} --- which is every user
+--- gets silence.
+
+\paragraph{Fix.} Print or re-raise the warnings in \code{load\_world}. Three lines, and the
+channel starts earning its keep.
+
+\subsection{\Required\ \code{PlateNutrientEPS.control\_dt} duplicates the process interval}
+
+\code{plate\_nutrient\_eps.py:139} draws nutrient from the pool with
+\code{rate.sum() * c["control\_dt"]}. \code{control\_dt} is a configuration constant that must
+equal \code{SimbioticsProcess}'s \code{interval}. The biofilm script keeps the two in step by
+hand, at lines 321 and 332 of
+\code{playground/biofilm\_bacillus\_SiteBonds\_vivarium.py}. Change one and not the other,
+and the plate depletes at the wrong rate with no error anywhere.
+
+The step already receives \code{time} as an input and already caches \code{\_last\_time} for
+its idempotence guard. Computing $\Delta t = t - t_{\text{last}}$, with \code{control\_dt} as
+the first-call value only, removes the second source of truth entirely.
+
+\paragraph{Related.} \code{PlateNutrientEPS} drives \code{cell\_growth\_rates}, the absolute
+mass-per-second port. \S7.7 and correction 5 of Figure 6 say that absolute rates inherited by
+daughters make a lineage grow twice as fast as it should, which is why
+\code{MonodKinetics} offers \code{growth\_output: "specific"}. The error here is bounded ---
+20\,s of a 1\,200\,s doubling time --- but Figure 2(d) claims ``growth is exponential in mass
+(specific rate)'', which the absolute port does not deliver. Either switch to
+\code{cell\_specific\_growth\_rates}, or state in the docstring why the absolute port is
+acceptable at this interval.
+
+\subsection{\Required\ \code{MonodKinetics.growth\_output} is an unvalidated free
+string}\label{sec:growthoutput}
+
+\code{monod\_kinetics.py:114} reads
+\code{specific = self.config["growth\_output"] == "specific"}. The values \code{"Specific"},
+\code{"specifc"} or any other typo fall through to the absolute branch in silence --- which
+is the behaviour validation case A04 flagged as a scientific error.
+
+Its sibling process validates the same shape of option correctly:
+\code{nutrient\_diffusion.py:111} raises on a bad \code{bulk}. Two processes in the same
+package, one kind of work, two different treatments.
+
+\paragraph{Fix.} Mirror \code{NutrientDiffusion}: validate in \code{initialize}, raise on
+anything else.
+
+\subsection{\Required\ \code{world.rs} is \texorpdfstring{3\,422}{3422} lines with at least six
+responsibilities}\label{sec:worldrs}
+
+\code{world.rs} holds the \code{World} structure and the step pipeline, which is right. It
+also holds spawning; the effect commit (\code{apply\_effects}, 191 lines); division;
+compaction; the spatial grid and the Verlet rebuild (\code{ensure\_grid}, 120 lines); the
+whole physics dispatch (\code{physics}, 336 lines); and four complete force implementations:
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+Force pass & Lines & Module that already owns its parameters \\
+\midrule
+\code{site\_adhesion}        & 287 & \code{sitebonds.rs} (339 lines) \\
+\code{capsule\_collisions}   & 137 & \code{geometry.rs} / \code{forces.rs} \\
+\code{rod\_harmonic\_adhesion} & 104 & \code{rodfield.rs} (453 lines) \\
+\code{rod\_drag\_anisotropy} &  42 & \code{drag.rs} (93 lines) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent The dedicated modules hold only parameter structures and pure helpers. That split
+is how the divergence of \cref{sec:sitebonds} arose: the pure module was written, then the
+engine implementation was written again beside it.
+
+\paragraph{Fix.} Move each force pass into the module that already owns its parameters, and
+leave \code{world.rs} with the tables and the step order. This is the review's one structural
+item. It is upstream of the duplicated force law, and it is what makes the structural
+docstring of \code{sitebonds.rs} true.
+
+\subsection{Findings worth considering}
+
+\begin{description}[leftmargin=*,style=nextline]
+
+\item[\Consider\ \code{Constants::get} panics.]
+\code{constants.rs:75} panics on an unknown name, by design, ``like Java's NPE''. But
+\code{crates/simbiotics-py/src/lib.rs:11} promises that ``nothing here panics on user
+input'', and a panic unwinding through \code{py.allow\_threads} is a far worse experience
+than a \code{ValueError}. Every current caller uses a name from \code{DEFAULTS}, so this is
+latent rather than live. It composes badly with \code{define\_constant}, which is public and
+accepts any string.
+
+\item[\Consider\ The overdamped path allocates per step and runs serially.]
+\code{node\_drags} builds two vectors of length $n$ (\code{overdamped.rs:75} and \code{:83})
+and \code{thermal\_displacements} a third (\code{:127}), every step, single-threaded.
+Everything around them in \code{physics()} uses persistent \code{scratch\_*} buffers and
+\code{thread::scope}. At the stated target of $10^5$ to $10^6$ nodes that is three
+$O(n)$ allocations and two serial passes per step, on the hot path, in the mode the new work
+uses.
+
+\item[\Consider\ \code{pending\_push} costs a hash lookup per node per step.]
+\code{world.rs:2103--2119} builds a \code{HashMap} and then walks every node looking itself
+up, whenever any behaviour pushed a force. The agents already hold their node indices.
+
+\item[\Consider\ Five near-identical 900-line playground scripts.]
+\code{SiteBonds\_vivarium}, \code{SiteBonds\_3x1}, \code{SiteBonds\_3x3},
+\code{EndBonds\_vivarium} and \code{EndBonds\_maxbonds4}/\code{8} total about 4\,500 lines and
+differ by roughly 19 lines each. \S8.6 states that this is deliberate, and that is the
+author's call. But the duplicated part includes \code{nutrient()} and \code{eps\_level()},
+which the script itself labels: ``the run uses the PlateNutrientEPS step; these two formulas
+are the same, kept for the final layering figure.''
+That is two copies of the model equations which must stay in lockstep, now five times over,
+and the only consumer of the copy is a published figure. Import them from the step, or expose
+them as module functions that the step also uses, and let the constants stay duplicated.
+
+\end{description}
+
+\subsection{Nits}
+
+\begin{itemize}
+\item \code{biofilm\_bacillus\_SiteBonds\_3x1.py:3} says ``3 sites $\times$ 1 slot per site'',
+      and the filename says \code{3x1}, but line 153 sets \code{SITES = 2}.
+\item \code{GRAVITY = 6.9e-4 \# the push per unit mass used here}
+      (\code{\ldots SiteBonds\_vivarium.py:174}) is a force per unit \emph{volume}
+      (pN\,$\mu$m$^{-3}$), as the next line's \code{DELTA\_RHO = GRAVITY / 9.81e-6} and
+      Figure 2(a) both say. The wrong unit, repeated in five files.
+\item \code{SimbioticsProcess.update} swallows a failed division
+      (\code{simbiotics\_process.py:244--247}, \code{except ValueError: continue}). A cell
+      that is already gone is legitimate; a bad identifier is not. Both vanish.
+\item \code{MonodKinetics.factor} is never evicted (\code{monod\_kinetics.py:87}), so it grows
+      without bound over a long run with divisions. \code{PlateNutrientEPS} evicts dead
+      identifiers (\code{:143--146}). Same job, two behaviours.
+\item \code{eps\_positions} is in \code{SimbioticsProcess.outputs()} and \code{\_detail()},
+      but missing from the module docstring's \code{emit\_detail} list.
+\item \code{self.\_divisions} is read through
+      \code{getattr(self, "\_divisions", \{\})} in \code{\_readout}, but never set in
+      \code{initialize}.
+\item \code{rotational\_drag} is silently aliased to \code{Force::Brownian}
+      (\code{spec.rs:112}): a different physical force under a borrowed name, with no
+      warning.
+\item \code{WholeCellBridge:101} falls back to \code{pos[0]}, the first cell's position, when
+      a pending daughter's mother has vanished.
+\item \code{.idea/} is tracked, in six files, and is not in \code{.gitignore}.
+\end{itemize}
+
+\section{Verdict}\label{sec:verdict}
+
+The engine is in good shape. The step pipeline mirrors Java faithfully, and says where it
+does not. Determinism is real and is tested, by
+\code{results\_do\_not\_depend\_on\_thread\_count}. \code{sitebonds.rs} and \code{drag.rs}
+are well written and well tested pure modules. The validation suite is doing the job the
+overview claims for it: nine of its corrections are visible in the code, each with the case
+tag attached. The physics that was read line by line --- the mobility step, the thermal
+variance, the Tirado end corrections, the hazard budget, and compaction's index remap --- is
+correct.
+
+The problems cluster in one shape, set out in \cref{sec:method}: guards written as ``handle
+the cases I thought of'' rather than ``fail on anything I did not''. Each instance fails
+silently and returns a plausible number.
+
+\paragraph{Suggested order of work.}
+
+\begin{enumerate}
+\item Make the loader strict about keys (\cref{sec:keys}). This is the claim the package's
+      reproducibility argument rests on.
+\item Make \code{check\_stability}'s match exhaustive (\cref{sec:stability}).
+\item Close the \code{PORT\_ROD\_DIVISION\_JAVA} gate (\cref{sec:quirkgate}).
+\item Surface \code{World.warnings} in \code{load\_world}.
+\item Add \code{testpaths} so that the documented \code{pytest -q} runs (\cref{sec:pytest}).
+\end{enumerate}
+
+\noindent The first four are small, and together they are what the package's own
+reproducibility argument depends on. The split of \code{world.rs} (\cref{sec:worldrs}) is the
+one larger piece, and it is what makes the site-bond duplication go away for good.
+
+\end{document}

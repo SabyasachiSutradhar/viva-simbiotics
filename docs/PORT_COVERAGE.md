@@ -225,7 +225,7 @@ One row per key registered in `core/engine/Library.java` (175 entries): 142 port
 | Behaviour | `mitosis` | `Mitosis` | `behaviour.rs` | Ported |
 | Behaviour | `constant_growth` | `ConstantGrowth` | `behaviour.rs` | Ported |
 | Behaviour | `reaction_kinetic_growth` | `ReactionKineticGrowth` |  | **Not ported** |
-| Behaviour | `random_walk` | `RandomWalk` | `motility.rs` | Ported |
+| Behaviour | `random_walk` (behaviour; the force of the same name is above) | `RandomWalk` | `motility.rs` | Ported |
 | Behaviour | `eps_secretion` | `EPSProduction` | `transfer.rs` | Ported |
 | Behaviour | `pressure_death` | `PressureDeath` | `behaviour.rs` | Ported |
 | Behaviour | `toxicity` | `Toxicity` | `behaviour.rs` | Ported |
@@ -273,6 +273,12 @@ One row per key registered in `core/engine/Library.java` (175 entries): 142 port
 | Force | `collisions_hertzian` | `CollisionsHertzian` | `forces.rs` | Ported |
 | Force | `collisions_nonspecific` | `CollisionsNonSpecific` | `forces.rs` | Ported |
 | Force | `dlvo` | `DLVO` | `forces.rs` | Ported |
+| Force | `stokes_law` | `StokesLaw` | `forces.rs` | Ported |
+| Force | `random_walk` (force; the behaviour of the same name is below) | `RandomWalkForce` | `forces.rs` | Ported |
+| Force | `physical_bonds` | `PhysicalBondsRigid` | `forces.rs`, `morphology.rs` | Ported |
+| Force | `collisions_adhesive` | `AdhesiveCollisions` | `forces.rs` | Ported |
+| Force | `collisions_solid` | `SolidAdhesiveCollisions` | `forces.rs` | Ported |
+| Force | `collisions_sticky` | `StickyCollisions` | `forces.rs` | Ported |
 | Boundary | `solid` | `SolidBoundary` | `boundary.rs` | Ported |
 | Boundary | `cyclical` | `CyclicalBoundary` | `boundary.rs` | Ported |
 | Boundary | `no_return` | `NoReturnBoundary` | `boundary.rs` | Ported |
