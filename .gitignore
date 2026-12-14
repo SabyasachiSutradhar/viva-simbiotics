@@ -29,3 +29,14 @@ playground/**/data/
 
 # editor swap files
 .*.swp
+
+# LaTeX build artefacts (the .tex and the .pdf are kept)
+*.aux
+*.fdb_latexmk
+*.fls
+*.out
+*.toc
+*.synctex.gz
+
+# IDE settings (per-developer, not part of the model)
+.idea/
