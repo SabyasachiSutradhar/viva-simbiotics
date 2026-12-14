@@ -587,6 +587,11 @@ impl Force {
     }
 }
 
+/// Contact stiffness of `collisions_extended` (Java `CollisionsCapsular`),
+/// which takes no parameter for it. `world::capsule_collisions` applies it and
+/// `overdamped::check_stability` reads it, so the two cannot drift apart.
+pub const CAPSULE_COLLISION_K: f64 = 100.0;
+
 /// Force types added by later milestones (rods, rotation...).
 pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, String> {
     match name {

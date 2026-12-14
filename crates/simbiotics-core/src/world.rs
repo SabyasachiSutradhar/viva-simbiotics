@@ -49,7 +49,6 @@ const TAG_PHYSICS: u64 = 0x5048_5953;
 const TAG_BIOLOGY: u64 = 0x4249_4F4C;
 const TAG_DIVIDE: u64 = 0x4449_5644;
 const TAG_SPAWN: u64 = 0x5350_574E;
-const TAG_SITEBOND: u64 = 0x5349_5445;
 
 /// Something a behaviour asks the world to do in the apply phase.
 #[derive(Clone, Debug)]
@@ -164,8 +163,8 @@ pub struct Ctx<'a> {
     pub interactions: &'a crate::interactions::Interactions,
     pub surfaces: &'a [[Option<String>; 2]; 3],
     pub triggers: &'a crate::triggers::TriggerSet,
-    nbr_start: &'a [u32],
-    nbr_idx: &'a [u32],
+    pub(crate) nbr_start: &'a [u32],
+    pub(crate) nbr_idx: &'a [u32],
     bond_start: &'a [u32],
     bond_idx: &'a [u32],
 }
@@ -337,14 +336,23 @@ pub struct World {
     pub(crate) dynamic_behaviours: bool,
     next_bond_id: u64,
     setup_rng: Rng,
-    grid: SpatialGrid,
-    scratch_force: Vec<V3>,
-    scratch_pressure: Vec<f64>,
+    pub(crate) grid: SpatialGrid,
+    pub(crate) scratch_force: Vec<V3>,
+    pub(crate) scratch_pressure: Vec<f64>,
     /// The `brownian` part of each node's force this step, kept apart so
     /// `rod_drag_anisotropy` can scale it across a rod's axis.
-    scratch_brownian: Vec<V3>,
+    pub(crate) scratch_brownian: Vec<V3>,
+    /// Updated mode: per-node drag, volume and thermal displacement, kept
+    /// between steps so the overdamped path allocates nothing.
+    scratch_drag: Vec<crate::overdamped::NodeDrag>,
+    scratch_volume: Vec<f64>,
+    scratch_noise: Vec<V3>,
     /// Forces applied by behaviours this step, keyed by node id.
-    pending_push: Vec<(u64, V3, bool)>,
+    /// `Effect::Push` queued by a behaviour: (node index when it was queued,
+    /// that node's id, force, whether it counts towards pressure). The index
+    /// is the fast path; the id confirms it, since `compact` can renumber the
+    /// nodes between the effect and the force pass.
+    pending_push: Vec<(usize, u64, V3, bool)>,
     /// Wall-clock nanoseconds spent inside `step()` (the `ExecutionTime` sample).
     pub exec_ns: u128,
     /// Neighbour candidates examined in the last step (performance metric).
@@ -356,14 +364,14 @@ pub struct World {
     pub bonds_broken: u64,
     pub births: u64,
     pub deaths: u64,
-    grid_valid: bool,
+    pub(crate) grid_valid: bool,
     /// `rod_harmonic_adhesion`: cached rod pairs (agent indices, a < b)
     /// within `range + skin`, the rod ends and radius of every agent when
     /// the list was built (None = not a living rod), and whether the cell
     /// set has changed since.
-    rod_field_pairs: Vec<(u32, u32)>,
-    rod_field_ref: Vec<Option<(V3, V3, f64)>>,
-    rod_field_valid: bool,
+    pub(crate) rod_field_pairs: Vec<(u32, u32)>,
+    pub(crate) rod_field_ref: Vec<Option<(V3, V3, f64)>>,
+    pub(crate) rod_field_valid: bool,
     /// Number of times the rod pair list was rebuilt (diagnostics).
     pub rod_field_builds: u64,
     /// `site_adhesion`: live site-to-site bonds, their keys (one bond per
@@ -372,10 +380,10 @@ pub struct World {
     pub site_bond_keys: std::collections::HashSet<crate::sitebonds::SiteKey>,
     pub site_bonds_formed: u64,
     pub site_bonds_broken: u64,
-    grid_cutoff: f64,
-    grid_ref_positions: Vec<V3>,
-    nbr_start: Vec<u32>,
-    nbr_idx: Vec<u32>,
+    pub(crate) grid_cutoff: f64,
+    pub(crate) grid_ref_positions: Vec<V3>,
+    pub(crate) nbr_start: Vec<u32>,
+    pub(crate) nbr_idx: Vec<u32>,
     /// node -> bonds, CSR (empty when there are no bonds).
     bond_start: Vec<u32>,
     bond_idx: Vec<u32>,
@@ -431,6 +439,9 @@ impl World {
             scratch_force: Vec::new(),
             scratch_pressure: Vec::new(),
             scratch_brownian: Vec::new(),
+            scratch_drag: Vec::new(),
+            scratch_volume: Vec::new(),
+            scratch_noise: Vec::new(),
             pending_push: Vec::new(),
             exec_ns: 0,
             last_pair_checks: 0,
@@ -1411,7 +1422,7 @@ impl World {
                 } => {
                     if node < self.nodes.len() {
                         self.pending_push
-                            .push((self.nodes[node].id, force, pressure));
+                            .push((node, self.nodes[node].id, force, pressure));
                     }
                 }
                 Effect::AddProperty { agent, name, delta } => {
@@ -2102,19 +2113,24 @@ impl World {
         // Forces applied by behaviours (motility, non-specific adhesion...).
         if !self.pending_push.is_empty() {
             let pushes = std::mem::take(&mut self.pending_push);
-            let mut by_id: std::collections::HashMap<u64, Vec<(V3, bool)>> =
-                std::collections::HashMap::new();
-            for (id, f, p) in pushes {
-                by_id.entry(id).or_default().push((f, p));
-            }
-            for (i, nd) in self.nodes.iter().enumerate() {
-                if let Some(list) = by_id.get(&nd.id) {
-                    for &(f, p) in list {
-                        self.scratch_force[i] = vec3::add(self.scratch_force[i], f);
-                        if p {
-                            self.scratch_pressure[i] += vec3::norm(f);
-                        }
+            // The stored index is almost always still right, so this is O(1)
+            // per push. Only a compaction since the effect was queued needs
+            // the id -> index map, and then it is built once.
+            let mut by_id: Option<std::collections::HashMap<u64, usize>> = None;
+            for (idx, id, f, p) in pushes {
+                let i = match self.nodes.get(idx) {
+                    Some(nd) if nd.id == id => Some(idx),
+                    _ => {
+                        let map = by_id.get_or_insert_with(|| {
+                            self.nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect()
+                        });
+                        map.get(&id).copied()
                     }
+                };
+                let Some(i) = i else { continue };   // the node is gone
+                self.scratch_force[i] = vec3::add(self.scratch_force[i], f);
+                if p {
+                    self.scratch_pressure[i] += vec3::norm(f);
                 }
             }
         }
@@ -2162,24 +2178,28 @@ impl World {
 
         // Updated mode: overdamped Langevin dynamics. Drag from each node's
         // current size, buoyant weight, and the thermal displacement.
-        let overdamped: Option<(Vec<crate::overdamped::NodeDrag>, Vec<V3>)> =
-            match (self.mode, self.dynamics) {
-                (crate::mode::Mode::Updated, Some(dyn_)) => {
-                    let (drags, volumes) = crate::overdamped::node_drags(self, &dyn_);
-                    if dyn_.delta_rho != 0.0 {
-                        for (i, v) in volumes.iter().enumerate() {
-                            self.scratch_force[i] = vec3::add(
-                                self.scratch_force[i],
-                                crate::overdamped::buoyant_weight(&dyn_, *v),
-                            );
-                        }
+        // The three buffers live on the World; take them out while filling
+        // them so the fill can borrow `self` immutably, then put them back.
+        let mut drags = std::mem::take(&mut self.scratch_drag);
+        let mut volumes = std::mem::take(&mut self.scratch_volume);
+        let mut noise = std::mem::take(&mut self.scratch_noise);
+        let is_overdamped = match (self.mode, self.dynamics) {
+            (crate::mode::Mode::Updated, Some(dyn_)) => {
+                crate::overdamped::node_drags_into(self, &dyn_, &mut drags, &mut volumes);
+                if dyn_.delta_rho != 0.0 {
+                    for (i, v) in volumes.iter().enumerate() {
+                        self.scratch_force[i] = vec3::add(
+                            self.scratch_force[i],
+                            crate::overdamped::buoyant_weight(&dyn_, *v),
+                        );
                     }
-                    let noise = crate::overdamped::thermal_displacements(self, &dyn_, &drags);
-                    Some((drags, noise))
                 }
-                _ => None,
-            };
-        let overdamped = overdamped.as_ref();
+                crate::overdamped::thermal_displacements_into(self, &dyn_, &drags, &mut noise);
+                true
+            }
+            _ => false,
+        };
+        let overdamped = is_overdamped.then_some((&drags, &noise));
 
         // Phase "apply": Verlet + boundary, each thread owns a chunk of nodes.
         let forces = &self.scratch_force;
@@ -2229,10 +2249,14 @@ impl World {
             }
             self.compact();
         }
+        // hand the buffers back for the next step
+        self.scratch_drag = drags;
+        self.scratch_volume = volumes;
+        self.scratch_noise = noise;
     }
 
     /// The two end nodes of a living rod agent.
-    fn rod_caps(agents: &[Agent], a: usize) -> Option<(usize, usize)> {
+    pub(crate) fn rod_caps(agents: &[Agent], a: usize) -> Option<(usize, usize)> {
         let ag = agents.get(a)?;
         if !ag.alive || ag.rod.is_none() || ag.nodes.len() < 2 {
             return None;
@@ -2240,904 +2264,6 @@ impl World {
         Some((ag.nodes[0] as usize, ag.nodes[1] as usize))
     }
 
-    /// `rod_harmonic_adhesion`: the harmonic rod-rod field (see
-    /// `crate::rodfield`). Walks the cached pair list (rebuilt when needed,
-    /// see `rod_field_needs_rebuild`), in parallel over pairs for large
-    /// lists; forces are summed in list order, so results do not depend on
-    /// the thread count.
-    fn rod_harmonic_adhesion(&mut self, fi: usize, threads: usize) {
-        use crate::rodfield::{self as rf, pair_forces_fixed, Params};
-        let (params, skin) = match self.forces[fi] {
-            Force::RodHarmonicAdhesion {
-                range,
-                strength,
-                rest_length,
-                skin,
-            } => (
-                Params {
-                    range,
-                    strength,
-                    rest_length,
-                },
-                skin,
-            ),
-            _ => return,
-        };
-        if self.rod_field_needs_rebuild(skin) {
-            self.rebuild_rod_field_pairs(params.range + skin, threads);
-        }
-        if self.rod_field_pairs.is_empty() {
-            return;
-        }
-        let nodes = &self.nodes;
-        let agents = &self.agents;
-        let bounds = &self.bounds;
-        let eps = |a: usize| agents[a].property("eps_level").unwrap_or(0.0);
-        // rod a's caps as (node0, node1, p0, d01 = p1 - p0, radius)
-        let rod = |a: usize| {
-            let (n0, n1) = Self::rod_caps(agents, a)?;
-            let p0 = nodes[n0].body.position;
-            let d01 = bounds.shortest_vector(nodes[n1].body.position, p0);
-            Some((n0, n1, p0, d01, nodes[n0].body.radius()))
-        };
-        let pairs = &self.rod_field_pairs;
-        let nth = if pairs.len() < 4096 {
-            1
-        } else {
-            threads.max(1).min(pairs.len())
-        };
-        let chunk = pairs.len().div_ceil(nth).max(1);
-        let (rod, eps) = (&rod, &eps);
-        // per pair: the summed force on each of its four end nodes, and the
-        // summed magnitudes of the point-pair forces there (contact pressure)
-        let work = move |part: &[(u32, u32)]| {
-            let mut out: Vec<(usize, V3, f64)> = Vec::with_capacity(part.len() * 4);
-            for &(a, b) in part {
-                let (a, b) = (a as usize, b as usize);
-                // a rod that died since the build is skipped
-                let (Some((a0n, a1n, pa0, da, rad_a)), Some((b0n, b1n, pb0, db, rad_b))) =
-                    (rod(a), rod(b))
-                else {
-                    continue;
-                };
-                let e = rf::pair_eps(eps(a), eps(b));
-                if e <= 0.0 {
-                    continue;
-                }
-                // b in a's frame (no wrap inside a pair)
-                let pb0l = vec3::add(pa0, bounds.shortest_vector(pb0, pa0));
-                let (fs, n) = pair_forces_fixed(&params, pa0, da, rad_a, pb0l, db, rad_b, e);
-                if n == 0 {
-                    continue;
-                }
-                let mut f4 = [[0.0; 3]; 4];
-                let mut p4 = [0.0; 4];
-                for &(s, t, f) in &fs[..n] {
-                    let (fa0, fa1) = rf::split(f, s);
-                    let (fb0, fb1) = rf::split(vec3::scale(-1.0, f), t);
-                    for (k, v) in [fa0, fa1, fb0, fb1].into_iter().enumerate() {
-                        f4[k] = vec3::add(f4[k], v);
-                        p4[k] += vec3::norm(v);
-                    }
-                }
-                for (k, node) in [a0n, a1n, b0n, b1n].into_iter().enumerate() {
-                    out.push((node, f4[k], p4[k]));
-                }
-            }
-            out
-        };
-        let parts: Vec<Vec<(usize, V3, f64)>> = if nth == 1 {
-            vec![work(pairs)]
-        } else {
-            std::thread::scope(|scope| {
-                let hs: Vec<_> = pairs
-                    .chunks(chunk)
-                    .map(|part| scope.spawn(move || work(part)))
-                    .collect();
-                hs.into_iter()
-                    .map(|h| h.join().expect("rod field thread"))
-                    .collect()
-            })
-        };
-        for part in parts {
-            for (n, f, pressure) in part {
-                self.scratch_force[n] = vec3::add(self.scratch_force[n], f);
-                self.scratch_pressure[n] += pressure;
-            }
-        }
-    }
-
-    /// Both site positions of every `site_adhesion` bond (bonds whose cell
-    /// has died since the last step are left out).
-    pub fn site_bond_points(&self) -> Vec<(V3, V3)> {
-        let Some((params, _)) = self.site_params() else {
-            return Vec::new();
-        };
-        self.site_bonds
-            .iter()
-            .filter_map(|bd| {
-                let ba = Self::site_body(&self.agents, &self.nodes, &self.bounds, bd.a as usize)?;
-                let bb = Self::site_body(&self.agents, &self.nodes, &self.bounds, bd.b as usize)?;
-                Some((ba.site(&params, bd.sa as usize), bb.site(&params, bd.sb as usize)))
-            })
-            .collect()
-    }
-
-    /// Number of rod pairs in the `rod_harmonic_adhesion` pair list.
-    pub fn rod_field_pair_count(&self) -> usize {
-        self.rod_field_pairs.len()
-    }
-
-    /// The rod pair list must be rebuilt if cells were added or removed, a
-    /// new rod appeared, or some rod end has moved (plus any growth of its
-    /// radius) by `skin / 2` or more since the last build. The distance
-    /// between two rod axes changes by at most the largest move of their
-    /// four ends, so until then no pair outside `range + skin` can come
-    /// within `range`. `skin = 0` rebuilds every step.
-    fn rod_field_needs_rebuild(&self, skin: f64) -> bool {
-        if !self.rod_field_valid || self.rod_field_ref.len() != self.agents.len() {
-            return true;
-        }
-        let limit = 0.5 * skin;
-        for (a, reference) in self.rod_field_ref.iter().enumerate() {
-            let now = Self::rod_caps(&self.agents, a).map(|(n0, n1)| {
-                (
-                    self.nodes[n0].body.position,
-                    self.nodes[n1].body.position,
-                    self.nodes[n0].body.radius(),
-                )
-            });
-            match (reference, now) {
-                (Some((p0, p1, r)), Some((q0, q1, rq))) => {
-                    let moved = vec3::norm(self.bounds.shortest_vector(q0, *p0))
-                        .max(vec3::norm(self.bounds.shortest_vector(q1, *p1)))
-                        + (rq - r).max(0.0);
-                    if moved >= limit {
-                        return true;
-                    }
-                }
-                (None, Some(_)) => return true,
-                // died since the build: its pairs are skipped
-                _ => {}
-            }
-        }
-        false
-    }
-
-    /// Rebuild the rod pair list: every pair of living rods whose axes are
-    /// within `cutoff` (surface gap), from a grid over rod centres, in
-    /// parallel over rods; pairs are listed by lower rod index, then by the
-    /// partner's index.
-    fn rebuild_rod_field_pairs(&mut self, cutoff: f64, threads: usize) {
-        use crate::rodfield::{self as rf, CentreGrid};
-        let nodes = &self.nodes;
-        let agents = &self.agents;
-        let bounds = &self.bounds;
-        self.rod_field_ref = (0..agents.len())
-            .map(|a| {
-                Self::rod_caps(agents, a).map(|(n0, n1)| {
-                    (
-                        nodes[n0].body.position,
-                        nodes[n1].body.position,
-                        nodes[n0].body.radius(),
-                    )
-                })
-            })
-            .collect();
-        self.rod_field_valid = true;
-        self.rod_field_builds += 1;
-        // rods: (agent, p0, d01, radius)
-        let rods: Vec<(usize, V3, V3, f64)> = (0..agents.len())
-            .filter_map(|a| {
-                let (n0, n1) = Self::rod_caps(agents, a)?;
-                let p0 = nodes[n0].body.position;
-                let d01 = bounds.shortest_vector(nodes[n1].body.position, p0);
-                Some((a, p0, d01, nodes[n0].body.radius()))
-            })
-            .collect();
-        if rods.len() < 2 {
-            self.rod_field_pairs.clear();
-            return;
-        }
-        let (lmax, rmax) = rods.iter().fold((0.0f64, 0.0f64), |(l, r), x| {
-            (l.max(vec3::norm(x.2)), r.max(x.3))
-        });
-        let items: Vec<(u32, V3)> = rods
-            .iter()
-            .enumerate()
-            .map(|(k, x)| (k as u32, bounds.into_bounds(rf::at(x.1, x.2, 0.5))))
-            .collect();
-        // two rods within `cutoff` have centres within
-        // L_a/2 + L_b/2 + r_a + r_b + cutoff <= the cell size
-        let grid = CentreGrid::new(lmax + 2.0 * rmax + cutoff, &items);
-        let nth = if rods.len() < 1024 {
-            1
-        } else {
-            threads.max(1).min(rods.len())
-        };
-        let chunk = rods.len().div_ceil(nth).max(1);
-        let (rods, grid, items) = (&rods, &grid, &items);
-        let work = move |lo: usize, hi: usize| {
-            let mut out: Vec<(u32, u32)> = Vec::new();
-            let mut near: Vec<u32> = Vec::new();
-            for ka in lo..hi {
-                let (ia, pa0, da, rad_a) = rods[ka];
-                grid.near(items[ka].1, &mut near);
-                near.sort_unstable();
-                for &kb in &near {
-                    if (kb as usize) <= ka {
-                        continue;
-                    }
-                    let (ib, pb0, db, rad_b) = rods[kb as usize];
-                    let pb0l = vec3::add(pa0, bounds.shortest_vector(pb0, pa0));
-                    let (s, t) =
-                        rf::closest_fractions(pa0, vec3::add(pa0, da), pb0l, vec3::add(pb0l, db));
-                    let gap = vec3::norm(vec3::sub(rf::at(pb0l, db, t), rf::at(pa0, da, s)))
-                        - rad_a
-                        - rad_b;
-                    if gap < cutoff {
-                        out.push((ia as u32, ib as u32));
-                    }
-                }
-            }
-            out
-        };
-        let parts: Vec<Vec<(u32, u32)>> = if nth == 1 {
-            vec![work(0, rods.len())]
-        } else {
-            std::thread::scope(|scope| {
-                let hs: Vec<_> = (0..rods.len())
-                    .step_by(chunk)
-                    .map(|lo| {
-                        let hi = (lo + chunk).min(rods.len());
-                        scope.spawn(move || work(lo, hi))
-                    })
-                    .collect();
-                hs.into_iter()
-                    .map(|h| h.join().expect("rod pair list thread"))
-                    .collect()
-            })
-        };
-        self.rod_field_pairs = parts.concat();
-    }
-
-    /// A cell as seen by `site_adhesion`: a living rod (its two end
-    /// nodes) or a living single-node cell; EPS and solute particles and
-    /// chains are left out.
-    fn site_body(
-        agents: &[Agent],
-        nodes: &[Node],
-        bounds: &Bounds,
-        a: usize,
-    ) -> Option<crate::sitebonds::SiteBody> {
-        use crate::sitebonds::SiteBody;
-        let ag = agents.get(a)?;
-        if !ag.alive || ag.kind != AgentKind::Cell {
-            return None;
-        }
-        if ag.rod.is_some() && ag.nodes.len() >= 2 {
-            let (n0, n1) = (ag.nodes[0] as usize, ag.nodes[1] as usize);
-            let p0 = nodes[n0].body.position;
-            let d01 = bounds.shortest_vector(nodes[n1].body.position, p0);
-            Some(SiteBody::Rod {
-                n0,
-                n1,
-                p0,
-                d01,
-                r: nodes[n0].body.radius(),
-            })
-        } else if ag.nodes.len() == 1 {
-            let n = ag.nodes[0] as usize;
-            Some(SiteBody::Sphere {
-                n,
-                p: nodes[n].body.position,
-                r: nodes[n].body.radius(),
-            })
-        } else {
-            None
-        }
-    }
-
-    fn site_params(&self) -> Option<(crate::sitebonds::Params, f64)> {
-        self.forces.iter().find_map(|f| match *f {
-            Force::SiteAdhesion {
-                range,
-                strength,
-                rate,
-                sites,
-                slots,
-                k0,
-                f0,
-                form_interval,
-            } => Some((
-                crate::sitebonds::Params {
-                    range,
-                    strength,
-                    rate,
-                    sites,
-                    slots,
-                    k0,
-                    f0,
-                },
-                form_interval,
-            )),
-            _ => None,
-        })
-    }
-
-    /// Random-stream key of a pair of sites.
-    fn site_hash(key: crate::sitebonds::SiteKey) -> u64 {
-        let ((ia, sa), (ib, sb)) = key;
-        splitmix64(splitmix64(ia ^ ((sa as u64) << 48)) ^ ib ^ ((sb as u64) << 32))
-    }
-
-    /// `site_adhesion` (see `crate::sitebonds`): (1) every bond pulls, adds
-    /// its Bell hazard and detaches once the hazard reaches its budget, or
-    /// breaks beyond the range; (2) every `form_interval`, every free pair
-    /// of sites in range attaches with its Poisson probability; the
-    /// successes are committed in a fixed pseudo-random order while both
-    /// sites have a free slot and no bond to the same partner. Bonds made
-    /// this step act from the next one. Each cell's geometry and EPS level
-    /// are computed once per call; distances are compared squared, and the
-    /// one `sqrt` of a stretched bond serves force, load and pressure.
-    /// Parallel over bonds / cells for large counts; results do not depend
-    /// on the thread count.
-    fn site_adhesion(&mut self, _fi: usize, threads: usize) {
-        use crate::sitebonds::{site_key, SiteBody, SiteBond};
-        let Some((params, form_interval)) = self.site_params() else {
-            return;
-        };
-        let dt = self.dt();
-        let (seed, step) = (self.seed, self.step_count);
-        // per-cell cache: geometry (None = no sites) and EPS level
-        let cells: Vec<Option<SiteBody>> = (0..self.agents.len())
-            .map(|a| Self::site_body(&self.agents, &self.nodes, &self.bounds, a))
-            .collect();
-        let eps: Vec<f64> = self
-            .agents
-            .iter()
-            .map(|ag| ag.property("eps_level").unwrap_or(0.0).clamp(0.0, 1.0))
-            .collect();
-
-        // ---- 1. existing bonds: force; Bell hazard; detach or break
-        let mut ended: Vec<usize> = Vec::new();
-        if !self.site_bonds.is_empty() {
-            let n = self.site_bonds.len();
-            let nth = if n < 4096 { 1 } else { threads.max(1).min(n) };
-            let chunk = n.div_ceil(nth).max(1);
-            let (cells_r, eps_r, params_r) = (&cells, &eps, &params);
-            let bounds = &self.bounds;
-            let k0dt = params.k0 * dt;
-            let inv_f0 = 1.0 / params.f0;
-            let work = move |ci: usize, part: &mut [SiteBond]| {
-                // (node, force, pressure contribution)
-                let mut out: Vec<(usize, V3, f64)> = Vec::with_capacity(part.len() * 4);
-                let mut gone = Vec::new();
-                for (k, bd) in part.iter_mut().enumerate() {
-                    let (Some(ba), Some(bb)) = (cells_r[bd.a as usize], cells_r[bd.b as usize]) else {
-                        gone.push(ci * chunk + k);
-                        continue;
-                    };
-                    let (sa, sb) = (bd.sa as usize, bd.sb as usize);
-                    let line = bounds.shortest_vector(bb.site(params_r, sb), ba.site(params_r, sa));
-                    let d2 = vec3::dot(line, line);
-                    let rest = ba.radius() + bb.radius();
-                    let reach = rest + params_r.range;
-                    if d2 > reach * reach {
-                        gone.push(ci * chunk + k); // beyond the range
-                        continue;
-                    }
-                    if d2 <= rest * rest {
-                        // slack: no force, unloaded hazard
-                        bd.hazard += k0dt;
-                        if bd.hazard >= bd.budget {
-                            gone.push(ci * chunk + k);
-                        }
-                        continue;
-                    }
-                    let d = d2.sqrt();
-                    let e = 0.5 * (eps_r[bd.a as usize] + eps_r[bd.b as usize]);
-                    let fmag = params_r.strength * e * (d - rest);
-                    if k0dt > 0.0 {
-                        bd.hazard += k0dt * (fmag * inv_f0).exp();
-                        if bd.hazard >= bd.budget {
-                            gone.push(ci * chunk + k);
-                            continue;
-                        }
-                    }
-                    if fmag == 0.0 {
-                        continue;
-                    }
-                    let f = vec3::scale(fmag / d, line);
-                    let (fa, na) = ba.spread(params_r, sa, f);
-                    let (fb, nb) = bb.spread(params_r, sb, vec3::scale(-1.0, f));
-                    // pressure: the split of |F| (no further sqrt)
-                    let share = |body: &SiteBody, j: usize, slot: usize| match body {
-                        SiteBody::Rod { .. } => {
-                            let s = params_r.fraction(j);
-                            if slot == 0 { (1.0 - s) * fmag } else { s * fmag }
-                        }
-                        SiteBody::Sphere { .. } => fmag,
-                    };
-                    for (slot, &(node, v)) in fa[..na].iter().enumerate() {
-                        out.push((node, v, share(&ba, sa, slot)));
-                    }
-                    for (slot, &(node, v)) in fb[..nb].iter().enumerate() {
-                        out.push((node, v, share(&bb, sb, slot)));
-                    }
-                }
-                (out, gone)
-            };
-            let parts: Vec<(Vec<(usize, V3, f64)>, Vec<usize>)> = if nth == 1 {
-                vec![work(0, &mut self.site_bonds)]
-            } else {
-                std::thread::scope(|scope| {
-                    let hs: Vec<_> = self
-                        .site_bonds
-                        .chunks_mut(chunk)
-                        .enumerate()
-                        .map(|(ci, part)| scope.spawn(move || work(ci, part)))
-                        .collect();
-                    hs.into_iter()
-                        .map(|h| h.join().expect("site bond thread"))
-                        .collect()
-                })
-            };
-            for (out, gone) in parts {
-                for (node, f, pr) in out {
-                    self.scratch_force[node] = vec3::add(self.scratch_force[node], f);
-                    self.scratch_pressure[node] += pr;
-                }
-                ended.extend(gone);
-            }
-        }
-        if !ended.is_empty() {
-            ended.sort_unstable();
-            for &k in ended.iter().rev() {
-                let bd = self.site_bonds.swap_remove(k);
-                self.site_bond_keys.remove(&bd.key());
-            }
-            self.site_bonds_broken += ended.len() as u64;
-        }
-
-        // ---- 2. attachment, every `form_interval`
-        let every = ((form_interval / dt).round() as u64).max(1);
-        if params.rate <= 0.0 || self.step_count % every != 0 {
-            return;
-        }
-        let interval = every as f64 * dt;
-        let agents = &self.agents;
-        let bounds = &self.bounds;
-        let present: Vec<(usize, SiteBody)> = cells
-            .iter()
-            .enumerate()
-            .filter_map(|(a, c)| Some((a, (*c)?)))
-            .collect();
-        if present.len() < 2 {
-            return;
-        }
-        // flat per-site bookkeeping (no hashing): slots in use, and the
-        // partner ids already bonded at each site (u64::MAX = empty)
-        let ns = params.sites.max(1);
-        let slots = params.slots;
-        let mut used: Vec<u16> = vec![0; agents.len() * ns];
-        let mut partner: Vec<u64> = vec![u64::MAX; agents.len() * ns * slots];
-        let add_partner = |used: &mut Vec<u16>, partner: &mut Vec<u64>, a: u32, j: u16, other: u64| {
-            let si = a as usize * ns + j as usize;
-            let u = used[si] as usize;
-            if u < slots {
-                partner[si * slots + u] = other;
-            }
-            used[si] += 1;
-        };
-        for bd in &self.site_bonds {
-            add_partner(&mut used, &mut partner, bd.a, bd.sa, bd.id_b);
-            add_partner(&mut used, &mut partner, bd.b, bd.sb, bd.id_a);
-        }
-        let has_partner = |used: &[u16], partner: &[u64], a: usize, j: usize, other: u64| {
-            let si = a * ns + j;
-            let u = (used[si] as usize).min(slots);
-            partner[si * slots..si * slots + u].contains(&other)
-        };
-        let (lmax, rmax) = present.iter().fold((0.0f64, 0.0f64), |(l, r), (_, b)| {
-            let len = match *b {
-                SiteBody::Rod { d01, .. } => vec3::norm(d01),
-                SiteBody::Sphere { .. } => 0.0,
-            };
-            (l.max(len), r.max(b.radius()))
-        });
-        let items: Vec<(u32, V3)> = present
-            .iter()
-            .enumerate()
-            .map(|(k, (_, b))| (k as u32, bounds.into_bounds(b.centre())))
-            .collect();
-        let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax + params.range, &items);
-        let nth = if present.len() < 1024 {
-            1
-        } else {
-            threads.max(1).min(present.len())
-        };
-        let chunk = present.len().div_ceil(nth).max(1);
-        let (present_r, grid_r, items_r, eps_r, params_r) = (&present, &grid, &items, &eps, &params);
-        let (used_r, partner_r) = (&used, &partner);
-        let work = move |lo: usize, hi: usize| {
-            // (commit order, bond) for every successful draw
-            let mut out: Vec<(u64, SiteBond)> = Vec::new();
-            let mut near: Vec<u32> = Vec::new();
-            let mut pa: Vec<V3> = Vec::new();
-            for ka in lo..hi {
-                let (ia, ba) = present_r[ka];
-                grid_r.near(items_r[ka].1, &mut near);
-                near.sort_unstable();
-                let na = ba.n_sites(params_r);
-                pa.clear();
-                pa.extend((0..na).map(|i| ba.site(params_r, i)));
-                for &kb in &near {
-                    if (kb as usize) <= ka {
-                        continue;
-                    }
-                    let (ib, bb) = present_r[kb as usize];
-                    let e = 0.5 * (eps_r[ia] + eps_r[ib]);
-                    let p = params_r.form_probability(e, interval);
-                    if p <= 0.0 {
-                        continue;
-                    }
-                    let reach = params_r.range + ba.radius() + bb.radius();
-                    let reach2 = reach * reach;
-                    // b's sites in a's frame (no wrap inside a pair)
-                    let shift = vec3::sub(
-                        vec3::add(ba.centre(), bounds.shortest_vector(bb.centre(), ba.centre())),
-                        bb.centre(),
-                    );
-                    let (id_a, id_b) = (agents[ia].id, agents[ib].id);
-                    for (i, &pi) in pa.iter().enumerate() {
-                        if used_r[ia * ns + i] as usize >= slots
-                            || has_partner(used_r, partner_r, ia, i, id_b)
-                        {
-                            continue;
-                        }
-                        for j in 0..bb.n_sites(params_r) {
-                            if used_r[ib * ns + j] as usize >= slots
-                                || has_partner(used_r, partner_r, ib, j, id_a)
-                            {
-                                continue;
-                            }
-                            let dv = vec3::sub(vec3::add(bb.site(params_r, j), shift), pi);
-                            if vec3::dot(dv, dv) >= reach2 {
-                                continue; // gap >= range
-                            }
-                            let key = site_key((id_a, i as u16), (id_b, j as u16));
-                            let h = Self::site_hash(key);
-                            let mut rng = Rng::stream(seed ^ TAG_SITEBOND, step, h);
-                            if rng.next_f64() < p {
-                                // unit-exponential detachment budget
-                                let budget = -(1.0 - rng.next_f64()).ln();
-                                out.push((
-                                    splitmix64(h ^ splitmix64(step)),
-                                    SiteBond::new(
-                                        ia as u32, ib as u32, id_a, id_b, i as u16, j as u16, budget,
-                                    ),
-                                ));
-                            }
-                        }
-                    }
-                }
-            }
-            out
-        };
-        let parts: Vec<Vec<(u64, SiteBond)>> = if nth == 1 {
-            vec![work(0, present.len())]
-        } else {
-            std::thread::scope(|scope| {
-                let hs: Vec<_> = (0..present.len())
-                    .step_by(chunk)
-                    .map(|lo| {
-                        let hi = (lo + chunk).min(present.len());
-                        scope.spawn(move || work(lo, hi))
-                    })
-                    .collect();
-                hs.into_iter()
-                    .map(|h| h.join().expect("site attachment thread"))
-                    .collect()
-            })
-        };
-        let mut fresh = parts.concat();
-        // fixed pseudo-random order: who attaches first does not depend on
-        // positions or on the thread count
-        fresh.sort_by(|x, y| x.0.cmp(&y.0).then_with(|| x.1.key().cmp(&y.1.key())));
-        for (_, bd) in fresh {
-            let (ai, bi) = (bd.a as usize, bd.b as usize);
-            if used[ai * ns + bd.sa as usize] as usize >= slots
-                || used[bi * ns + bd.sb as usize] as usize >= slots
-                || has_partner(&used, &partner, ai, bd.sa as usize, bd.id_b)
-                || has_partner(&used, &partner, bi, bd.sb as usize, bd.id_a)
-            {
-                continue;
-            }
-            if self.site_bond_keys.insert(bd.key()) {
-                add_partner(&mut used, &mut partner, bd.a, bd.sa, bd.id_b);
-                add_partner(&mut used, &mut partner, bd.b, bd.sb, bd.id_a);
-                self.site_bonds.push(bd);
-                self.site_bonds_formed += 1;
-            }
-        }
-    }
-
-    /// At division of rod `a` into `a` (parent, re-laid) and `d`
-    /// (daughter): each bond moves to the nearest site of the two new cells
-    /// (`sitebonds::division_order`: ties go to the site nearer the
-    /// partner). If that site is full or already bonded to the same
-    /// partner, the bond is dropped (counted as ended). `moves` = (bond,
-    /// `a` is side a, world position of the old site).
-    fn move_site_bonds_on_division(&mut self, a: usize, d: usize, moves: &[(usize, bool, V3)]) {
-        use crate::sitebonds::division_order;
-        let Some((params, _)) = self.site_params() else {
-            return;
-        };
-        let (Some(bp), Some(bdg)) = (
-            Self::site_body(&self.agents, &self.nodes, &self.bounds, a),
-            Self::site_body(&self.agents, &self.nodes, &self.bounds, d),
-        ) else {
-            return;
-        };
-        let (id_p, id_d) = (self.agents[a].id, self.agents[d].id);
-        // candidate sites: (cell index, cell id, site, position)
-        let mut cand: Vec<(usize, u64, u16, V3)> = Vec::new();
-        for j in 0..bp.n_sites(&params) {
-            cand.push((a, id_p, j as u16, bp.site(&params, j)));
-        }
-        for j in 0..bdg.n_sites(&params) {
-            cand.push((d, id_d, j as u16, bdg.site(&params, j)));
-        }
-        let moving: std::collections::HashSet<usize> = moves.iter().map(|m| m.0).collect();
-        // occupancy from the bonds that stay where they are
-        let mut used: std::collections::HashMap<(u32, u16), usize> = std::collections::HashMap::new();
-        let mut linked: std::collections::HashSet<(u64, u16, u64)> = std::collections::HashSet::new();
-        for (k, bd) in self.site_bonds.iter().enumerate() {
-            if moving.contains(&k) {
-                continue;
-            }
-            *used.entry((bd.a, bd.sa)).or_default() += 1;
-            *used.entry((bd.b, bd.sb)).or_default() += 1;
-            linked.insert((bd.id_a, bd.sa, bd.id_b));
-            linked.insert((bd.id_b, bd.sb, bd.id_a));
-        }
-        let mut dropped: Vec<usize> = Vec::new();
-        for &(k, side_a, old) in moves {
-            let bond = self.site_bonds[k];
-            let (pi, ps, pid) = if side_a {
-                (bond.b as usize, bond.sb, bond.id_b)
-            } else {
-                (bond.a as usize, bond.sa, bond.id_a)
-            };
-            let partner = Self::site_body(&self.agents, &self.nodes, &self.bounds, pi)
-                .map(|b| b.site(&params, ps as usize))
-                .unwrap_or(old);
-            let dist: Vec<f64> = cand
-                .iter()
-                .map(|c| vec3::norm(self.bounds.shortest_vector(c.3, old)))
-                .collect();
-            let to_partner: Vec<f64> = cand
-                .iter()
-                .map(|c| vec3::norm(self.bounds.shortest_vector(c.3, partner)))
-                .collect();
-            let (ci, cid, cs, _) = cand[division_order(&dist, &to_partner)[0]];
-            if used.get(&(ci as u32, cs)).copied().unwrap_or(0) >= params.slots
-                || linked.contains(&(cid, cs, pid))
-            {
-                dropped.push(k);
-                continue;
-            }
-            *used.entry((ci as u32, cs)).or_default() += 1;
-            linked.insert((cid, cs, pid));
-            let old_key = bond.key();
-            let b = &mut self.site_bonds[k];
-            if side_a {
-                b.a = ci as u32;
-                b.id_a = cid;
-                b.sa = cs;
-            } else {
-                b.b = ci as u32;
-                b.id_b = cid;
-                b.sb = cs;
-            }
-            let new_key = b.key();
-            if new_key != old_key {
-                self.site_bond_keys.remove(&old_key);
-                self.site_bond_keys.insert(new_key);
-            }
-        }
-        if !dropped.is_empty() {
-            dropped.sort_unstable();
-            for &k in dropped.iter().rev() {
-                let bd = self.site_bonds.swap_remove(k);
-                self.site_bond_keys.remove(&bd.key());
-            }
-            self.site_bonds_broken += dropped.len() as u64;
-        }
-    }
-
-    /// `rod_drag_anisotropy`: on each end node of a living rod, add
-    /// `-(factor - 1) * gamma * v_perp` (`gamma` = summed friction
-    /// constants, `v_perp` = the node's velocity across the rod axis).
-    /// Extra drag `-(factor - 1) gamma v_perp` on rod end nodes and, with
-    /// `scale_brownian`, `(sqrt(factor) - 1)` times the node's Brownian force
-    /// across the axis, so the noise variance across the axis is `factor`
-    /// times that along it, as the drag is (fluctuation-dissipation).
-    fn rod_drag_anisotropy(&mut self, factor: f64, scale_brownian: bool) {
-        let gamma: f64 = self
-            .forces
-            .iter()
-            .map(|f| match *f {
-                Force::Friction { constant } => constant,
-                _ => 0.0,
-            })
-            .sum();
-        let c = (factor - 1.0) * gamma;
-        let noise = if scale_brownian { factor.sqrt() - 1.0 } else { 0.0 };
-        if c == 0.0 && noise == 0.0 {
-            return;
-        }
-        for a in 0..self.agents.len() {
-            let Some((n0, n1)) = Self::rod_caps(&self.agents, a) else {
-                continue;
-            };
-            let axis = self
-                .bounds
-                .shortest_vector(self.nodes[n1].body.position, self.nodes[n0].body.position);
-            let l = vec3::norm(axis);
-            if l <= 0.0 {
-                continue;
-            }
-            let u = vec3::scale(1.0 / l, axis);
-            let perp = |x: V3| vec3::sub(x, vec3::scale(vec3::dot(x, u), u));
-            for n in [n0, n1] {
-                let mut f = vec3::scale(-c, perp(self.nodes[n].body.velocity));
-                if noise != 0.0 {
-                    f = vec3::add(f, vec3::scale(noise, perp(self.scratch_brownian[n])));
-                }
-                self.scratch_force[n] = vec3::add(self.scratch_force[n], f);
-            }
-        }
-    }
-
-    /// Rod-rod (and, for `collisions_complete`, rod-sphere) contacts,
-    /// parallel over rod spines. Each rod sums the forces on its own two end
-    /// nodes from every overlapping rod; Java visits each pair once and
-    /// pushes all four nodes, which gives the same totals. The pass walks the
-    /// spine bonds (a compact array) rather than the agents.
-    fn capsule_collisions(&mut self, force_index: usize, threads: usize) {
-        let rod_species: Vec<bool> = self
-            .species
-            .iter()
-            .map(|sp| matches!(sp.morphology, Morphology::Bacillus { .. }))
-            .collect();
-        let fid = self.forces[force_index].id();
-        let feels: Vec<bool> = self.species.iter().map(|sp| sp.feels(fid)).collect();
-        // spines of rods: (n0, n1)
-        let spines: Vec<(u32, u32)> = self
-            .bonds
-            .iter()
-            .filter(|b| b.kind == BondKind::Spine && b.resting_length > 0.0)
-            .filter_map(|b| b.b.map(|x| (b.a, x)))
-            .filter(|&(a, _)| {
-                let sp = self.nodes[a as usize].species as usize;
-                rod_species[sp] && feels[sp]
-            })
-            .collect();
-        if spines.is_empty() {
-            return;
-        }
-        // node -> its rod partner (u32::MAX if none)
-        let mut partner = vec![u32::MAX; self.nodes.len()];
-        for &(a, b) in &spines {
-            partner[a as usize] = b;
-            partner[b as usize] = a;
-        }
-        let (strength, sphere_k) = match self.forces[force_index] {
-            Force::CompleteCollisions { k, .. } => (k, Some(k)),
-            _ => (100.0, None),
-        };
-        let nodes = &self.nodes;
-        let nbr_start = &self.nbr_start;
-        let nbr_idx = &self.nbr_idx;
-        let partner = &partner;
-        let threads = threads.max(1).min(spines.len());
-        let chunk = spines.len().div_ceil(threads).max(1);
-        let parts: Vec<Vec<(usize, V3)>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = spines
-                .chunks(chunk)
-                .map(|part| {
-                    scope.spawn(move || {
-                        let mut out = Vec::new();
-                        let mut seen: Vec<u32> = Vec::new();
-                        let mut spheres: Vec<usize> = Vec::new();
-                        for &(a, b) in part {
-                            let (n0, n1) = (a as usize, b as usize);
-                            seen.clear();
-                            spheres.clear();
-                            for &n in &[n0, n1] {
-                                if n + 1 >= nbr_start.len() {
-                                    continue;
-                                }
-                                for &j in &nbr_idx[nbr_start[n] as usize..nbr_start[n + 1] as usize]
-                                {
-                                    let ju = j as usize;
-                                    if ju == n0 || ju == n1 {
-                                        continue;
-                                    }
-                                    let pj = partner[ju];
-                                    if pj != u32::MAX {
-                                        // identify the other rod by its lower node index
-                                        let key = j.min(pj);
-                                        if !seen.contains(&key) {
-                                            seen.push(key);
-                                        }
-                                    } else if sphere_k.is_some() && !spheres.contains(&ju) {
-                                        spheres.push(ju);
-                                    }
-                                }
-                            }
-                            if seen.is_empty() && spheres.is_empty() {
-                                continue;
-                            }
-                            let r_of = |x: usize, y: usize| {
-                                let hi = if nodes[x].id > nodes[y].id { x } else { y };
-                                nodes[hi].body.radius()
-                            };
-                            let r1 = r_of(n0, n1);
-                            if let Some(k) = sphere_k {
-                                for &j in &spheres {
-                                    if let Some((fs, fa, fb)) =
-                                        crate::morphology::point_segment_collision(
-                                            nodes[j].body.position,
-                                            nodes[j].body.radius(),
-                                            nodes[n0].body.position,
-                                            nodes[n1].body.position,
-                                            nodes[n0].body.radius(),
-                                            k,
-                                        )
-                                    {
-                                        out.push((j, fs));
-                                        out.push((n0, fa));
-                                        out.push((n1, fb));
-                                    }
-                                }
-                            }
-                            for &key in &seen {
-                                let m0 = key as usize;
-                                let m1 = partner[m0] as usize;
-                                let r2 = r_of(m0, m1);
-                                if let Some((fa, fb)) = crate::morphology::segment_collision(
-                                    nodes[n0].body.position,
-                                    nodes[n1].body.position,
-                                    r1,
-                                    nodes[m0].body.position,
-                                    nodes[m1].body.position,
-                                    r2,
-                                    strength,
-                                ) {
-                                    out.push((n0, fa));
-                                    out.push((n1, fb));
-                                }
-                            }
-                        }
-                        out
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("capsule thread"))
-                .collect()
-        });
-        for part in parts {
-            for (n, f) in part {
-                self.scratch_force[n] = vec3::add(self.scratch_force[n], f);
-                self.scratch_pressure[n] += vec3::norm(f);
-            }
-        }
-    }
 
     // ------------------------------------------------------------------
     // Readbacks (what samplers / exporters / Vivarium ports read)

@@ -114,6 +114,9 @@ pub const UPDATED_FORBIDDEN_FORCES: &[&str] = &[
     "random_walk",
     "rod_drag_anisotropy",
     "gravity",
+    // an impulse proportional to the relative velocity over dt; overdamped
+    // dynamics has no momentum, so the force has no meaning there
+    "collisions_solid",
 ];
 
 /// Constants a base model sets to reproduce Java, unless the model sets them.
@@ -211,6 +214,18 @@ pub fn check(w: &World) -> Result<(), String> {
                     return Err(format!(
                         "mode updated: PORT_SPHERE_MASS_PREFACTOR = {v} is Java's volume quirk; \
                          this mode uses the true sphere and capsule volumes (4/3); remove it"
+                    ));
+                }
+            }
+            // `morphology::divide_rod` reads this at every division, with no
+            // mode check of its own, so an updated model that sets it silently
+            // gets Java's mass-losing division back (-7.7 % per division).
+            if let Some(v) = w.constants.try_get("PORT_ROD_DIVISION_JAVA") {
+                if v != 0.0 {
+                    return Err(format!(
+                        "mode updated: PORT_ROD_DIVISION_JAVA = {v} restores Java's rod division, \
+                         which resets both daughters to the birth size and loses 7.7 % of the \
+                         mass; this mode divides a rod's mass in half; remove it"
                     ));
                 }
             }

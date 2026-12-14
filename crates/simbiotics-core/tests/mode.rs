@@ -56,10 +56,18 @@ fn base_refuses_port_extensions() {
 fn updated_needs_dynamics_and_refuses_java_drag_and_noise() {
     let e = err(r#"{"domain": {"size": 20}, "mode": "updated"}"#);
     assert!(e.contains("dynamics"), "{e}");
-    for f in ["brownian", "friction", "stokes_law", "gravity", "rod_drag_anisotropy"] {
+    // each force gets a parameter it actually reads: the loader now refuses an
+    // unknown key before it reaches the mode check (keys.rs)
+    for (f, param) in [
+        ("brownian", r#""constant": 1"#),
+        ("friction", r#""constant": 1"#),
+        ("stokes_law", r#""constant": 1"#),
+        ("gravity", r#""constant": 1"#),
+        ("rod_drag_anisotropy", r#""perpendicular_factor": 2"#),
+    ] {
         let e = err(&format!(
             r#"{{"domain": {{"size": 20}}, "mode": "updated", "dynamics": {{"viscosity": 1}},
-                "forces": [{{"type": "{f}", "constant": 1}}]}}"#
+                "forces": [{{"type": "{f}", {param}}}]}}"#
         ));
         assert!(e.contains(f) && e.contains("dynamics"), "{f}: {e}");
     }

@@ -174,6 +174,157 @@ impl Sphere {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// The `collisions_extended` / `collisions_complete` rod pass: segment-segment
+// and point-segment contacts over the neighbour grid.
+// ---------------------------------------------------------------------------
+
+use crate::forces::Force;
+use crate::morphology::Morphology;
+use crate::agent::BondKind;
+use crate::world::World;
+
+impl World {
+    /// Rod-rod (and, for `collisions_complete`, rod-sphere) contacts,
+    /// parallel over rod spines. Each rod sums the forces on its own two end
+    /// nodes from every overlapping rod; Java visits each pair once and
+    /// pushes all four nodes, which gives the same totals. The pass walks the
+    /// spine bonds (a compact array) rather than the agents.
+    pub(crate) fn capsule_collisions(&mut self, force_index: usize, threads: usize) {
+        let rod_species: Vec<bool> = self
+            .species
+            .iter()
+            .map(|sp| matches!(sp.morphology, Morphology::Bacillus { .. }))
+            .collect();
+        let fid = self.forces[force_index].id();
+        let feels: Vec<bool> = self.species.iter().map(|sp| sp.feels(fid)).collect();
+        // spines of rods: (n0, n1)
+        let spines: Vec<(u32, u32)> = self
+            .bonds
+            .iter()
+            .filter(|b| b.kind == BondKind::Spine && b.resting_length > 0.0)
+            .filter_map(|b| b.b.map(|x| (b.a, x)))
+            .filter(|&(a, _)| {
+                let sp = self.nodes[a as usize].species as usize;
+                rod_species[sp] && feels[sp]
+            })
+            .collect();
+        if spines.is_empty() {
+            return;
+        }
+        // node -> its rod partner (u32::MAX if none)
+        let mut partner = vec![u32::MAX; self.nodes.len()];
+        for &(a, b) in &spines {
+            partner[a as usize] = b;
+            partner[b as usize] = a;
+        }
+        let (strength, sphere_k) = match self.forces[force_index] {
+            Force::CompleteCollisions { k, .. } => (k, Some(k)),
+            _ => (crate::forces::CAPSULE_COLLISION_K, None),
+        };
+        let nodes = &self.nodes;
+        let nbr_start = &self.nbr_start;
+        let nbr_idx = &self.nbr_idx;
+        let partner = &partner;
+        let threads = threads.max(1).min(spines.len());
+        let chunk = spines.len().div_ceil(threads).max(1);
+        let parts: Vec<Vec<(usize, V3)>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = spines
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        let mut out = Vec::new();
+                        let mut seen: Vec<u32> = Vec::new();
+                        let mut spheres: Vec<usize> = Vec::new();
+                        for &(a, b) in part {
+                            let (n0, n1) = (a as usize, b as usize);
+                            seen.clear();
+                            spheres.clear();
+                            for &n in &[n0, n1] {
+                                if n + 1 >= nbr_start.len() {
+                                    continue;
+                                }
+                                for &j in &nbr_idx[nbr_start[n] as usize..nbr_start[n + 1] as usize]
+                                {
+                                    let ju = j as usize;
+                                    if ju == n0 || ju == n1 {
+                                        continue;
+                                    }
+                                    let pj = partner[ju];
+                                    if pj != u32::MAX {
+                                        // identify the other rod by its lower node index
+                                        let key = j.min(pj);
+                                        if !seen.contains(&key) {
+                                            seen.push(key);
+                                        }
+                                    } else if sphere_k.is_some() && !spheres.contains(&ju) {
+                                        spheres.push(ju);
+                                    }
+                                }
+                            }
+                            if seen.is_empty() && spheres.is_empty() {
+                                continue;
+                            }
+                            let r_of = |x: usize, y: usize| {
+                                let hi = if nodes[x].id > nodes[y].id { x } else { y };
+                                nodes[hi].body.radius()
+                            };
+                            let r1 = r_of(n0, n1);
+                            if let Some(k) = sphere_k {
+                                for &j in &spheres {
+                                    if let Some((fs, fa, fb)) =
+                                        crate::morphology::point_segment_collision(
+                                            nodes[j].body.position,
+                                            nodes[j].body.radius(),
+                                            nodes[n0].body.position,
+                                            nodes[n1].body.position,
+                                            nodes[n0].body.radius(),
+                                            k,
+                                        )
+                                    {
+                                        out.push((j, fs));
+                                        out.push((n0, fa));
+                                        out.push((n1, fb));
+                                    }
+                                }
+                            }
+                            for &key in &seen {
+                                let m0 = key as usize;
+                                let m1 = partner[m0] as usize;
+                                let r2 = r_of(m0, m1);
+                                if let Some((fa, fb)) = crate::morphology::segment_collision(
+                                    nodes[n0].body.position,
+                                    nodes[n1].body.position,
+                                    r1,
+                                    nodes[m0].body.position,
+                                    nodes[m1].body.position,
+                                    r2,
+                                    strength,
+                                ) {
+                                    out.push((n0, fa));
+                                    out.push((n1, fb));
+                                }
+                            }
+                        }
+                        out
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("capsule thread"))
+                .collect()
+        });
+        for part in parts {
+            for (n, f) in part {
+                self.scratch_force[n] = vec3::add(self.scratch_force[n], f);
+                self.scratch_pressure[n] += vec3::norm(f);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

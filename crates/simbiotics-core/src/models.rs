@@ -55,6 +55,10 @@ pub fn stress_test(x: f64, cells: usize, seed: u64) -> World {
     let mut w = World::new([x, x, x], seed);
     w.define_constant("TIME_STEP", 0.1);
     w.define_constant("SPACE_BETWEEN_CELLS", 0.5);
+    // Java's sphere birth mass, pi r^3 (see `mode::BASE_CONSTANTS`). `World::new`
+    // alone does not apply the mode defaults, so a preset built here has to set
+    // it to match the same model written as a base-mode spec.
+    w.define_constant("PORT_SPHERE_MASS_PREFACTOR", 1.0);
     // Port-only tuning (no effect on results, see World::ensure_grid): these
     // suspensions are very sparse, so a wide Verlet skin keeps neighbour
     // lists tiny while making rebuilds rare.
@@ -119,6 +123,8 @@ fn fig10_base(x: f64, seed: u64) -> World {
     w.define_constant("SPACE_BETWEEN_CELLS", 3.0);
     w.define_constant("INITIAL_VOLUME_VARIATION", 0.2);
     w.define_constant("PORT_NEIGHBOUR_SKIN", suspension_skin(x, 100_000));
+    // Java's sphere birth mass, as in `stress_test` above.
+    w.define_constant("PORT_SPHERE_MASS_PREFACTOR", 1.0);
     w
 }
 

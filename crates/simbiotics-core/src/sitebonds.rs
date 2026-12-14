@@ -65,14 +65,27 @@ impl Params {
         self.strength * e.clamp(0.0, 1.0)
     }
 
-    /// Two sites may attach while their surface gap is under the range.
-    pub fn can_form(&self, gap: f64) -> bool {
-        gap < self.range
+    /// A bond breaks at once beyond the range. The arguments are the SQUARED
+    /// centre distance and the contact distance `r_a + r_b`, so the force pass
+    /// can test it without a square root. This is the only definition of the
+    /// rule: `world::site_adhesion` calls it per bond, per step.
+    #[inline]
+    pub fn breaks(&self, d2: f64, rest: f64) -> bool {
+        let reach = rest + self.range;
+        d2 > reach * reach
     }
 
-    /// A bond breaks at once beyond the range.
-    pub fn breaks(&self, gap: f64) -> bool {
-        gap > self.range
+    /// Tension of the bond: `strength * e * (d - rest)`, zero while the cells
+    /// overlap (the collision force handles overlap). `d` is the centre
+    /// distance, `rest = r_a + r_b`. The force on site a is this along
+    /// `(p_b - p_a) / d`.
+    #[inline]
+    pub fn tension(&self, d: f64, rest: f64, e: f64) -> f64 {
+        if d <= rest {
+            0.0
+        } else {
+            self.stiffness(e) * (d - rest)
+        }
     }
 
     /// Probability that a free pair of sites in range attaches within
@@ -81,14 +94,12 @@ impl Params {
         1.0 - (-self.rate * e.clamp(0.0, 1.0) * interval).exp()
     }
 
-    /// Detachment rate under force `f`: `k0 * exp(|f| / f0)`.
+    /// Detachment rate under force `f`: `k0 * exp(|f| / f0)` (Bell).
+    /// `world::site_adhesion` adds `detach_rate(f) * dt` to each bond's
+    /// hazard every step and detaches it once the hazard reaches its budget.
+    #[inline]
     pub fn detach_rate(&self, f: f64) -> f64 {
         self.k0 * (f.abs() / self.f0).exp()
-    }
-
-    /// Probability that a bond under force `f` detaches within `dt`.
-    pub fn detach_probability(&self, f: f64, dt: f64) -> f64 {
-        1.0 - (-self.detach_rate(f) * dt).exp()
     }
 
     /// Fraction along a rod's spine of site `j` (one site: the middle).
@@ -209,29 +220,6 @@ impl SiteBody {
     }
 }
 
-/// Result of evaluating one bond.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Spring {
-    /// The bond holds; the force on site a (site b gets the opposite).
-    Holds(V3),
-    /// Stretched beyond the range.
-    Broken,
-}
-
-/// The spring between sites at `pa` (radius `ra`) and `pb` (radius `rb`),
-/// `line = pb - pa` (periodic-wrapped), EPS level `e`.
-pub fn spring(p: &Params, line: V3, ra: f64, rb: f64, e: f64) -> Spring {
-    let d = vec3::norm(line);
-    let rest = ra + rb;
-    if p.breaks(d - rest) {
-        return Spring::Broken;
-    }
-    if d <= rest {
-        return Spring::Holds([0.0; 3]); // slack: collisions handle overlap
-    }
-    Spring::Holds(vec3::scale(p.stiffness(e) * (d - rest) / d, line))
-}
-
 /// Order of the candidate sites (indices into `dist`) a bond may move to at
 /// division: nearest first; distances within 1e-6 um tie, and ties go to
 /// the site nearer the bond's partner (`to_partner`).
@@ -245,6 +233,497 @@ pub fn division_order(dist: &[f64], to_partner: &[f64]) -> Vec<usize> {
         }
     });
     order
+}
+
+
+// ---------------------------------------------------------------------------
+// The `site_adhesion` world passes: force and detachment, attachment, the
+// bond moves at division, and the readouts.
+//
+// The force law itself is `Params::tension`, `Params::breaks` and
+// `Params::detach_rate` above; these are the passes that apply it to a World.
+// ---------------------------------------------------------------------------
+
+use crate::forces::Force;
+use crate::rng::Rng;
+use crate::boundary::Bounds;
+use crate::rng::splitmix64;
+use crate::agent::{Agent, AgentKind, Node};
+use crate::world::World;
+
+/// Random-stream tag of the site-bond attachment draw.
+const TAG_SITEBOND: u64 = 0x5349_5445;
+
+impl World {
+    /// Both site positions of every `site_adhesion` bond (bonds whose cell
+    /// has died since the last step are left out).
+    pub fn site_bond_points(&self) -> Vec<(V3, V3)> {
+        let Some((params, _)) = self.site_params() else {
+            return Vec::new();
+        };
+        self.site_bonds
+            .iter()
+            .filter_map(|bd| {
+                let ba = Self::site_body(&self.agents, &self.nodes, &self.bounds, bd.a as usize)?;
+                let bb = Self::site_body(&self.agents, &self.nodes, &self.bounds, bd.b as usize)?;
+                Some((ba.site(&params, bd.sa as usize), bb.site(&params, bd.sb as usize)))
+            })
+            .collect()
+    }
+
+    /// A cell as seen by `site_adhesion`: a living rod (its two end
+    /// nodes) or a living single-node cell; EPS and solute particles and
+    /// chains are left out.
+    pub(crate) fn site_body(
+        agents: &[Agent],
+        nodes: &[Node],
+        bounds: &Bounds,
+        a: usize,
+    ) -> Option<crate::sitebonds::SiteBody> {
+        use crate::sitebonds::SiteBody;
+        let ag = agents.get(a)?;
+        if !ag.alive || ag.kind != AgentKind::Cell {
+            return None;
+        }
+        if ag.rod.is_some() && ag.nodes.len() >= 2 {
+            let (n0, n1) = (ag.nodes[0] as usize, ag.nodes[1] as usize);
+            let p0 = nodes[n0].body.position;
+            let d01 = bounds.shortest_vector(nodes[n1].body.position, p0);
+            Some(SiteBody::Rod {
+                n0,
+                n1,
+                p0,
+                d01,
+                r: nodes[n0].body.radius(),
+            })
+        } else if ag.nodes.len() == 1 {
+            let n = ag.nodes[0] as usize;
+            Some(SiteBody::Sphere {
+                n,
+                p: nodes[n].body.position,
+                r: nodes[n].body.radius(),
+            })
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn site_params(&self) -> Option<(crate::sitebonds::Params, f64)> {
+        self.forces.iter().find_map(|f| match *f {
+            Force::SiteAdhesion {
+                range,
+                strength,
+                rate,
+                sites,
+                slots,
+                k0,
+                f0,
+                form_interval,
+            } => Some((
+                crate::sitebonds::Params {
+                    range,
+                    strength,
+                    rate,
+                    sites,
+                    slots,
+                    k0,
+                    f0,
+                },
+                form_interval,
+            )),
+            _ => None,
+        })
+    }
+
+    /// Random-stream key of a pair of sites.
+    pub(crate) fn site_hash(key: crate::sitebonds::SiteKey) -> u64 {
+        let ((ia, sa), (ib, sb)) = key;
+        splitmix64(splitmix64(ia ^ ((sa as u64) << 48)) ^ ib ^ ((sb as u64) << 32))
+    }
+
+    /// `site_adhesion` (see `crate::sitebonds`): (1) every bond pulls, adds
+    /// its Bell hazard and detaches once the hazard reaches its budget, or
+    /// breaks beyond the range; (2) every `form_interval`, every free pair
+    /// of sites in range attaches with its Poisson probability; the
+    /// successes are committed in a fixed pseudo-random order while both
+    /// sites have a free slot and no bond to the same partner. Bonds made
+    /// this step act from the next one. Each cell's geometry and EPS level
+    /// are computed once per call; distances are compared squared, and the
+    /// one `sqrt` of a stretched bond serves force, load and pressure.
+    /// Parallel over bonds / cells for large counts; results do not depend
+    /// on the thread count.
+    pub(crate) fn site_adhesion(&mut self, _fi: usize, threads: usize) {
+        use crate::sitebonds::{site_key, SiteBody, SiteBond};
+        let Some((params, form_interval)) = self.site_params() else {
+            return;
+        };
+        let dt = self.dt();
+        let (seed, step) = (self.seed, self.step_count);
+        // per-cell cache: geometry (None = no sites) and EPS level
+        let cells: Vec<Option<SiteBody>> = (0..self.agents.len())
+            .map(|a| Self::site_body(&self.agents, &self.nodes, &self.bounds, a))
+            .collect();
+        let eps: Vec<f64> = self
+            .agents
+            .iter()
+            .map(|ag| ag.property("eps_level").unwrap_or(0.0).clamp(0.0, 1.0))
+            .collect();
+
+        // ---- 1. existing bonds: force; Bell hazard; detach or break
+        let mut ended: Vec<usize> = Vec::new();
+        if !self.site_bonds.is_empty() {
+            let n = self.site_bonds.len();
+            let nth = if n < 4096 { 1 } else { threads.max(1).min(n) };
+            let chunk = n.div_ceil(nth).max(1);
+            let (cells_r, eps_r, params_r) = (&cells, &eps, &params);
+            let bounds = &self.bounds;
+            let k0dt = params.k0 * dt;
+            let work = move |ci: usize, part: &mut [SiteBond]| {
+                // (node, force, pressure contribution)
+                let mut out: Vec<(usize, V3, f64)> = Vec::with_capacity(part.len() * 4);
+                let mut gone = Vec::new();
+                for (k, bd) in part.iter_mut().enumerate() {
+                    let (Some(ba), Some(bb)) = (cells_r[bd.a as usize], cells_r[bd.b as usize]) else {
+                        gone.push(ci * chunk + k);
+                        continue;
+                    };
+                    let (sa, sb) = (bd.sa as usize, bd.sb as usize);
+                    let line = bounds.shortest_vector(bb.site(params_r, sb), ba.site(params_r, sa));
+                    let d2 = vec3::dot(line, line);
+                    let rest = ba.radius() + bb.radius();
+                    if params_r.breaks(d2, rest) {
+                        gone.push(ci * chunk + k); // beyond the range
+                        continue;
+                    }
+                    if d2 <= rest * rest {
+                        // slack: no force, unloaded hazard (= detach_rate(0) dt)
+                        bd.hazard += k0dt;
+                        if bd.hazard >= bd.budget {
+                            gone.push(ci * chunk + k);
+                        }
+                        continue;
+                    }
+                    let d = d2.sqrt();
+                    let e = 0.5 * (eps_r[bd.a as usize] + eps_r[bd.b as usize]);
+                    let fmag = params_r.tension(d, rest, e);
+                    if k0dt > 0.0 {
+                        bd.hazard += params_r.detach_rate(fmag) * dt;
+                        if bd.hazard >= bd.budget {
+                            gone.push(ci * chunk + k);
+                            continue;
+                        }
+                    }
+                    if fmag == 0.0 {
+                        continue;
+                    }
+                    let f = vec3::scale(fmag / d, line);
+                    let (fa, na) = ba.spread(params_r, sa, f);
+                    let (fb, nb) = bb.spread(params_r, sb, vec3::scale(-1.0, f));
+                    // pressure: the split of |F| (no further sqrt)
+                    let share = |body: &SiteBody, j: usize, slot: usize| match body {
+                        SiteBody::Rod { .. } => {
+                            let s = params_r.fraction(j);
+                            if slot == 0 { (1.0 - s) * fmag } else { s * fmag }
+                        }
+                        SiteBody::Sphere { .. } => fmag,
+                    };
+                    for (slot, &(node, v)) in fa[..na].iter().enumerate() {
+                        out.push((node, v, share(&ba, sa, slot)));
+                    }
+                    for (slot, &(node, v)) in fb[..nb].iter().enumerate() {
+                        out.push((node, v, share(&bb, sb, slot)));
+                    }
+                }
+                (out, gone)
+            };
+            let parts: Vec<(Vec<(usize, V3, f64)>, Vec<usize>)> = if nth == 1 {
+                vec![work(0, &mut self.site_bonds)]
+            } else {
+                std::thread::scope(|scope| {
+                    let hs: Vec<_> = self
+                        .site_bonds
+                        .chunks_mut(chunk)
+                        .enumerate()
+                        .map(|(ci, part)| scope.spawn(move || work(ci, part)))
+                        .collect();
+                    hs.into_iter()
+                        .map(|h| h.join().expect("site bond thread"))
+                        .collect()
+                })
+            };
+            for (out, gone) in parts {
+                for (node, f, pr) in out {
+                    self.scratch_force[node] = vec3::add(self.scratch_force[node], f);
+                    self.scratch_pressure[node] += pr;
+                }
+                ended.extend(gone);
+            }
+        }
+        if !ended.is_empty() {
+            ended.sort_unstable();
+            for &k in ended.iter().rev() {
+                let bd = self.site_bonds.swap_remove(k);
+                self.site_bond_keys.remove(&bd.key());
+            }
+            self.site_bonds_broken += ended.len() as u64;
+        }
+
+        // ---- 2. attachment, every `form_interval`
+        let every = ((form_interval / dt).round() as u64).max(1);
+        if params.rate <= 0.0 || self.step_count % every != 0 {
+            return;
+        }
+        let interval = every as f64 * dt;
+        let agents = &self.agents;
+        let bounds = &self.bounds;
+        let present: Vec<(usize, SiteBody)> = cells
+            .iter()
+            .enumerate()
+            .filter_map(|(a, c)| Some((a, (*c)?)))
+            .collect();
+        if present.len() < 2 {
+            return;
+        }
+        // flat per-site bookkeeping (no hashing): slots in use, and the
+        // partner ids already bonded at each site (u64::MAX = empty)
+        let ns = params.sites.max(1);
+        let slots = params.slots;
+        let mut used: Vec<u16> = vec![0; agents.len() * ns];
+        let mut partner: Vec<u64> = vec![u64::MAX; agents.len() * ns * slots];
+        let add_partner = |used: &mut Vec<u16>, partner: &mut Vec<u64>, a: u32, j: u16, other: u64| {
+            let si = a as usize * ns + j as usize;
+            let u = used[si] as usize;
+            if u < slots {
+                partner[si * slots + u] = other;
+            }
+            used[si] += 1;
+        };
+        for bd in &self.site_bonds {
+            add_partner(&mut used, &mut partner, bd.a, bd.sa, bd.id_b);
+            add_partner(&mut used, &mut partner, bd.b, bd.sb, bd.id_a);
+        }
+        let has_partner = |used: &[u16], partner: &[u64], a: usize, j: usize, other: u64| {
+            let si = a * ns + j;
+            let u = (used[si] as usize).min(slots);
+            partner[si * slots..si * slots + u].contains(&other)
+        };
+        let (lmax, rmax) = present.iter().fold((0.0f64, 0.0f64), |(l, r), (_, b)| {
+            let len = match *b {
+                SiteBody::Rod { d01, .. } => vec3::norm(d01),
+                SiteBody::Sphere { .. } => 0.0,
+            };
+            (l.max(len), r.max(b.radius()))
+        });
+        let items: Vec<(u32, V3)> = present
+            .iter()
+            .enumerate()
+            .map(|(k, (_, b))| (k as u32, bounds.into_bounds(b.centre())))
+            .collect();
+        let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax + params.range, &items);
+        let nth = if present.len() < 1024 {
+            1
+        } else {
+            threads.max(1).min(present.len())
+        };
+        let chunk = present.len().div_ceil(nth).max(1);
+        let (present_r, grid_r, items_r, eps_r, params_r) = (&present, &grid, &items, &eps, &params);
+        let (used_r, partner_r) = (&used, &partner);
+        let work = move |lo: usize, hi: usize| {
+            // (commit order, bond) for every successful draw
+            let mut out: Vec<(u64, SiteBond)> = Vec::new();
+            let mut near: Vec<u32> = Vec::new();
+            let mut pa: Vec<V3> = Vec::new();
+            for ka in lo..hi {
+                let (ia, ba) = present_r[ka];
+                grid_r.near(items_r[ka].1, &mut near);
+                near.sort_unstable();
+                let na = ba.n_sites(params_r);
+                pa.clear();
+                pa.extend((0..na).map(|i| ba.site(params_r, i)));
+                for &kb in &near {
+                    if (kb as usize) <= ka {
+                        continue;
+                    }
+                    let (ib, bb) = present_r[kb as usize];
+                    let e = 0.5 * (eps_r[ia] + eps_r[ib]);
+                    let p = params_r.form_probability(e, interval);
+                    if p <= 0.0 {
+                        continue;
+                    }
+                    let reach = params_r.range + ba.radius() + bb.radius();
+                    let reach2 = reach * reach;
+                    // b's sites in a's frame (no wrap inside a pair)
+                    let shift = vec3::sub(
+                        vec3::add(ba.centre(), bounds.shortest_vector(bb.centre(), ba.centre())),
+                        bb.centre(),
+                    );
+                    let (id_a, id_b) = (agents[ia].id, agents[ib].id);
+                    for (i, &pi) in pa.iter().enumerate() {
+                        if used_r[ia * ns + i] as usize >= slots
+                            || has_partner(used_r, partner_r, ia, i, id_b)
+                        {
+                            continue;
+                        }
+                        for j in 0..bb.n_sites(params_r) {
+                            if used_r[ib * ns + j] as usize >= slots
+                                || has_partner(used_r, partner_r, ib, j, id_a)
+                            {
+                                continue;
+                            }
+                            let dv = vec3::sub(vec3::add(bb.site(params_r, j), shift), pi);
+                            if vec3::dot(dv, dv) >= reach2 {
+                                continue; // gap >= range
+                            }
+                            let key = site_key((id_a, i as u16), (id_b, j as u16));
+                            let h = Self::site_hash(key);
+                            let mut rng = Rng::stream(seed ^ TAG_SITEBOND, step, h);
+                            if rng.next_f64() < p {
+                                // unit-exponential detachment budget
+                                let budget = -(1.0 - rng.next_f64()).ln();
+                                out.push((
+                                    splitmix64(h ^ splitmix64(step)),
+                                    SiteBond::new(
+                                        ia as u32, ib as u32, id_a, id_b, i as u16, j as u16, budget,
+                                    ),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        };
+        let parts: Vec<Vec<(u64, SiteBond)>> = if nth == 1 {
+            vec![work(0, present.len())]
+        } else {
+            std::thread::scope(|scope| {
+                let hs: Vec<_> = (0..present.len())
+                    .step_by(chunk)
+                    .map(|lo| {
+                        let hi = (lo + chunk).min(present.len());
+                        scope.spawn(move || work(lo, hi))
+                    })
+                    .collect();
+                hs.into_iter()
+                    .map(|h| h.join().expect("site attachment thread"))
+                    .collect()
+            })
+        };
+        let mut fresh = parts.concat();
+        // fixed pseudo-random order: who attaches first does not depend on
+        // positions or on the thread count
+        fresh.sort_by(|x, y| x.0.cmp(&y.0).then_with(|| x.1.key().cmp(&y.1.key())));
+        for (_, bd) in fresh {
+            let (ai, bi) = (bd.a as usize, bd.b as usize);
+            if used[ai * ns + bd.sa as usize] as usize >= slots
+                || used[bi * ns + bd.sb as usize] as usize >= slots
+                || has_partner(&used, &partner, ai, bd.sa as usize, bd.id_b)
+                || has_partner(&used, &partner, bi, bd.sb as usize, bd.id_a)
+            {
+                continue;
+            }
+            if self.site_bond_keys.insert(bd.key()) {
+                add_partner(&mut used, &mut partner, bd.a, bd.sa, bd.id_b);
+                add_partner(&mut used, &mut partner, bd.b, bd.sb, bd.id_a);
+                self.site_bonds.push(bd);
+                self.site_bonds_formed += 1;
+            }
+        }
+    }
+
+    /// At division of rod `a` into `a` (parent, re-laid) and `d`
+    /// (daughter): each bond moves to the nearest site of the two new cells
+    /// (`sitebonds::division_order`: ties go to the site nearer the
+    /// partner). If that site is full or already bonded to the same
+    /// partner, the bond is dropped (counted as ended). `moves` = (bond,
+    /// `a` is side a, world position of the old site).
+    pub(crate) fn move_site_bonds_on_division(&mut self, a: usize, d: usize, moves: &[(usize, bool, V3)]) {
+        use crate::sitebonds::division_order;
+        let Some((params, _)) = self.site_params() else {
+            return;
+        };
+        let (Some(bp), Some(bdg)) = (
+            Self::site_body(&self.agents, &self.nodes, &self.bounds, a),
+            Self::site_body(&self.agents, &self.nodes, &self.bounds, d),
+        ) else {
+            return;
+        };
+        let (id_p, id_d) = (self.agents[a].id, self.agents[d].id);
+        // candidate sites: (cell index, cell id, site, position)
+        let mut cand: Vec<(usize, u64, u16, V3)> = Vec::new();
+        for j in 0..bp.n_sites(&params) {
+            cand.push((a, id_p, j as u16, bp.site(&params, j)));
+        }
+        for j in 0..bdg.n_sites(&params) {
+            cand.push((d, id_d, j as u16, bdg.site(&params, j)));
+        }
+        let moving: std::collections::HashSet<usize> = moves.iter().map(|m| m.0).collect();
+        // occupancy from the bonds that stay where they are
+        let mut used: std::collections::HashMap<(u32, u16), usize> = std::collections::HashMap::new();
+        let mut linked: std::collections::HashSet<(u64, u16, u64)> = std::collections::HashSet::new();
+        for (k, bd) in self.site_bonds.iter().enumerate() {
+            if moving.contains(&k) {
+                continue;
+            }
+            *used.entry((bd.a, bd.sa)).or_default() += 1;
+            *used.entry((bd.b, bd.sb)).or_default() += 1;
+            linked.insert((bd.id_a, bd.sa, bd.id_b));
+            linked.insert((bd.id_b, bd.sb, bd.id_a));
+        }
+        let mut dropped: Vec<usize> = Vec::new();
+        for &(k, side_a, old) in moves {
+            let bond = self.site_bonds[k];
+            let (pi, ps, pid) = if side_a {
+                (bond.b as usize, bond.sb, bond.id_b)
+            } else {
+                (bond.a as usize, bond.sa, bond.id_a)
+            };
+            let partner = Self::site_body(&self.agents, &self.nodes, &self.bounds, pi)
+                .map(|b| b.site(&params, ps as usize))
+                .unwrap_or(old);
+            let dist: Vec<f64> = cand
+                .iter()
+                .map(|c| vec3::norm(self.bounds.shortest_vector(c.3, old)))
+                .collect();
+            let to_partner: Vec<f64> = cand
+                .iter()
+                .map(|c| vec3::norm(self.bounds.shortest_vector(c.3, partner)))
+                .collect();
+            let (ci, cid, cs, _) = cand[division_order(&dist, &to_partner)[0]];
+            if used.get(&(ci as u32, cs)).copied().unwrap_or(0) >= params.slots
+                || linked.contains(&(cid, cs, pid))
+            {
+                dropped.push(k);
+                continue;
+            }
+            *used.entry((ci as u32, cs)).or_default() += 1;
+            linked.insert((cid, cs, pid));
+            let old_key = bond.key();
+            let b = &mut self.site_bonds[k];
+            if side_a {
+                b.a = ci as u32;
+                b.id_a = cid;
+                b.sa = cs;
+            } else {
+                b.b = ci as u32;
+                b.id_b = cid;
+                b.sb = cs;
+            }
+            let new_key = b.key();
+            if new_key != old_key {
+                self.site_bond_keys.remove(&old_key);
+                self.site_bond_keys.insert(new_key);
+            }
+        }
+        if !dropped.is_empty() {
+            dropped.sort_unstable();
+            for &k in dropped.iter().rev() {
+                let bd = self.site_bonds.swap_remove(k);
+                self.site_bond_keys.remove(&bd.key());
+            }
+            self.site_bonds_broken += dropped.len() as u64;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -264,19 +743,18 @@ mod tests {
     }
 
     #[test]
-    fn spring_pulls_to_contact_and_breaks_beyond_range() {
+    fn the_spring_pulls_to_contact_and_breaks_beyond_range() {
+        // These are the definitions `world::site_adhesion` calls, so this
+        // tests the engine's force law and not a second copy of it.
         let p = params();
         let (r, e) = (0.4, 0.5);
-        let f = |d: f64| spring(&p, [d, 0.0, 0.0], r, r, e);
-        assert_eq!(f(0.8), Spring::Holds([0.0; 3]), "rest = touching");
-        assert_eq!(f(0.6), Spring::Holds([0.0; 3]), "slack in overlap");
-        match f(1.3) {
-            Spring::Holds(v) => assert!((v[0] - 2.0 * 0.5 * 0.5).abs() < 1e-12),
-            Spring::Broken => panic!("broke inside range"),
-        }
-        assert!(matches!(f(1.79), Spring::Holds(_)), "gap 0.99 < range");
-        assert_eq!(f(1.81), Spring::Broken, "gap 1.01 > range");
-        assert!(p.can_form(0.99) && !p.can_form(1.0));
+        let rest = 2.0 * r; // 0.8
+        assert_eq!(p.tension(0.8, rest, e), 0.0, "rest = touching");
+        assert_eq!(p.tension(0.6, rest, e), 0.0, "slack in overlap");
+        // strength 2 * e 0.5 * extension 0.5
+        assert!((p.tension(1.3, rest, e) - 0.5).abs() < 1e-12);
+        assert!(!p.breaks(1.79 * 1.79, rest), "gap 0.99 < range");
+        assert!(p.breaks(1.81 * 1.81, rest), "gap 1.01 > range");
     }
 
     #[test]
@@ -289,8 +767,9 @@ mod tests {
         assert!((p.detach_rate(0.0) - 0.01).abs() < 1e-15);
         assert!((p.detach_rate(0.5) - 0.01 * 1f64.exp()).abs() < 1e-12);
         assert!((p.detach_rate(1.0) - 0.01 * 2f64.exp()).abs() < 1e-12);
-        assert!(p.detach_probability(1.0, 0.1) > p.detach_probability(0.0, 0.1));
-        assert!(p.detach_probability(50.0, 1.0) <= 1.0);
+        // the hazard the force pass adds per step rises with the load
+        let dt = 0.1;
+        assert!(p.detach_rate(1.0) * dt > p.detach_rate(0.0) * dt);
     }
 
     #[test]

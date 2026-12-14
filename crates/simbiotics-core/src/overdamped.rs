@@ -69,22 +69,34 @@ fn rod_drag(dynamics: &Dynamics, r: f64, spine: f64) -> (f64, f64) {
 }
 
 /// Drag and volume of every node, from the current sizes (cells grow, so
-/// this is recomputed each step).
+/// this is recomputed each step). Allocates; `node_drags_into` is the
+/// per-step entry point and reuses the caller's buffers.
 pub fn node_drags(w: &World, dynamics: &Dynamics) -> (Vec<NodeDrag>, Vec<f64>) {
+    let mut drags = Vec::new();
+    let mut volumes = Vec::new();
+    node_drags_into(w, dynamics, &mut drags, &mut volumes);
+    (drags, volumes)
+}
+
+/// `node_drags` into buffers the caller keeps between steps, so the hot path
+/// does not allocate two `O(n)` vectors every step.
+pub fn node_drags_into(
+    w: &World,
+    dynamics: &Dynamics,
+    drags: &mut Vec<NodeDrag>,
+    volumes: &mut Vec<f64>,
+) {
     let eta = dynamics.viscosity;
-    let mut drags: Vec<NodeDrag> = w
-        .nodes
-        .iter()
-        .map(|n| {
-            let g = sphere_drag(eta, n.body.radius());
-            NodeDrag { par: g, perp: g, axis: None }
-        })
-        .collect();
-    let mut volumes: Vec<f64> = w
-        .nodes
-        .iter()
-        .map(|n| w.mass_prefactor() * std::f64::consts::PI * n.body.radius().powi(3))
-        .collect();
+    let n = w.nodes.len();
+    drags.clear();
+    drags.reserve(n);
+    volumes.clear();
+    volumes.reserve(n);
+    for node in &w.nodes {
+        let g = sphere_drag(eta, node.body.radius());
+        drags.push(NodeDrag { par: g, perp: g, axis: None });
+        volumes.push(w.mass_prefactor() * std::f64::consts::PI * node.body.radius().powi(3));
+    }
     for ag in &w.agents {
         if !ag.alive || ag.rod.is_none() || ag.nodes.len() < 2 {
             continue;
@@ -106,7 +118,6 @@ pub fn node_drags(w: &World, dynamics: &Dynamics) -> (Vec<NodeDrag>, Vec<f64>) {
             volumes[n] = v;
         }
     }
-    (drags, volumes)
 }
 
 /// Temperature used for the thermal noise.
@@ -117,25 +128,36 @@ pub fn temperature(w: &World, dynamics: &Dynamics) -> f64 {
 /// Per-node thermal displacement for this step; one random stream per
 /// (step, node id), so the result does not depend on the thread count.
 pub fn thermal_displacements(w: &World, dynamics: &Dynamics, drags: &[NodeDrag]) -> Vec<V3> {
+    let mut out = Vec::new();
+    thermal_displacements_into(w, dynamics, drags, &mut out);
+    out
+}
+
+/// `thermal_displacements` into a buffer the caller keeps between steps.
+pub fn thermal_displacements_into(
+    w: &World,
+    dynamics: &Dynamics,
+    drags: &[NodeDrag],
+    out: &mut Vec<V3>,
+) {
     let t = temperature(w, dynamics);
     let dt = w.dt();
     let flat = crate::morphology::plane_constraint(&w.constants).map(|(a, _)| a);
+    out.clear();
+    out.reserve(w.nodes.len());
     if t <= 0.0 {
-        return vec![[0.0; 3]; w.nodes.len()];
+        out.resize(w.nodes.len(), [0.0; 3]);
+        return;
     }
     let e = kt(t);
-    w.nodes
-        .iter()
-        .zip(drags)
-        .map(|(n, d)| {
-            let mut rng = Rng::stream(w.seed ^ 0x7E3A_1D0B_u64, w.step_count, n.id);
-            let mut x = thermal_step(e, dt, d, &mut rng);
-            if let Some(a) = flat {
-                x[a] = 0.0;
-            }
-            x
-        })
-        .collect()
+    for (n, d) in w.nodes.iter().zip(drags) {
+        let mut rng = Rng::stream(w.seed ^ 0x7E3A_1D0B_u64, w.step_count, n.id);
+        let mut x = thermal_step(e, dt, d, &mut rng);
+        if let Some(a) = flat {
+            x[a] = 0.0;
+        }
+        out.push(x);
+    }
 }
 
 /// Buoyant weight of a node of volume `v` (um^3): `delta_rho v g 1e-6` pN
@@ -179,13 +201,30 @@ pub fn check_stability(w: &World) -> Result<(), String> {
     if has_rods {
         springs.push((w.constants.get("INTERNAL_SPRING_CONSTANT"), "INTERNAL_SPRING_CONSTANT (rod spine)".into()));
     }
+    // The largest radius in the model, for the forces whose stiffness scales
+    // with the contact distance.
+    let r_max = w
+        .species
+        .iter()
+        .map(|sp| sp.morphology.node_diameter() / 2.0)
+        .fold(0.0f64, f64::max);
+    // This match is EXHAUSTIVE on purpose: no wildcard arm. A force variant
+    // added without declaring its stiffness here fails to compile, instead of
+    // escaping the guard and letting an unstable model run to completion.
     for f in &w.forces {
         match *f {
+            // --- true linear springs: k is the force per unit extension ---
             Force::Collisions => springs.push((
                 w.constants.get("COLLISION_SPRING_CONSTANT"),
                 "COLLISION_SPRING_CONSTANT (collisions)".into(),
             )),
-            Force::CapsuleCollisions { .. } => springs.push((100.0, "collisions_extended (fixed 100)".into())),
+            Force::CapsuleCollisions { .. } => springs.push((
+                crate::forces::CAPSULE_COLLISION_K,
+                format!(
+                    "collisions_extended (fixed {})",
+                    crate::forces::CAPSULE_COLLISION_K
+                ),
+            )),
             Force::CompleteCollisions { k, .. } => {
                 springs.push((k, "collisions_complete k (rod contacts)".into()));
                 // sphere-sphere contacts of collisions_complete use the
@@ -200,11 +239,99 @@ pub fn check_stability(w: &World) -> Result<(), String> {
             Force::NonSpecific { spring_constant, .. } => {
                 springs.push((spring_constant, "collisions_nonspecific spring_constant".into()))
             }
+            Force::Hertzian { spring_constant, .. } => {
+                // Java's integer exponents make this force linear in the
+                // overlap, so its spring constant is the spring constant.
+                springs.push((spring_constant, "collisions_hertzian spring_constant".into()))
+            }
             Force::SiteAdhesion { strength, .. } => springs.push((strength, "site_adhesion strength".into())),
             Force::RodHarmonicAdhesion { strength, .. } => {
                 springs.push((strength, "rod_harmonic_adhesion strength".into()))
             }
-            _ => {}
+
+            // --- quadratic contact solvers: |F| = k d^2 * (raw separation),
+            // so |dF/dx| is largest at full overlap, about 3 k (2 r_max)^2 ---
+            Force::AdhesiveCollisions => {
+                let scale = 3.0 * (2.0 * r_max).powi(2);
+                springs.push((
+                    w.constants.get("COLLISION_SPRING_CONSTANT") * scale,
+                    "collisions_adhesive (quadratic COLLISION_SPRING_CONSTANT)".into(),
+                ));
+                springs.push((
+                    w.constants.get("ADHESION_SPRING_CONSTANT") * scale,
+                    "collisions_adhesive (quadratic ADHESION_SPRING_CONSTANT)".into(),
+                ));
+            }
+            Force::StickyCollisions => springs.push((
+                w.constants.get("COLLISION_SPRING_CONSTANT") * 3.0 * (2.0 * r_max).powi(2),
+                "collisions_sticky (quadratic COLLISION_SPRING_CONSTANT)".into(),
+            )),
+
+            // --- bounded forces that fade to zero over a length: the largest
+            // slope is the amplitude over that length ---
+            Force::WallRepulsion { strength, range } => {
+                springs.push((strength.abs() / range, "wall_repulsion strength / range".into()))
+            }
+            Force::SpeciesPairs { range, ref pairs, .. } => {
+                let s = pairs.iter().map(|(_, _, s)| s.abs()).fold(0.0f64, f64::max);
+                springs.push((s / range, "species_pairs max |strength| / range".into()));
+            }
+            Force::ChemicalAdhesion { strength, range, .. } => springs.push((
+                strength.abs() / range,
+                "chemical_adhesion strength / range".into(),
+            )),
+            Force::EpsAdhesion { strength, lambda, hill, .. } => {
+                // F = strength * (e_i + e_j) * K^h / (K^h + r^h), K = lambda/2,
+                // eps_level <= 1 so the amplitude is at most 2 * strength. The
+                // profile's steepest slope is h / (4 K) times the amplitude.
+                springs.push((
+                    strength.abs() * hill / lambda,
+                    "eps_adhesion strength * hill / lambda".into(),
+                ));
+            }
+            Force::Dlvo { ces, cvdw, kappa } => {
+                // Java clamps the separation to d >= 6 / kappa; the slope of
+                // Ces kappa e^(-kappa d) - CvdW / d^2 is largest there.
+                let d = 6.0 / kappa.max(1e-12);
+                springs.push((
+                    (ces * kappa * kappa * (-6.0f64).exp()).abs() + (2.0 * cvdw / d.powi(3)).abs(),
+                    "dlvo (slope at the 6/kappa clamp)".into(),
+                ));
+            }
+
+            // --- forces that carry no stiffness of their own ---
+            // Bond springs are collected below; the drag, noise and gravity
+            // forces are refused in updated mode (`mode::UPDATED_FORBIDDEN_FORCES`).
+            Force::Interactions | Force::RigidBonds => {}
+            Force::Brownian { .. }
+            | Force::Friction { .. }
+            | Force::Gravity { .. }
+            | Force::StokesLaw { .. }
+            | Force::RandomWalk { .. }
+            | Force::RodDragAnisotropy { .. } => {}
+            // `collisions_solid` exchanges momentum (an impulse proportional to
+            // the relative velocity over dt). Overdamped dynamics has no
+            // momentum, so it is refused in updated mode and never reaches here.
+            Force::SolidCollisions => {}
+        }
+    }
+    // Bond springs. The spine is counted above; cell-cell and cell-surface
+    // bonds take their constant from the interaction mechanism, counted below.
+    if w.forces
+        .iter()
+        .any(|f| matches!(f, Force::Interactions | Force::RigidBonds))
+    {
+        let has_eps = w.species.iter().any(|sp| {
+            sp.kind == crate::agent::AgentKind::Eps
+                || sp
+                    .behaviours
+                    .iter()
+                    .any(|b| matches!(b.kind, crate::behaviour::Kind::EpsSecretion { .. }))
+        });
+        if has_eps {
+            for name in ["EPS_TO_CELL_SPRING_CONSTANT", "EPS_TO_EPS_SPRING_CONSTANT"] {
+                springs.push((w.constants.get(name), format!("{name} (EPS bonds)")));
+            }
         }
     }
     for m in &w.interactions.mechanisms {

@@ -252,6 +252,264 @@ impl CentreGrid {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// The `rod_harmonic_adhesion` force pass and its cached pair list.
+//
+// Lives here, with the `Params` and the pair geometry it uses, rather than in
+// `world.rs`: the pass and the law it applies change together.
+// ---------------------------------------------------------------------------
+
+use crate::forces::Force;
+use crate::world::World;
+
+impl World {
+    /// `rod_harmonic_adhesion`: the harmonic rod-rod field (see
+    /// `crate::rodfield`). Walks the cached pair list (rebuilt when needed,
+    /// see `rod_field_needs_rebuild`), in parallel over pairs for large
+    /// lists; forces are summed in list order, so results do not depend on
+    /// the thread count.
+    pub(crate) fn rod_harmonic_adhesion(&mut self, fi: usize, threads: usize) {
+        use crate::rodfield::{self as rf, pair_forces_fixed, Params};
+        let (params, skin) = match self.forces[fi] {
+            Force::RodHarmonicAdhesion {
+                range,
+                strength,
+                rest_length,
+                skin,
+            } => (
+                Params {
+                    range,
+                    strength,
+                    rest_length,
+                },
+                skin,
+            ),
+            _ => return,
+        };
+        if self.rod_field_needs_rebuild(skin) {
+            self.rebuild_rod_field_pairs(params.range + skin, threads);
+        }
+        if self.rod_field_pairs.is_empty() {
+            return;
+        }
+        let nodes = &self.nodes;
+        let agents = &self.agents;
+        let bounds = &self.bounds;
+        let eps = |a: usize| agents[a].property("eps_level").unwrap_or(0.0);
+        // rod a's caps as (node0, node1, p0, d01 = p1 - p0, radius)
+        let rod = |a: usize| {
+            let (n0, n1) = Self::rod_caps(agents, a)?;
+            let p0 = nodes[n0].body.position;
+            let d01 = bounds.shortest_vector(nodes[n1].body.position, p0);
+            Some((n0, n1, p0, d01, nodes[n0].body.radius()))
+        };
+        let pairs = &self.rod_field_pairs;
+        let nth = if pairs.len() < 4096 {
+            1
+        } else {
+            threads.max(1).min(pairs.len())
+        };
+        let chunk = pairs.len().div_ceil(nth).max(1);
+        let (rod, eps) = (&rod, &eps);
+        // per pair: the summed force on each of its four end nodes, and the
+        // summed magnitudes of the point-pair forces there (contact pressure)
+        let work = move |part: &[(u32, u32)]| {
+            let mut out: Vec<(usize, V3, f64)> = Vec::with_capacity(part.len() * 4);
+            for &(a, b) in part {
+                let (a, b) = (a as usize, b as usize);
+                // a rod that died since the build is skipped
+                let (Some((a0n, a1n, pa0, da, rad_a)), Some((b0n, b1n, pb0, db, rad_b))) =
+                    (rod(a), rod(b))
+                else {
+                    continue;
+                };
+                let e = rf::pair_eps(eps(a), eps(b));
+                if e <= 0.0 {
+                    continue;
+                }
+                // b in a's frame (no wrap inside a pair)
+                let pb0l = vec3::add(pa0, bounds.shortest_vector(pb0, pa0));
+                let (fs, n) = pair_forces_fixed(&params, pa0, da, rad_a, pb0l, db, rad_b, e);
+                if n == 0 {
+                    continue;
+                }
+                let mut f4 = [[0.0; 3]; 4];
+                let mut p4 = [0.0; 4];
+                for &(s, t, f) in &fs[..n] {
+                    let (fa0, fa1) = rf::split(f, s);
+                    let (fb0, fb1) = rf::split(vec3::scale(-1.0, f), t);
+                    for (k, v) in [fa0, fa1, fb0, fb1].into_iter().enumerate() {
+                        f4[k] = vec3::add(f4[k], v);
+                        p4[k] += vec3::norm(v);
+                    }
+                }
+                for (k, node) in [a0n, a1n, b0n, b1n].into_iter().enumerate() {
+                    out.push((node, f4[k], p4[k]));
+                }
+            }
+            out
+        };
+        let parts: Vec<Vec<(usize, V3, f64)>> = if nth == 1 {
+            vec![work(pairs)]
+        } else {
+            std::thread::scope(|scope| {
+                let hs: Vec<_> = pairs
+                    .chunks(chunk)
+                    .map(|part| scope.spawn(move || work(part)))
+                    .collect();
+                hs.into_iter()
+                    .map(|h| h.join().expect("rod field thread"))
+                    .collect()
+            })
+        };
+        for part in parts {
+            for (n, f, pressure) in part {
+                self.scratch_force[n] = vec3::add(self.scratch_force[n], f);
+                self.scratch_pressure[n] += pressure;
+            }
+        }
+    }
+
+    /// Number of rod pairs in the `rod_harmonic_adhesion` pair list.
+    pub fn rod_field_pair_count(&self) -> usize {
+        self.rod_field_pairs.len()
+    }
+
+    /// The rod pair list must be rebuilt if cells were added or removed, a
+    /// new rod appeared, or some rod end has moved (plus any growth of its
+    /// radius) by `skin / 2` or more since the last build. The distance
+    /// between two rod axes changes by at most the largest move of their
+    /// four ends, so until then no pair outside `range + skin` can come
+    /// within `range`. `skin = 0` rebuilds every step.
+    pub(crate) fn rod_field_needs_rebuild(&self, skin: f64) -> bool {
+        if !self.rod_field_valid || self.rod_field_ref.len() != self.agents.len() {
+            return true;
+        }
+        let limit = 0.5 * skin;
+        for (a, reference) in self.rod_field_ref.iter().enumerate() {
+            let now = Self::rod_caps(&self.agents, a).map(|(n0, n1)| {
+                (
+                    self.nodes[n0].body.position,
+                    self.nodes[n1].body.position,
+                    self.nodes[n0].body.radius(),
+                )
+            });
+            match (reference, now) {
+                (Some((p0, p1, r)), Some((q0, q1, rq))) => {
+                    let moved = vec3::norm(self.bounds.shortest_vector(q0, *p0))
+                        .max(vec3::norm(self.bounds.shortest_vector(q1, *p1)))
+                        + (rq - r).max(0.0);
+                    if moved >= limit {
+                        return true;
+                    }
+                }
+                (None, Some(_)) => return true,
+                // died since the build: its pairs are skipped
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Rebuild the rod pair list: every pair of living rods whose axes are
+    /// within `cutoff` (surface gap), from a grid over rod centres, in
+    /// parallel over rods; pairs are listed by lower rod index, then by the
+    /// partner's index.
+    pub(crate) fn rebuild_rod_field_pairs(&mut self, cutoff: f64, threads: usize) {
+        use crate::rodfield::{self as rf, CentreGrid};
+        let nodes = &self.nodes;
+        let agents = &self.agents;
+        let bounds = &self.bounds;
+        self.rod_field_ref = (0..agents.len())
+            .map(|a| {
+                Self::rod_caps(agents, a).map(|(n0, n1)| {
+                    (
+                        nodes[n0].body.position,
+                        nodes[n1].body.position,
+                        nodes[n0].body.radius(),
+                    )
+                })
+            })
+            .collect();
+        self.rod_field_valid = true;
+        self.rod_field_builds += 1;
+        // rods: (agent, p0, d01, radius)
+        let rods: Vec<(usize, V3, V3, f64)> = (0..agents.len())
+            .filter_map(|a| {
+                let (n0, n1) = Self::rod_caps(agents, a)?;
+                let p0 = nodes[n0].body.position;
+                let d01 = bounds.shortest_vector(nodes[n1].body.position, p0);
+                Some((a, p0, d01, nodes[n0].body.radius()))
+            })
+            .collect();
+        if rods.len() < 2 {
+            self.rod_field_pairs.clear();
+            return;
+        }
+        let (lmax, rmax) = rods.iter().fold((0.0f64, 0.0f64), |(l, r), x| {
+            (l.max(vec3::norm(x.2)), r.max(x.3))
+        });
+        let items: Vec<(u32, V3)> = rods
+            .iter()
+            .enumerate()
+            .map(|(k, x)| (k as u32, bounds.into_bounds(rf::at(x.1, x.2, 0.5))))
+            .collect();
+        // two rods within `cutoff` have centres within
+        // L_a/2 + L_b/2 + r_a + r_b + cutoff <= the cell size
+        let grid = CentreGrid::new(lmax + 2.0 * rmax + cutoff, &items);
+        let nth = if rods.len() < 1024 {
+            1
+        } else {
+            threads.max(1).min(rods.len())
+        };
+        let chunk = rods.len().div_ceil(nth).max(1);
+        let (rods, grid, items) = (&rods, &grid, &items);
+        let work = move |lo: usize, hi: usize| {
+            let mut out: Vec<(u32, u32)> = Vec::new();
+            let mut near: Vec<u32> = Vec::new();
+            for ka in lo..hi {
+                let (ia, pa0, da, rad_a) = rods[ka];
+                grid.near(items[ka].1, &mut near);
+                near.sort_unstable();
+                for &kb in &near {
+                    if (kb as usize) <= ka {
+                        continue;
+                    }
+                    let (ib, pb0, db, rad_b) = rods[kb as usize];
+                    let pb0l = vec3::add(pa0, bounds.shortest_vector(pb0, pa0));
+                    let (s, t) =
+                        rf::closest_fractions(pa0, vec3::add(pa0, da), pb0l, vec3::add(pb0l, db));
+                    let gap = vec3::norm(vec3::sub(rf::at(pb0l, db, t), rf::at(pa0, da, s)))
+                        - rad_a
+                        - rad_b;
+                    if gap < cutoff {
+                        out.push((ia as u32, ib as u32));
+                    }
+                }
+            }
+            out
+        };
+        let parts: Vec<Vec<(u32, u32)>> = if nth == 1 {
+            vec![work(0, rods.len())]
+        } else {
+            std::thread::scope(|scope| {
+                let hs: Vec<_> = (0..rods.len())
+                    .step_by(chunk)
+                    .map(|lo| {
+                        let hi = (lo + chunk).min(rods.len());
+                        scope.spawn(move || work(lo, hi))
+                    })
+                    .collect();
+                hs.into_iter()
+                    .map(|h| h.join().expect("rod pair list thread"))
+                    .collect()
+            })
+        };
+        self.rod_field_pairs = parts.concat();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

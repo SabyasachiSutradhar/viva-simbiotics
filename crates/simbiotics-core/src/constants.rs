@@ -66,8 +66,14 @@ impl Default for Constants {
 }
 
 impl Constants {
-    /// `Constants.get(name)`. Panics on an unknown name, like Java's NPE,
-    /// but with a readable message.
+    /// `Constants.get(name)`. Panics on an unknown name.
+    ///
+    /// This is NOT reachable from user input: every door into the table
+    /// (`spec::build`, the Python `define_constant`) checks the name against
+    /// `keys::known_constant` first, and every name the engine reads is in
+    /// `DEFAULTS` or `keys::CONSTANTS_EXTRA`, which
+    /// `tests/keys.rs::every_constant_the_engine_reads_is_known` pins. A panic
+    /// here therefore means an engine bug, not a bad model.
     pub fn get(&self, name: &str) -> f64 {
         *self
             .map

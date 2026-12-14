@@ -16,7 +16,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use ::simbiotics_core::json::Json;
-use ::simbiotics_core::{models, spec, AgentKind, BoundaryKind, Force, World as CoreWorld};
+use ::simbiotics_core::{keys, models, spec, AgentKind, BoundaryKind, Force, World as CoreWorld};
 
 fn err(e: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(e.to_string())
@@ -110,8 +110,14 @@ impl World {
 
     // ---- building -------------------------------------------------------
 
-    fn define_constant(&mut self, name: &str, value: f64) {
+    fn define_constant(&mut self, name: &str, value: f64) -> PyResult<()> {
+        // The spec loader refuses a constant the engine never reads; this door
+        // into the same table has to refuse it too, or a typo here is inert.
+        if !keys::known_constant(name) {
+            return Err(err(keys::unknown_constant(name)));
+        }
         self.inner.define_constant(name, value);
+        Ok(())
     }
 
     fn constants(&self) -> HashMap<String, f64> {
@@ -136,8 +142,17 @@ impl World {
         };
         if let Json::Obj(m) = &mut j {
             m.insert("type".into(), Json::Str(kind.to_string()));
-            m.entry("constant".into()).or_insert(Json::Num(constant));
-            m.entry("rate".into()).or_insert(Json::Num(rate));
+            // `constant` and `rate` are convenience arguments for the force
+            // types that read them. Setting them on a type that does not now
+            // trips the loader's key check, so only pass them on where they
+            // mean something.
+            let allowed = keys::force(&kind.to_ascii_lowercase()).unwrap_or(&[]);
+            if allowed.contains(&"constant") {
+                m.entry("constant".into()).or_insert(Json::Num(constant));
+            }
+            if allowed.contains(&"rate") {
+                m.entry("rate".into()).or_insert(Json::Num(rate));
+            }
         }
         self.inner.add_force(spec::force_from_json(&j).map_err(err)?);
         Ok(())

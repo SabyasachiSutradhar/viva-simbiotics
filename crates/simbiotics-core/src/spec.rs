@@ -92,8 +92,22 @@ pub fn colour(j: &Json, default: [u8; 4]) -> [u8; 4] {
 
 pub fn force_from_json(f: &Json) -> SpecResult<Force> {
     let t = f.s("type", f.s("id", ""));
+    let lower = t.to_ascii_lowercase();
+    // A misspelled parameter would otherwise load and run at its default.
+    if let Some(allowed) = crate::keys::force(&lower) {
+        crate::keys::check(&format!("force '{t}'"), f, allowed)?;
+        if lower == "species_pairs" || lower == "species_interactions" {
+            for p in f.arr("pairs") {
+                crate::keys::check(
+                    &format!("force '{t}': pair"),
+                    p,
+                    crate::keys::SPECIES_PAIR,
+                )?;
+            }
+        }
+    }
     let c = f.f("constant", 0.0);
-    Ok(match t.to_ascii_lowercase().as_str() {
+    Ok(match lower.as_str() {
         "collisions" | "collisions_range" => Force::Collisions,
         "geometric_collisions" | "geometry_collisions" => Force::CompleteCollisions {
             k: f.f("k", 50.0),
@@ -194,6 +208,7 @@ fn species_from_json(w: &World, j: &Json, lib: &Library) -> SpecResult<Species> 
     if name.is_empty() {
         return Err("species needs a name".into());
     }
+    crate::keys::check(&format!("species '{name}'"), j, crate::keys::SPECIES)?;
     let morphology = morphology_from_json(j.get("morphology"), j)?;
     let mut sp = Species::sphere(name, 1.0);
     sp.morphology = morphology;
@@ -322,6 +337,7 @@ pub fn world_from_json_unchecked(text: &str) -> SpecResult<World> {
 }
 
 fn build(j: &Json, mode_rules: bool) -> SpecResult<World> {
+    crate::keys::check("spec", j, crate::keys::TOP_LEVEL)?;
     let domain = j.get("domain").ok_or("spec needs a 'domain'")?;
     let size = domain.v3(
         "size",
@@ -341,6 +357,11 @@ fn build(j: &Json, mode_rules: bool) -> SpecResult<World> {
     let mut explicit_constants: Vec<String> = Vec::new();
     if let Some(Json::Obj(m)) = j.get("constants") {
         for (k, v) in m {
+            // An unknown name goes into the table and is then never read, so
+            // the model runs at the default and says nothing.
+            if !crate::keys::known_constant(k) {
+                return Err(crate::keys::unknown_constant(k));
+            }
             w.define_constant(
                 k,
                 v.as_f64()
@@ -403,7 +424,31 @@ fn build(j: &Json, mode_rules: bool) -> SpecResult<World> {
         }
     }
     for f in j.arr("forces") {
-        w.add_force(force_from_json(f)?);
+        let force = force_from_json(f)?;
+        // Java's RotationalDrag has no port of its own; it is read as a
+        // Brownian kick, which is a different force. Say so rather than let
+        // the model think its rods are damped in rotation.
+        if f.s("type", f.s("id", "")).eq_ignore_ascii_case("rotational_drag") {
+            w.warnings.push(
+                "force 'rotational_drag' is read as 'brownian': the port has no rotational \
+                 drag of its own, so this adds isotropic noise instead of damping rotation"
+                    .into(),
+            );
+        }
+        // `world::physics` dispatches these three on the first match, so a
+        // second copy would sit in the list and never be applied.
+        if matches!(
+            force,
+            Force::SiteAdhesion { .. } | Force::CapsuleCollisions { .. } | Force::RodHarmonicAdhesion { .. }
+        ) && w.forces.iter().any(|g| std::mem::discriminant(g) == std::mem::discriminant(&force))
+        {
+            return Err(format!(
+                "force '{}' is listed twice; the engine applies only the first, \
+                 so the second would be silently inert - keep one",
+                force.id()
+            ));
+        }
+        w.add_force(force);
     }
     // chemistry
     for c in j.arr("chemicals") {
