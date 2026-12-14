@@ -224,61 +224,107 @@ impl World {
             _ => (crate::forces::CAPSULE_COLLISION_K, None),
         };
         let nodes = &self.nodes;
-        let nbr_start = &self.nbr_start;
-        let nbr_idx = &self.nbr_idx;
-        let partner = &partner;
-        let threads = threads.max(1).min(spines.len());
-        let chunk = spines.len().div_ceil(threads).max(1);
+        let bounds = &self.bounds;
+
+        // --- candidate search over body CENTRES ---------------------------
+        // Two capsules touch when the closest points of their AXES are
+        // within r_a + r_b, and those points can lie anywhere along either
+        // rod - so a pair may touch with all four end caps far apart. The
+        // node neighbour list is built for contacts between single spheres
+        // (reach ~ 2 r_max), so asking it for candidates silently drops
+        // every contact whose caps are further apart than that: crossed
+        // rods above ~2.3 um of spine, half-staggered parallel rods above
+        // ~3.3 um. Search a grid over body centres instead, as `rodfield`
+        // and the site-bond attachment pass already do. Bodies are the rods
+        // of `spines`, then (for `collisions_complete`) every node that is
+        // not part of a rod - spheres, chain nodes, EPS particles.
+        let n_rods = spines.len();
+        let mut items: Vec<(u32, V3)> = Vec::with_capacity(n_rods);
+        let (mut lmax, mut rmax) = (0.0f64, 0.0f64);
+        for (k, &(a, b)) in spines.iter().enumerate() {
+            let (p0, p1) = (nodes[a as usize].body.position, nodes[b as usize].body.position);
+            let d01 = bounds.shortest_vector(p1, p0);
+            lmax = lmax.max(vec3::norm(d01));
+            rmax = rmax
+                .max(nodes[a as usize].body.radius())
+                .max(nodes[b as usize].body.radius());
+            let centre = vec3::add(p0, vec3::scale(0.5, d01));
+            items.push((k as u32, bounds.into_bounds(centre)));
+        }
+        let mut lone: Vec<usize> = Vec::new();
+        if sphere_k.is_some() {
+            for (i, nd) in nodes.iter().enumerate() {
+                if partner[i] == u32::MAX {
+                    rmax = rmax.max(nd.body.radius());
+                    items.push(((n_rods + lone.len()) as u32, bounds.into_bounds(nd.body.position)));
+                    lone.push(i);
+                }
+            }
+        }
+        // two bodies can touch only if their centres are within
+        // L_a/2 + L_b/2 + r_a + r_b <= lmax + 2 r_max = the cell size
+        let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax, &items, bounds);
+
+        let (spines, items, lone, grid) = (&spines, &items, &lone, &grid);
+        let threads = threads.max(1).min(n_rods);
+        let chunk = n_rods.div_ceil(threads).max(1);
         let parts: Vec<Vec<(usize, V3)>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = spines
-                .chunks(chunk)
-                .map(|part| {
+            let handles: Vec<_> = (0..n_rods)
+                .step_by(chunk)
+                .map(|lo| {
+                    let hi = (lo + chunk).min(n_rods);
                     scope.spawn(move || {
                         let mut out = Vec::new();
-                        let mut seen: Vec<u32> = Vec::new();
-                        let mut spheres: Vec<usize> = Vec::new();
-                        for &(a, b) in part {
+                        let mut near: Vec<u32> = Vec::new();
+                        for ka in lo..hi {
+                            let (a, b) = spines[ka];
                             let (n0, n1) = (a as usize, b as usize);
-                            seen.clear();
-                            spheres.clear();
-                            for &n in &[n0, n1] {
-                                if n + 1 >= nbr_start.len() {
-                                    continue;
-                                }
-                                for &j in &nbr_idx[nbr_start[n] as usize..nbr_start[n + 1] as usize]
-                                {
-                                    let ju = j as usize;
-                                    if ju == n0 || ju == n1 {
-                                        continue;
-                                    }
-                                    let pj = partner[ju];
-                                    if pj != u32::MAX {
-                                        // identify the other rod by its lower node index
-                                        let key = j.min(pj);
-                                        if !seen.contains(&key) {
-                                            seen.push(key);
-                                        }
-                                    } else if sphere_k.is_some() && !spheres.contains(&ju) {
-                                        spheres.push(ju);
-                                    }
-                                }
-                            }
-                            if seen.is_empty() && spheres.is_empty() {
-                                continue;
+                            grid.near(items[ka].1, &mut near);
+                            near.sort_unstable();
+                            near.dedup();
+                            if near.len() < 2 {
+                                continue; // only the rod itself
                             }
                             let r_of = |x: usize, y: usize| {
                                 let hi = if nodes[x].id > nodes[y].id { x } else { y };
                                 nodes[hi].body.radius()
                             };
                             let r1 = r_of(n0, n1);
-                            if let Some(k) = sphere_k {
-                                for &j in &spheres {
+                            // this rod in its own periodic frame, so a pair
+                            // that touches across a face is one pair, not two
+                            // bodies a box apart
+                            let pa0 = nodes[n0].body.position;
+                            let pa1 = vec3::add(pa0, bounds.shortest_vector(nodes[n1].body.position, pa0));
+                            for &c in near.iter() {
+                                let c = c as usize;
+                                if c == ka {
+                                    continue;
+                                }
+                                if c < n_rods {
+                                    let (m0, m1) = spines[c];
+                                    let (m0, m1) = (m0 as usize, m1 as usize);
+                                    let r2 = r_of(m0, m1);
+                                    let (q0, q1) = (nodes[m0].body.position, nodes[m1].body.position);
+                                    let pb0 = vec3::add(pa0, bounds.shortest_vector(q0, pa0));
+                                    let pb1 = vec3::add(pb0, bounds.shortest_vector(q1, q0));
+                                    if let Some((fa, fb)) = crate::morphology::segment_collision(
+                                        pa0, pa1, r1, pb0, pb1, r2, strength,
+                                    ) {
+                                        out.push((n0, fa));
+                                        out.push((n1, fb));
+                                    }
+                                } else if let Some(k) = sphere_k {
+                                    let j = lone[c - n_rods];
+                                    let pj = vec3::add(
+                                        pa0,
+                                        bounds.shortest_vector(nodes[j].body.position, pa0),
+                                    );
                                     if let Some((fs, fa, fb)) =
                                         crate::morphology::point_segment_collision(
-                                            nodes[j].body.position,
+                                            pj,
                                             nodes[j].body.radius(),
-                                            nodes[n0].body.position,
-                                            nodes[n1].body.position,
+                                            pa0,
+                                            pa1,
                                             nodes[n0].body.radius(),
                                             k,
                                         )
@@ -287,23 +333,6 @@ impl World {
                                         out.push((n0, fa));
                                         out.push((n1, fb));
                                     }
-                                }
-                            }
-                            for &key in &seen {
-                                let m0 = key as usize;
-                                let m1 = partner[m0] as usize;
-                                let r2 = r_of(m0, m1);
-                                if let Some((fa, fb)) = crate::morphology::segment_collision(
-                                    nodes[n0].body.position,
-                                    nodes[n1].body.position,
-                                    r1,
-                                    nodes[m0].body.position,
-                                    nodes[m1].body.position,
-                                    r2,
-                                    strength,
-                                ) {
-                                    out.push((n0, fa));
-                                    out.push((n1, fb));
                                 }
                             }
                         }

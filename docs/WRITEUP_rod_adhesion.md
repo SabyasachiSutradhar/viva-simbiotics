@@ -1,9 +1,76 @@
 # Write-up: rod-rod adhesion (site bonds, harmonic field), rod drag and per-cap substrate bonds
 
-Change log for the biofilm-wrinkling work in `playground/biofilm_wrinkles/`
-and the engine changes it needed. Newest entries first. Every engine change
+Change log for the biofilm-wrinkling work, now in `playground/` (the
+scripts named `biofilm_bacillus_*.py`), and the engine changes it needed.
+Entries dated before 2026-12-03 name the folder the scripts were in then,
+`playground/biofilm_wrinkles/`. Newest entries first. Every engine change
 is opt-in: existing models (including `biofilm_bacillus_3DNutrient.py`) run
 exactly as before.
+
+---
+
+## 2026-12-14: rod contacts are found over body centres, not end caps (branch `validation-v2`)
+
+**Not opt-in; affects every model with rods longer than ~2.3 um of spine,
+including `biofilm_bacillus_SiteBonds_vivarium.py`.** Contacts that were
+silently absent now apply, so trajectories change.
+
+Two capsules touch when the closest points of their AXES are within
+`r_a + r_b`, and those points can lie anywhere along either rod - so a pair
+may overlap with all four end caps far apart. `capsule_collisions` looked
+for candidate partners in the NODE neighbour list, whose reach is set for
+contacts between single spheres. `ensure_grid` widens that reach to
+`lmax + max_d` (the correct bound: each rod's nearest cap is at most `L/2`
+from the contact, so `L_a/2 + 2r + L_b/2`), but only when the force list
+holds `Force::CapsuleCollisions`. `collisions_complete` runs the same pass
+(`world.rs`) while `Force::range` reports only `2 * max_radius`
+(`forces.rs`), so a `collisions_complete` model searched 1.8 um
+(`2 * 0.4 + PORT_NEIGHBOUR_SKIN`) instead of 5.6 um, and dropped every
+contact whose caps were further apart than that:
+
+| geometry (surface gap 0.7 um, r = 0.4) | nearest cap-cap | dropped once the spine passes |
+|---|---|---|
+| crossed at the midpoints | `sqrt(L^2/2 + 0.49)` | 2.35 um |
+| half-staggered parallel | `sqrt(L^2/4 + 0.49)` | 3.32 um |
+| sphere on a rod's middle | `sqrt(L^2/4 + 0.49)` | 3.32 um |
+| parallel and aligned, or tip-offset | 0.70 | never |
+
+The biofilm model's rods run from 2.0 um of spine at birth to about 4.4 um
+at division, so crossed and half-staggered contacts - the geometries a
+buckling colony is made of - were missing for much of each cell cycle,
+and the rods interpenetrated. F06 passes because it tests a 2.0 um spine,
+where the nearest caps are 1.58 um apart: inside the old reach by 0.22 um.
+The symptom that gives it away is that `PORT_NEIGHBOUR_SKIN`, documented as
+a speed knob no result depends on, changed the forces.
+
+`capsule_collisions` now finds its candidates in a grid over body CENTRES,
+as `rod_harmonic_adhesion` and the site-bond attachment pass already did:
+rods first, then (under `collisions_complete`) every node that is not part
+of a rod. The cell is `lmax + 2 r_max`, which is what the pair geometry
+asks for, and the node neighbour list is left alone, so no other force pays
+for the wider search.
+
+**Second fix in the same pass: periodic faces.** `segment_collision` and
+`point_segment_collision` take raw positions, so a pair straddling a
+periodic face was measured a whole box apart and never touched, even when
+the node list did offer the pair. Each partner is now placed in the rod's
+own periodic frame (`bounds.shortest_vector`) before the contact law runs,
+as `rodfield` does. `CentreGrid` wraps too: a periodic axis is cut into a
+whole number of cells, each at least the size asked for, so cell `n - 1`
+and cell `0` are neighbours across the face. That also closes the same hole
+in `rod_harmonic_adhesion` and in site-bond attachment, which used
+`CentreGrid` without wrapping.
+
+Tests: `crates/simbiotics-core/tests/capsule_reach.rs` (long staggered and
+crossed rods repel; a sphere at a long rod's midpoint is pushed off; rods
+touching across a periodic face repel; results do not depend on
+`PORT_NEIGHBOUR_SKIN`) and `rodfield::tests::centre_grid_wraps_across_periodic_faces`.
+
+| File | Change |
+|---|---|
+| `simbiotics-core/src/geometry.rs` | `capsule_collisions` searches a `CentreGrid` over rod and lone-node centres instead of the node neighbour list; partners are mapped into the rod's periodic frame before the contact law. |
+| `simbiotics-core/src/rodfield.rs` | `CentreGrid` takes `&Bounds` and wraps on periodic axes (per-axis cell size and cell count). |
+| `simbiotics-core/src/sitebonds.rs` | `CentreGrid::new` call updated for the new signature (attachment now wraps too). |
 
 ---
 

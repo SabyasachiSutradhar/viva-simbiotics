@@ -519,7 +519,7 @@ impl World {
             .enumerate()
             .map(|(k, (_, b))| (k as u32, bounds.into_bounds(b.centre())))
             .collect();
-        let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax + params.range, &items);
+        let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax + params.range, &items, bounds);
         let nth = if present.len() < 1024 {
             1
         } else {

@@ -35,6 +35,7 @@
 //! rod-centre grid used to find candidate pairs; the world-level pass lives
 //! in `world.rs` (`rod_harmonic_adhesion`).
 
+use crate::boundary::Bounds;
 use crate::vec3::{self, V3};
 
 /// Parameters of `rod_harmonic_adhesion`.
@@ -199,7 +200,12 @@ pub fn split(f: V3, s: f64) -> (V3, V3) {
 /// within `L_a/2 + L_b/2 + r_a + r_b + range` <= `cell`, so with cells of
 /// that size every candidate of a rod is in its own or the 26 adjacent cells.
 pub struct CentreGrid {
-    cell: f64,
+    /// Cell size per axis: the size asked for, except on a periodic axis,
+    /// where it is widened so a whole number of cells spans the box.
+    cell: [f64; 3],
+    /// Cells per axis on a PERIODIC axis, so the search wraps across the
+    /// face; 0 on an axis that does not wrap.
+    wrap: [i64; 3],
     /// (cell key, item), sorted by key then item
     entries: Vec<(i64, u32)>,
 }
@@ -207,8 +213,39 @@ pub struct CentreGrid {
 impl CentreGrid {
     const BITS: i64 = 21; // 2^21 cells per axis, ample for any box
 
-    fn coord(&self, x: f64) -> i64 {
-        (x / self.cell).floor() as i64
+    /// Cell size and wrap count per axis. A periodic axis is cut into a
+    /// whole number `n` of cells, each at least `cell` wide, so cell `n - 1`
+    /// and cell `0` really are neighbours across the face: the box is then
+    /// an exact multiple of the cell size, and `floor(x / cell) mod n` is
+    /// the periodic cell index whatever the parity of `n`. An axis under
+    /// three cells wide collapses to one cell, which simply makes every
+    /// body on it a candidate - what the geometry says anyway.
+    fn layout(cell: f64, bounds: &Bounds) -> ([f64; 3], [i64; 3]) {
+        let size = bounds.size();
+        let (mut c, mut wrap) = ([cell; 3], [0i64; 3]);
+        for i in 0..3 {
+            if !bounds.is_periodic(i) {
+                continue;
+            }
+            let n = (size[i] / cell).floor() as i64;
+            if n < 3 {
+                c[i] = size[i].max(1e-9);
+                wrap[i] = 1;
+            } else {
+                c[i] = size[i] / n as f64;
+                wrap[i] = n;
+            }
+        }
+        (c, wrap)
+    }
+
+    fn coord(&self, axis: usize, x: f64) -> i64 {
+        let c = (x / self.cell[axis]).floor() as i64;
+        if self.wrap[axis] > 0 {
+            c.rem_euclid(self.wrap[axis])
+        } else {
+            c
+        }
     }
 
     fn key(c: [i64; 3]) -> i64 {
@@ -217,28 +254,52 @@ impl CentreGrid {
         (((c[0] + off) & m) << (2 * Self::BITS)) | (((c[1] + off) & m) << Self::BITS) | ((c[2] + off) & m)
     }
 
+    /// The distinct cell coordinates to probe on `axis` around `c`: `c - 1`,
+    /// `c`, `c + 1`, wrapped on a periodic axis and with repeats dropped (a
+    /// box one or two cells wide wraps several offsets onto one cell).
+    fn probes(&self, axis: usize, c: i64) -> ([i64; 3], usize) {
+        let (mut out, mut k) = ([0i64; 3], 0usize);
+        for d in -1..=1 {
+            let v = if self.wrap[axis] > 0 {
+                (c + d).rem_euclid(self.wrap[axis])
+            } else {
+                c + d
+            };
+            if !out[..k].contains(&v) {
+                out[k] = v;
+                k += 1;
+            }
+        }
+        (out, k)
+    }
+
     /// Build from `(item, centre)` pairs.
-    pub fn new(cell: f64, items: &[(u32, V3)]) -> Self {
+    pub fn new(cell: f64, items: &[(u32, V3)], bounds: &Bounds) -> Self {
+        let (cell, wrap) = Self::layout(cell.max(1e-9), bounds);
         let mut g = CentreGrid {
-            cell: cell.max(1e-9),
+            cell,
+            wrap,
             entries: Vec::with_capacity(items.len()),
         };
         for &(i, p) in items {
-            let c = [g.coord(p[0]), g.coord(p[1]), g.coord(p[2])];
+            let c = [g.coord(0, p[0]), g.coord(1, p[1]), g.coord(2, p[2])];
             g.entries.push((Self::key(c), i));
         }
         g.entries.sort_unstable();
         g
     }
 
-    /// Items in the 27 cells around `p` (including the item at `p` itself).
+    /// Items in the (up to) 27 cells around `p`, including the item at `p`
+    /// itself, wrapping across periodic faces.
     pub fn near(&self, p: V3, out: &mut Vec<u32>) {
         out.clear();
-        let c = [self.coord(p[0]), self.coord(p[1]), self.coord(p[2])];
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                for dz in -1..=1 {
-                    let k = Self::key([c[0] + dx, c[1] + dy, c[2] + dz]);
+        let (px, nx) = self.probes(0, self.coord(0, p[0]));
+        let (py, ny) = self.probes(1, self.coord(1, p[1]));
+        let (pz, nz) = self.probes(2, self.coord(2, p[2]));
+        for &x in &px[..nx] {
+            for &y in &py[..ny] {
+                for &z in &pz[..nz] {
+                    let k = Self::key([x, y, z]);
                     let lo = self.entries.partition_point(|e| e.0 < k);
                     for e in &self.entries[lo..] {
                         if e.0 != k {
@@ -457,7 +518,7 @@ impl World {
             .collect();
         // two rods within `cutoff` have centres within
         // L_a/2 + L_b/2 + r_a + r_b + cutoff <= the cell size
-        let grid = CentreGrid::new(lmax + 2.0 * rmax + cutoff, &items);
+        let grid = CentreGrid::new(lmax + 2.0 * rmax + cutoff, &items, bounds);
         let nth = if rods.len() < 1024 {
             1
         } else {
@@ -700,12 +761,36 @@ mod tests {
             (3, [10.1, 0.0, 0.0]),  // two cells away
             (4, [-1e3, 0.0, 0.0]),  // far, negative coordinates
         ];
-        let g = CentreGrid::new(5.0, &items);
+        let g = CentreGrid::new(5.0, &items, &Bounds::centred([1e6; 3]));
         let mut out = Vec::new();
         g.near([0.0, 0.0, 0.0], &mut out);
         out.sort_unstable();
         assert_eq!(out, vec![0, 1, 2]);
         g.near([-1e3, 0.0, 0.0], &mut out);
         assert_eq!(out, vec![4]);
+    }
+
+    /// On a periodic axis the search wraps: a body just inside one face is a
+    /// candidate of a body just inside the opposite face.
+    #[test]
+    fn centre_grid_wraps_across_periodic_faces() {
+        use crate::boundary::BoundaryKind;
+        let mut b = Bounds::centred([60.0, 60.0, 60.0]);
+        b.kinds[0] = [BoundaryKind::Cyclical; 2];
+        let items = [
+            (0u32, [29.5, 0.0, 0.0]),  // just inside the +x face
+            (1u32, [-29.5, 0.0, 0.0]), // just inside the -x face, 1 um away
+            (2u32, [0.0, 0.0, 0.0]),   // the middle of the box, cells away
+        ];
+        let g = CentreGrid::new(5.0, &items, &b);
+        let mut out = Vec::new();
+        g.near([29.5, 0.0, 0.0], &mut out);
+        out.sort_unstable();
+        assert!(out.contains(&1), "the wrapped neighbour is missing: {out:?}");
+        assert!(!out.contains(&2), "the far body should not be a candidate: {out:?}");
+        // the same box with solid faces does NOT wrap
+        let g = CentreGrid::new(5.0, &items, &Bounds::centred([60.0; 3]));
+        g.near([29.5, 0.0, 0.0], &mut out);
+        assert!(!out.contains(&1), "a solid face must not wrap: {out:?}");
     }
 }
