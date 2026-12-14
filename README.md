@@ -8,7 +8,8 @@ Python `Process` classes, YAML composites, and a vivarium-workbench workspace of
 studies.
 
 - Engine validation, one composite per process and force: [`Validation/`](Validation/)
-- Current biofilm model: [`playground/biofilm_wrinkles/biofilm_bacillus_SiteBonds_Ridges.py`](playground/biofilm_wrinkles/biofilm_bacillus_SiteBonds_Ridges.py)
+- Current biofilm model (agar plate, rods, site bonds, as a Vivarium composite): [`playground/biofilm_bacillus_SiteBonds_vivarium.py`](playground/biofilm_bacillus_SiteBonds_vivarium.py)
+- Goal, port structure, base and updated modules, biofilm toy model: [`docs/Overview/viva_simbiotics_overview.pdf`](docs/Overview/viva_simbiotics_overview.pdf)
 - How it was built and how to run it: [`docs/TUTORIAL.md`](docs/TUTORIAL.md)
 - What is ported, module by module: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - Model format (spec) reference: [`docs/SPEC.md`](docs/SPEC.md)
@@ -44,12 +45,16 @@ crates/simbiotics-core/   pure Rust engine (no dependencies)
 crates/simbiotics-py/     pyo3 bindings -> viva_simbiotics.simbiotics_core
 viva_simbiotics/
   schema.py               spec dict / model file -> Rust World
-  processes/              SimbioticsProcess, MixingController
+  processes/              SimbioticsProcess, MonodKinetics, NutrientDiffusion,
+                          PlateNutrientEPS, MixingController, WholeCellBridge
   core.py                 build_core(): registers the processes
   composites/             stress_test, colony_growth, stress_test_controlled, coaggregation
-tests/                    pytest: bindings, schema, process, composites
+tests/                    pytest: bindings, schema, process, composites, nutrient, whole cell
+Validation/               one composite per process and force, base and updated modes
+playground/               research scripts, including the agar-plate biofilm model
 workspace/                studies + investigations (vivarium-workbench)
-docs/                     TUTORIAL.md, ROADMAP.md, SPEC.md
+docs/                     Overview/, Method/, TUTORIAL.md, ROADMAP.md, SPEC.md,
+                          PORT_COVERAGE.md, diagrams/
 ```
 
 ## Quick start (macOS)
@@ -60,7 +65,7 @@ cargo run -p simbiotics-core --release --example run_model -- \
     crates/simbiotics-core/tests/data/models/coaggregation.json 10 2 out/
 uv venv -p 3.12 .venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
-maturin develop --release -m crates/simbiotics-py/Cargo.toml
+maturin develop --release           # from the repository ROOT: builds viva_simbiotics.simbiotics_core
 pytest -q                                             # bindings, process, composites
 ```
 
