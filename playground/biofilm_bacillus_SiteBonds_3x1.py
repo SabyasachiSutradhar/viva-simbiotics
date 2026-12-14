@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """
-VARIANT: updated mode (overdamped physics), 3 sites x 1 slot per site.
+VARIANT: updated mode (overdamped physics), 2 sites x 1 slot per site
+(SITES = 2 below: the two end caps, no middle site). The '3x1' in the
+file name is the name this tuning run was started under.
 Standalone: edit the constants below, then run it.
     .venv/bin/python playground/biofilm_bacillus_SiteBonds_3x1.py
-biofilm_bacillus_SiteBonds.py run as a VIVARIUM (process-bigraph) COMPOSITE.
-
-Same model, parameters and figures as biofilm_bacillus_SiteBonds.py, but the
-loop that called the engine directly is replaced by a composite of two
-processes wired through stores:
+The agar-plate biofilm toy model, run as a VIVARIUM (process-bigraph)
+COMPOSITE of two processes wired through stores:
 
     simbiotics  SimbioticsProcess (Process, interval CONTROL_DT): the Rust
                 World - rods, collisions, site_adhesion bonds, substrate
@@ -26,23 +25,18 @@ script advances the composite with Composite.run(CONTROL_DT) and only READS
 the stores (and, at the end, the World's bond points) for figures and
 animations.
 
-bacillus_ridges.mp4 here shows the SMOOTHED top-surface height on the left
-(the dome kept) and, on the right as before, the smoothed height with the
-dome removed.
+bacillus_ridges.mp4 shows the SMOOTHED top-surface height on the left (the
+colony dome kept) and, on the right, the same height with the dome removed.
 
-Everything below the parameters is the original description.
-
-Derived from biofilm_bacillus_SiteBonds_EPSColor.py. Differences:
-  * nutrient: one plate-wide pool instead of a per-patch reservoir (glucose
-    mixes across a ~60 um colony in r^2/D ~ 6 s, faster than CONTROL_DT), and
-    the height fall-off is offset by the rod radius, so the bottom layer sees
-    the full agar level;
-  * parameters chosen for a sharp soft/stiff step between layers
-    (DECAY 0.4 um, SITE_RANGE 0.8 um, CELL_SPRING_K 2, F0 0.5);
+Model choices worth naming:
+  * nutrient: one plate-wide pool, not a per-patch reservoir (glucose mixes
+    across a ~60 um colony in r^2/D ~ 6 s, faster than CONTROL_DT), and the
+    height fall-off is offset by the rod radius, so the bottom layer sees the
+    full agar level;
   * each cell grows at its own rate (factor drawn at birth, GROWTH_CV), so
     divisions do not run in lockstep on the uniform plate;
-  * an animation of the top-surface height with the colony dome removed,
-    and ring spectra testing for a preferred ridge spacing.
+  * an animation of the top-surface height with the colony dome removed, and
+    ring spectra testing for a preferred ridge spacing.
 
 MODEL
 -----
@@ -129,8 +123,10 @@ ANIM = OUT / "animations"
 # --- cells -------------------------------------------------------------------
 R_ROD = 0.4              # um, rod radius
 L_BIRTH = 2.0            # um, spine length at birth (2.8 um end to end)
-DT = 0.025                # s, engine timestep (updated mode needs < 0.025 s:
-                         # drag 5.0 per cap over the spine spring 200)
+DT = 0.025                # s, engine timestep. Updated mode refuses a step at
+                         # or above gamma_min / k_max; here that is the end-cap
+                         # drag 6.69 pN s/um over the spine spring 200, so
+                         # 0.0334 s. The loader prints the limit if it is passed.
 
 # --- nutrient ----------------------------------------------------------------
 N0 = 1.0                 # agar nutrient level at t = 0
@@ -174,14 +170,14 @@ MAX_SUB_BONDS_PER_CAP = 1
 
 # --- other mechanics ---------------------------------------------------------
 COLLISION_K = 100.0
-# Previous values (Newtonian engine), kept for reference:
-#   DRAG = 5.0, ROD_DRAG_FACTOR = 1.3, BROWNIAN = 0.2, GRAVITY = 0.1 + 6.9e-4
 # --- dynamics block ("mode": "updated") --------------------------------------
-VISCOSITY = 1.0         # pN s/um^2 (water 0.001). Chosen so a rod end cap's
-                         # drag along the axis is 5.0, as DRAG was; across the
-                         # axis it is 6.1 (slender-body ratio 1.22, was 1.3)
-TEMPERATURE = 0     # K, thermal noise (D along a rod ~ 4e-4 um^2/s)
-GRAVITY = 0.002+6.9e-4   # the old push per unit mass (not real gravity); it is
+VISCOSITY = 1.0         # pN s/um^2 (water 0.001). Chosen so a rod end
+                         # cap's drag along the axis is 5.0 pN s/um; across
+                         # the axis it is 6.1 (slender-body ratio 1.22)
+TEMPERATURE = 0     # K, thermal noise (0 switches it off; at
+                         # 298.15 K, D along a rod is ~4e-4 um^2/s)
+GRAVITY = 0.002+6.9e-4   # pN/um^3: the downward push per unit VOLUME used
+                         # here (not real gravity);
 DELTA_RHO = GRAVITY / 9.81e-6   # expressed as an effective density difference
                          # (kg/m^3) so the downward force per volume is the same
 

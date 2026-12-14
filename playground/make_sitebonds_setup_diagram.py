@@ -166,16 +166,20 @@ def panel_side(ax):
     # forces
     g = (0.6, 4.8)
     arrow(ax, g, (0.6, 4.1), color="0.1", lw=2)
-    ax.text(0.8, 4.45, f"GRAVITY = {M.GRAVITY:.4g} pN/µm³\n× cell volume, downward",
+    ax.text(0.8, 4.45,
+            f"buoyant weight Δρ·V·g = {M.GRAVITY:.4g} pN/µm³\n"
+            f"× cell volume, downward (Δρ = {M.DELTA_RHO:.4g} kg/m³)",
             fontsize=9.5, va="center")
     bx, by = 0.6, 3.75
     t = np.linspace(0, 1, 60)
     ax.plot(bx - 0.25 + 0.5 * t, by + 0.1 * np.sin(18 * t) - 0.2 + 0.4 * t,
             color="0.25", lw=1.2)
-    ax.text(bx + 0.4, by, f"Brownian kick ±B/√dt per node, B = {M.BROWNIAN:g}",
+    ax.text(bx + 0.4, by,
+            f'"mode": "updated": overdamped, noise at {M.TEMPERATURE:g} K',
             fontsize=9.5, va="center")
     ax.text(bx + 0.4, by - 0.45,
-            f"drag {M.DRAG:g} along a rod, ×{M.ROD_DRAG_FACTOR:g} across",
+            f"drag from rod size at viscosity {M.VISCOSITY:g} pN·s/µm²\n"
+            "(slender body: along the axis, and more across it)",
             fontsize=9.5, va="center")
 
     # height axis (layers)

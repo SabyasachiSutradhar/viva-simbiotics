@@ -87,6 +87,11 @@ import numpy as np
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))            # the repo root
 
+from viva_simbiotics.processes.plate_nutrient_eps import (   # noqa: E402
+    eps_level as step_eps_level,
+    nutrient_at_height,
+)
+
 import matplotlib                                        # noqa: E402
 matplotlib.use("Agg")                 # headless: render to files, no window
 import matplotlib.pyplot as plt                          # noqa: E402
@@ -198,13 +203,13 @@ plt.rcParams.update({
 # =============================================================================
 def nutrient(y, y_floor, S):
     """Nutrient at centre height y: the plate level S, falling off with the
-    height above the bottom layer (centres at y_floor + R_ROD)."""
-    above = np.maximum(np.asarray(y) - y_floor - R_ROD, 0.0)
-    return S * np.exp(-above / DECAY)
+    height above the bottom layer (centres at y_floor + R_ROD). The formula
+    itself lives in the step, so the figure cannot drift from the run."""
+    return nutrient_at_height(y, S, y_floor, R_ROD, DECAY)
 
 
 def eps_level(monod):
-    return EPS_MIN_FRAC + (1 - EPS_MIN_FRAC) * (1 - monod) ** EPS_HILL
+    return step_eps_level(monod, EPS_MIN_FRAC, EPS_HILL)
 
 
 # =============================================================================
