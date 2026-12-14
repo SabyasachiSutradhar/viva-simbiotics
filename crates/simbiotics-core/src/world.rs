@@ -1593,7 +1593,22 @@ impl World {
             self.nodes[n as usize].species = parent.species;
             self.nodes[n as usize].multi = multi;
         }
+        // The EPS amount is extensive and splits like the mass, so both
+        // daughters keep the mother's surface DENSITY and therefore her shell
+        // thickness. Splitting the derived `eps_radius` instead would halve
+        // each daughter's capsule at every division; it is recomputed from the
+        // amount by `refresh_eps_shells` on the next step.
+        for k in [crate::capsule::AMOUNT, crate::capsule::RATE] {
+            if let Some(e) = daughter.property(k) {
+                daughter.set_property(k, e * (1.0 - ratio));
+            }
+        }
         let p = &mut self.agents[a];
+        for k in [crate::capsule::AMOUNT, crate::capsule::RATE] {
+            if let Some(e) = p.property(k) {
+                p.set_property(k, e * ratio);
+            }
+        }
         for (q, f) in p.chem.iter_mut().zip(p.chem_future.iter_mut()) {
             *q *= ratio;
             *f = *q;
@@ -1913,6 +1928,10 @@ impl World {
             return;
         }
         let dt = self.dt();
+        // Derive every cell's capsule thickness once, before any force reads
+        // it, so the shell the repulsion sees and the shell the bonds rest at
+        // are the same number within a step.
+        self.refresh_eps_shells();
         let k = self.constants.get("COLLISION_SPRING_CONSTANT");
         let elasticity = self.constants.get("COLLISION_ELASTICITY");
         // species_pairs tables follow the species list (added late via Python too)
@@ -2149,6 +2168,14 @@ impl World {
             )
         }) {
             self.capsule_collisions(fi, threads);
+        }
+        // Cells: the soft EPS capsule repulsion.
+        if let Some(fi) = self
+            .forces
+            .iter()
+            .position(|f| matches!(f, Force::EpsCapsule { .. }))
+        {
+            self.eps_capsule_repulsion(fi, threads);
         }
         // Rods: harmonic attraction field along the overlap.
         if let Some(fi) = self

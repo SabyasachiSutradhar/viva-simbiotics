@@ -209,6 +209,13 @@ pub enum Force {
     /// extra random numbers are drawn. `false` restores the earlier
     /// behaviour (isotropic noise with anisotropic drag).
     RodDragAnisotropy { perpendicular_factor: f64, scale_brownian: bool },
+    /// Port extension (not in Java): the EPS capsule, a soft shell of secreted
+    /// matrix around each cell. Thickness `r_max * s^h / (half^h + s^h)` where
+    /// `s` is the cell's `eps_amount` per unit of its own surface; the shell
+    /// both repels neighbours with the soft spring `stiffness` and sets the
+    /// rest length of their bonds, so cells sit a matrix thickness apart
+    /// instead of in contact. See `crate::capsule`.
+    EpsCapsule { r_max: f64, half: f64, hill: f64, stiffness: f64 },
 }
 
 /// What a pair force may read.
@@ -277,6 +284,7 @@ impl Force {
             Force::RodHarmonicAdhesion { .. } => "rod_harmonic_adhesion",
             Force::SiteAdhesion { .. } => "site_adhesion",
             Force::RodDragAnisotropy { .. } => "rod_drag_anisotropy",
+            Force::EpsCapsule { .. } => "eps_capsule",
         }
     }
 
@@ -318,6 +326,11 @@ impl Force {
             Force::SpeciesPairs { range, .. } => 2.0 * max_radius + range,
             Force::ChemicalAdhesion { range, .. } => 2.0 * max_radius + range,
             Force::EpsAdhesion { range, .. } => range,
+            // the capsule repulsion runs on its own body-centre
+            // grid, but the reach must still carry 2 * r_max or a
+            // capsule-only contact is lost the way cap-to-cap
+            // contacts were before the contact-search fix
+            Force::EpsCapsule { r_max, .. } => 2.0 * max_radius + 2.0 * r_max,
             _ => 0.0,
         }
     }
@@ -692,6 +705,36 @@ pub fn from_json_extra(name: &str, j: &crate::json::Json) -> Result<Force, Strin
             eps: j.f("eps", 1.0),
             max_bonds: j.f("max_bonds", 0.0).max(0.0) as usize,
         }),
+        "eps_capsule" => {
+            let r_max = j.f("r_max", j.f("r_eps_max", 0.0));
+            if r_max < 0.0 {
+                return Err("eps_capsule: 'r_max' (saturated shell thickness, um) must be >= 0".into());
+            }
+            let half = j.f("half", j.f("half_density", 1.0));
+            if half <= 0.0 {
+                return Err(
+                    "eps_capsule: 'half' (the EPS surface density at half the maximum \
+                     thickness) must be > 0"
+                        .into(),
+                );
+            }
+            let hill = j.f("hill", 1.0);
+            if hill <= 0.0 {
+                return Err("eps_capsule: 'hill' must be > 0".into());
+            }
+            let stiffness = j.f("stiffness", j.f("k", 1.0));
+            if stiffness < 0.0 {
+                return Err("eps_capsule: 'stiffness' (pN/um) must be >= 0".into());
+            }
+            if stiffness > CAPSULE_COLLISION_K {
+                return Err(format!(
+                    "eps_capsule: 'stiffness' {stiffness} is above the body contact stiffness \
+                     {CAPSULE_COLLISION_K}; EPS is a hydrated gel, far softer than the \
+                     envelope, and a shell this stiff would act as rigid armour instead"
+                ));
+            }
+            Ok(Force::EpsCapsule { r_max, half, hill, stiffness })
+        }
         _ => Err(format!("unknown force type '{name}'")),
     }
 }

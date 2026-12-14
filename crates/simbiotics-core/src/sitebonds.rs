@@ -207,6 +207,73 @@ impl SiteBody {
         }
     }
 
+    /// The length of the body's axis; 0 for a sphere.
+    pub fn spine_length(&self) -> f64 {
+        match *self {
+            SiteBody::Rod { d01, .. } => vec3::norm(d01),
+            SiteBody::Sphere { .. } => 0.0,
+        }
+    }
+
+    /// The soft capsule repulsion of this body against `other`, pushed onto
+    /// `out` as forces on **this** body's nodes only.
+    ///
+    /// Each body is visited in turn and computes its own side, so the pair is
+    /// symmetric without a shared accumulator. `other` is first mapped into
+    /// this body's periodic frame, so a pair touching across a cyclical face
+    /// is one contact rather than two bodies a box apart.
+    pub fn repel_from(
+        &self,
+        other: &SiteBody,
+        k: f64,
+        bounds: &crate::boundary::Bounds,
+        out: &mut Vec<(usize, V3)>,
+    ) {
+        use crate::morphology::{point_segment_collision, segment_collision};
+        let anchor = match *self {
+            SiteBody::Rod { p0, .. } => p0,
+            SiteBody::Sphere { p, .. } => p,
+        };
+        // `other`, re-expressed relative to `anchor`
+        let near = |p: V3| vec3::add(anchor, bounds.shortest_vector(p, anchor));
+        match (*self, *other) {
+            (SiteBody::Rod { n0, n1, p0, d01, r }, SiteBody::Rod { p0: q0, d01: e01, r: r2, .. }) => {
+                let b0 = near(q0);
+                if let Some((f0, f1)) =
+                    segment_collision(p0, vec3::add(p0, d01), r, b0, vec3::add(b0, e01), r2, k)
+                {
+                    out.push((n0, f0));
+                    out.push((n1, f1));
+                }
+            }
+            (SiteBody::Rod { n0, n1, p0, d01, r }, SiteBody::Sphere { p: q, r: r2, .. }) => {
+                // (force on the sphere, on n0, on n1) - keep the rod's share
+                if let Some((_, f0, f1)) =
+                    point_segment_collision(near(q), r2, p0, vec3::add(p0, d01), r, k)
+                {
+                    out.push((n0, f0));
+                    out.push((n1, f1));
+                }
+            }
+            (SiteBody::Sphere { n, p, r }, SiteBody::Rod { p0: q0, d01: e01, r: r2, .. }) => {
+                let b0 = near(q0);
+                if let Some((fs, _, _)) =
+                    point_segment_collision(p, r, b0, vec3::add(b0, e01), r2, k)
+                {
+                    out.push((n, fs));
+                }
+            }
+            (SiteBody::Sphere { n, p, r }, SiteBody::Sphere { p: q, r: r2, .. }) => {
+                let d = vec3::sub(p, near(q));
+                let dist = vec3::norm(d);
+                let overlap = r + r2 - dist;
+                if dist > 1e-12 && overlap > 0.0 {
+                    out.push((n, vec3::scale(k * overlap / dist, d)));
+                }
+            }
+        }
+    }
+
     /// The force `f` applied at site `j`, as forces on the body's nodes:
     /// the first `n` entries of the array.
     pub fn spread(&self, p: &Params, j: usize, f: V3) -> ([(usize, V3); 2], usize) {
@@ -285,6 +352,15 @@ impl World {
         if !ag.alive || ag.kind != AgentKind::Cell {
             return None;
         }
+        // The EPS capsule, if the model has one. This is the single hook for
+        // the whole bond side: `SiteBody` carries one radius, read only
+        // through `radius()`, and that one value already sets the bond rest
+        // length, the break range and the attachment-search radius. Adding
+        // the shell here therefore makes bonds rest at `R_eff_a + R_eff_b`
+        // (neighbours held apart by their matrix) instead of `r_a + r_b`
+        // (neighbours pulled into contact). Zero without an `eps_capsule`
+        // force, so nothing changes for a model that has none.
+        let shell = ag.property(crate::capsule::RADIUS).unwrap_or(0.0).max(0.0);
         if ag.rod.is_some() && ag.nodes.len() >= 2 {
             let (n0, n1) = (ag.nodes[0] as usize, ag.nodes[1] as usize);
             let p0 = nodes[n0].body.position;
@@ -294,14 +370,14 @@ impl World {
                 n1,
                 p0,
                 d01,
-                r: nodes[n0].body.radius(),
+                r: nodes[n0].body.radius() + shell,
             })
         } else if ag.nodes.len() == 1 {
             let n = ag.nodes[0] as usize;
             Some(SiteBody::Sphere {
                 n,
                 p: nodes[n].body.position,
-                r: nodes[n].body.radius(),
+                r: nodes[n].body.radius() + shell,
             })
         } else {
             None

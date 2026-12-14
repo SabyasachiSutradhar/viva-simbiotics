@@ -219,6 +219,43 @@ impl World {
         }
         Ok(self.inner.set_cell_eps_levels(&ids, &levels))
     }
+    /// Set the EPS **amount** of individual living cells: the quantity the
+    /// `eps_capsule` shell thickness is derived from, through the cell's EPS
+    /// per unit of its own surface. Distinct from `set_cell_eps_levels`,
+    /// which sets the 0-1 amplitude that `eps_adhesion` and the site-bond
+    /// attachment rate read. The amount splits with the mass at division, so
+    /// both daughters keep the mother's shell.
+    fn set_cell_eps_amounts(&mut self, ids: Vec<u64>, amounts: Vec<f64>) -> PyResult<usize> {
+        self.require_updated("set_cell_eps_amounts")?;
+        if ids.len() != amounts.len() {
+            return Err(err("ids and amounts must have the same length"));
+        }
+        Ok(self.inner.set_cell_eps_amounts(&ids, &amounts))
+    }
+    /// Set the EPS **synthesis rate** (amount per second) of individual
+    /// living cells. The engine integrates it into each cell's `eps_amount`
+    /// every step and splits the accumulated amount with the mass at
+    /// division, so a cell that divides between control intervals hands both
+    /// daughters the right share without the caller tracking it.
+    ///
+    /// Distinct from `set_cell_eps_rates`, which drives the `secretor`
+    /// behaviour that spawns free EPS particles.
+    fn set_cell_eps_synthesis_rates(&mut self, ids: Vec<u64>, rates: Vec<f64>) -> PyResult<usize> {
+        self.require_updated("set_cell_eps_synthesis_rates")?;
+        if ids.len() != rates.len() {
+            return Err(err("ids and rates must have the same length"));
+        }
+        Ok(self.inner.set_cell_eps_synthesis_rates(&ids, &rates))
+    }
+    /// The EPS amount of each living cell, in cell order.
+    fn cell_eps_amounts(&self) -> Vec<f64> {
+        self.inner.cell_eps_amounts()
+    }
+    /// The derived EPS shell thickness (um) of each living cell, in cell
+    /// order. Zero unless the model lists an `eps_capsule` force.
+    fn cell_eps_radii(&self) -> Vec<f64> {
+        self.inner.cell_eps_radii()
+    }
     /// The constant_growth rate (mass/s) of each cell, in cell order.
     fn cell_growth_rates(&self) -> Vec<f64> {
         self.inner.cell_growth_rates()

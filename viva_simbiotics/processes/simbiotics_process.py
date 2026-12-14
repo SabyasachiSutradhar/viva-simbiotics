@@ -51,6 +51,11 @@ Port semantics
 * ``cell_eps_rates`` input: ``{cell_id (str): rate}`` sets the ``eps_secretion``
   rate (inert volume/s) of individual cells, so an EPS model outside Simbiotics
   controls how much matrix each cell lays down (EPS as discrete particles).
+* ``cell_eps_synthesis_rates`` input: ``{cell_id (str): rate}`` sets each
+  cell's EPS *amount* synthesis rate, which the engine integrates into the
+  ``eps_capsule`` shell and splits with the mass at division. Distinct from
+  ``cell_eps_rates`` above: that one spawns free EPS particles, this one
+  thickens the cell's own capsule.
 * ``cell_eps_levels`` input: ``{cell_id (str): level}`` sets each cell's
   ``eps_level``, the factor ``eps_adhesion`` / ``site_adhesion`` scale bond
   strength and rate by (e.g. from ``PlateNutrientEPS``). Applied every update;
@@ -128,6 +133,7 @@ class SimbioticsProcess(Process):
             "divide_cells": "map[float]",             # {"17": 0.5, ...} mother id -> volume ratio kept
             "cell_eps_rates": "map[float]",           # {"17": 0.02, ...} per cell id, inert volume per second
             "cell_eps_levels": "map[float]",          # {"17": 0.6, ...} per cell id, eps_level (eps_/site_adhesion)
+            "cell_eps_synthesis_rates": "map[float]", # {"17": 1e-4, ...} per cell id, EPS amount per second (eps_capsule)
             "cell_secretion_rates": "map[float]",     # {"17": 1.0, ...} per cell id, quantity per second into the field
         }
 
@@ -234,6 +240,10 @@ class SimbioticsProcess(Process):
         levels = state.get("cell_eps_levels") or {}
         if levels:
             self.world.set_cell_eps_levels([int(k) for k in levels], [float(v) for v in levels.values()])
+        synth = state.get("cell_eps_synthesis_rates") or {}
+        if synth:
+            self.world.set_cell_eps_synthesis_rates(
+                [int(k) for k in synth], [float(v) for v in synth.values()])
         per_cell = state.get("cell_growth_rates") or {}
         if per_cell:
             self.world.set_cell_growth_rates([int(k) for k in per_cell], [float(v) for v in per_cell.values()])

@@ -30,12 +30,47 @@ def test_rates_and_eps_follow_height():
     n = np.array([1.0, np.exp(-1.6 / c["decay"])])          # S = 1 at t = 0
     monod = n / (c["ks"] + n)
     assert out["plate_level"] == pytest.approx(1.0)
-    assert [out["cell_growth_rates"][k] for k in ("1", "2")] == pytest.approx(c["mu_max"] * monod)
     eps = c["eps_min_frac"] + (1 - c["eps_min_frac"]) * (1 - monod)
     assert out["cell_eps"] == pytest.approx(eps)
     assert out["cell_eps_levels"]["2"] > out["cell_eps_levels"]["1"]   # upper layer stiffer
-    # the plate pays for the biomass made over control_dt
-    assert s.left == pytest.approx(100.0 - c["mu_max"] * monod.sum() * 10.0)
+    # EPS is a diversion of uptake, so growth is what is left after matrix
+    uptake = c["mu_max"] * monod
+    assert [out["cell_growth_rates"][k] for k in ("1", "2")] == pytest.approx((1 - eps) * uptake)
+    assert [out["cell_eps_synthesis_rates"][k] for k in ("1", "2")] == pytest.approx(eps * uptake)
+    # the plate pays for the UPTAKE, which is the same whether the carbon
+    # ends up as biomass or as matrix
+    assert s.left == pytest.approx(100.0 - uptake.sum() * 10.0)
+
+
+def test_carbon_is_conserved_between_growth_and_matrix():
+    """The whole point of the diversion: growth + matrix = uptake, cell by
+    cell, so making matrix never creates carbon the plate did not lose."""
+    s = step()
+    out = s.update({"time": 0.0, "agent_ids": ["1", "2", "3"],
+                    "agent_ends": rods([R, R + 1.0, R + 3.0]),
+                    "agent_masses": [1.0, 2.0, 0.5]})
+    drawn = (100.0 - s.left) / 10.0          # control_dt = 10 s
+    made = sum(out["cell_growth_rates"].values()) + sum(out["cell_eps_synthesis_rates"].values())
+    assert made == pytest.approx(drawn)
+
+
+def test_synthesis_peaks_at_intermediate_stress():
+    """A well-fed cell diverts little; a wholly starved one has nothing to
+    divert. So the absolute synthesis rate is non-monotone in height, even
+    though the diverted FRACTION rises all the way up."""
+    heights = [R + h for h in np.linspace(0.0, 12.0, 60)]
+    ids = [str(i) for i in range(len(heights))]
+    s = step(decay=1.0)
+    out = s.update({"time": 0.0, "agent_ids": ids, "agent_ends": rods(heights),
+                    "agent_masses": [1.0] * len(heights)})
+    synth = np.array([out["cell_eps_synthesis_rates"][i] for i in ids])
+    frac = np.array([out["cell_eps_levels"][i] for i in ids])
+    # the fraction rises monotonically with height
+    assert np.all(np.diff(frac) > 0)
+    # the rate does not: it rises, peaks inside the range, then falls away
+    peak = int(np.argmax(synth))
+    assert 0 < peak < len(heights) - 1, f"peak at the edge: {peak}"
+    assert synth[-1] < 0.25 * synth[peak], "a starved cell should barely secrete"
 
 
 def test_repeat_call_at_same_time_draws_nothing():

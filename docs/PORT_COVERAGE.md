@@ -134,6 +134,7 @@ These exist only in Rust. `"mode": "base"` refuses all of them, naming the one u
 | `rod_harmonic_adhesion` | Harmonic attraction along whole rods |
 | `rod_drag_anisotropy` | Different drag along and across a rod (Newtonian engine) |
 | `eps_adhesion`, `EPS_BONDS_TO_CELLS` | EPS-mediated cell bonds |
+| `eps_capsule` | A soft shell of secreted matrix around each cell, setting both the standoff between neighbours and the rest length of their bonds |
 | `chemical_adhesion`, `species_pairs`, `wall_repulsion` | Extra pair forces |
 | `random_death` | Death at a constant rate |
 | `constant_growth` with `specific` | Growth rate per unit mass (needed for Monod growth) |

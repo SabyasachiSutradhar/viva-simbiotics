@@ -280,6 +280,13 @@ pub fn check_stability(w: &World) -> Result<(), String> {
                 strength.abs() / range,
                 "chemical_adhesion strength / range".into(),
             )),
+            Force::EpsCapsule { stiffness, .. } => {
+                // a linear soft spring in the capsule overlap: the slope IS
+                // the stiffness, which is why the shell was given a bounded
+                // piecewise-linear law rather than a Lennard-Jones one whose
+                // curvature has no finite maximum to report here
+                springs.push((stiffness.abs(), "eps_capsule stiffness".into()));
+            }
             Force::EpsAdhesion { strength, lambda, hill, .. } => {
                 // F = strength * (e_i + e_j) * K^h / (K^h + r^h), K = lambda/2,
                 // eps_level <= 1 so the amplitude is at most 2 * strength. The

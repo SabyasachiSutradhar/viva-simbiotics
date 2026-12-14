@@ -23,6 +23,7 @@ pub mod adhesion;
 pub mod agent;
 pub mod behaviour;
 pub mod boundary;
+pub mod capsule;
 pub mod chemistry;
 pub mod constants;
 pub mod devices;

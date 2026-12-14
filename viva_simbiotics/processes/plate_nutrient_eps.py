@@ -11,9 +11,20 @@ sets what the engine uses over the next interval:
     monod_i    = n_i / (ks + n_i)
     mu_i       = mu_max * monod_i * f_i                    f_i ~ N(1, growth_cv), clipped 0.5-1.5,
                                                            redrawn when the cell divides
-    rate_i     = mu_i * m_i                                -> cell_growth_rates (mass/s)
+    uptake_i   = mu_i * m_i                                carbon the cell takes up (mass/s)
     eps_i      = eps_min + (1 - eps_min) (1 - monod_i)^eps_hill  -> cell_eps_levels
-    left      -= sum_i rate_i * dt                        biomass the cells will make
+    rate_i     = (1 - eps_i) * uptake_i                    -> cell_growth_rates (mass/s)
+    synth_i    = eps_i * uptake_i                          -> cell_eps_synthesis_rates
+    left      -= sum_i uptake_i * dt                       one budget: what the cells take up
+
+``eps_i`` is a *fraction diverted*, not an independent demand: a cell spends
+``eps_i`` of its uptake on matrix and the rest on biomass, so carbon is
+conserved and the plate empties at the same rate whether or not the colony
+makes matrix. The synthesis rate therefore peaks at intermediate stress and
+falls to zero at both ends - a well-fed cell diverts little, and a wholly
+starved cell has nothing to divert. The capsule still thickens in starvation,
+because the shell is derived from EPS per unit surface and a cell that is not
+growing is not diluting it (see ``simbiotics_core::capsule``).
 
 y_i is the height of the rod centre (mean of its two end caps). A cell whose
 mass falls below ``division_drop`` of its last value has divided (the mother
@@ -32,6 +43,7 @@ Ports
 inputs:  time, agent_ids, agent_ends, agent_masses   (SimbioticsProcess, emit_detail on)
 outputs: cell_growth_rates {id: mass/s}            -> SimbioticsProcess
          cell_eps_levels   {id: level}             -> SimbioticsProcess
+         cell_eps_synthesis_rates {id: amount/s}   -> SimbioticsProcess (eps_capsule)
          plate_level       S at this time, before this interval's draw
          cell_eps          [level, ...] in agent_ids order, for analysis
 """
@@ -70,6 +82,10 @@ class PlateNutrientEPS(Step):
         "y_floor": {"_type": "float", "_default": -25.0},       # um, agar height
         "eps_min_frac": {"_type": "float", "_default": 0.01},
         "eps_hill": {"_type": "float", "_default": 1.0},
+        # amount of EPS made per unit of diverted carbon. 1.0 keeps the
+        # capsule's `half` parameter in the same units as biomass; raise or
+        # lower it to rescale matrix yield without touching the diversion.
+        "eps_yield": {"_type": "float", "_default": 1.0},
         "growth_cv": {"_type": "float", "_default": 0.15},
         "division_drop": {"_type": "float", "_default": 0.7},
         "control_dt": {"_type": "float", "_default": 20.0},     # s, the FIRST step only;
@@ -95,7 +111,8 @@ class PlateNutrientEPS(Step):
                 "agent_ends": "each rod's two end-cap positions (um)",
                 "agent_masses": "cell masses (engine mass units)",
                 "cell_growth_rates": "per-cell growth rate (mass/s) for the next interval",
-                "cell_eps_levels": "per-cell EPS level (dimensionless, 0-1)",
+                "cell_eps_levels": "per-cell EPS level, also the fraction of uptake diverted to matrix (dimensionless, 0-1)",
+                "cell_eps_synthesis_rates": "per-cell EPS synthesis rate (amount/s) for the next interval",
                 "plate_level": "plate nutrient level S (dimensionless, n0 at t = 0)",
                 "cell_eps": "EPS level per cell in agent_ids order (dimensionless)",
             },
@@ -116,6 +133,7 @@ class PlateNutrientEPS(Step):
     def outputs(self):
         return {"cell_growth_rates": "overwrite[map[float]]",
                 "cell_eps_levels": "overwrite[map[float]]",
+                "cell_eps_synthesis_rates": "overwrite[map[float]]",
                 "plate_level": "overwrite[float]",
                 "cell_eps": "overwrite[list]"}
 
@@ -145,15 +163,22 @@ class PlateNutrientEPS(Step):
         S = self.level
         if not ids:
             upd = {"cell_growth_rates": {}, "cell_eps_levels": {},
-                   "plate_level": S, "cell_eps": []}
+                   "cell_eps_synthesis_rates": {}, "plate_level": S, "cell_eps": []}
         else:
             ends = np.array(state["agent_ends"], dtype=float).reshape(-1, 2, 3)
             y = 0.5 * (ends[:, 0, 1] + ends[:, 1, 1])
             mass = np.asarray(state["agent_masses"], dtype=float)
             n = nutrient_at_height(y, S, c["y_floor"], c["r_rod"], c["decay"])
             monod = n / (c["ks"] + n)
-            rate = c["mu_max"] * monod * self._factors(ids, mass) * mass
+            uptake = c["mu_max"] * monod * self._factors(ids, mass) * mass
             eps = eps_level(monod, c["eps_min_frac"], c["eps_hill"])
+            # EPS is a DIVERSION of uptake, not a second draw on the plate:
+            # matrix and biomass come from the same carbon, so a cell that
+            # spends eps_i of its uptake on matrix grows by the rest. Charging
+            # synthesis separately would let a starving colony make matrix out
+            # of carbon it never took up.
+            synth = eps * uptake * c["eps_yield"]
+            rate = (1.0 - eps) * uptake
             # Draw against the time that has actually passed since the last
             # call, not a configured constant: `control_dt` had to be kept
             # equal to the SimbioticsProcess interval by hand, and a mismatch
@@ -162,9 +187,12 @@ class PlateNutrientEPS(Step):
             dt = c["control_dt"]
             if self._last_time is not None and t > self._last_time:
                 dt = t - self._last_time
-            self.left = max(self.left - float(rate.sum()) * dt, 0.0)
+            # the draw is the UPTAKE, which is what left the plate; how the
+            # cells split it between biomass and matrix is their business
+            self.left = max(self.left - float(uptake.sum()) * dt, 0.0)
             upd = {"cell_growth_rates": dict(zip(ids, rate.tolist())),
                    "cell_eps_levels": dict(zip(ids, eps.tolist())),
+                   "cell_eps_synthesis_rates": dict(zip(ids, synth.tolist())),
                    "plate_level": S, "cell_eps": eps.tolist()}
             alive = set(ids)
             for d in (self.factor, self.last_mass):

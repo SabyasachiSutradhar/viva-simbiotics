@@ -187,6 +187,7 @@ pub fn force(type_name: &str) -> Option<&'static [&'static str]> {
             "form_interval",
         ],
         "rod_drag_anisotropy" => &["perpendicular_factor", "scale_brownian"],
+        "eps_capsule" => &["r_max", "r_eps_max", "half", "half_density", "hill", "stiffness", "k"],
         "eps_adhesion" => &["range", "strength", "constant", "lambda", "hill", "eps", "max_bonds"],
         _ => return None,
     })

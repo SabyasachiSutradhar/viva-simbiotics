@@ -103,6 +103,7 @@ pub const BASE_FORBIDDEN_FORCES: &[&str] = &[
     "rod_drag_anisotropy",
     "eps_adhesion",
     "chemical_adhesion",
+    "eps_capsule",
 ];
 
 /// Forces an updated model may not use: drag, noise and gravity come from the
