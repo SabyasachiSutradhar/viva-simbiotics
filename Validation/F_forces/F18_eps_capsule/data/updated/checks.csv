@@ -1,0 +1,27 @@
+check,detail,result
+1a separation follows 2r + 2 r_eps(E/A),max |measured - predicted| = 9.87e-08 um over sigma 0.05..200,PASS
+"1b the shell approaches r_max, with the Hill tail the law predicts","d(sigma = 200) = 1.39406 um, short of the 2(r + r_max) = 1.400 asymptote by 5.94e-03 (predicted 5.94e-03)",PASS
+1c separation is strictly increasing in EPS,17/17 steps up,PASS
+"1d sigma recovered from the separation, below saturation",max relative error 0.00% for sigma <= half,PASS
+1e the inversion holds across the whole sweep at engine precision,max relative error 1.11e-05 over sigma 0.05..200 (d resolved to 1e-07 um),PASS
+2a quasi-static: d(t) follows the shell as it is laid down,"max |measured - predicted| = 1.45e-03 um over 600 s, within the 2 tau d(d)/dt = 5.99e-03 relaxation lag (synthesis timescale 300 s = 199 tau)",PASS
+2b secretion from contact pushes the pair apart monotonically,d: 0.8000 -> 1.1998 um,PASS
+2c the quasi-static reading has a stated limit: fast synthesis lags,"lag 7.78e-02 um at a 3 s synthesis timescale (2.0 tau), 54x the quasi-static error",PASS
+3a repulsion and bond rest length agree,pushed out 1.39406 vs pulled in 1.39406 um (difference 6.73e-08),PASS
+3b and both sit at R_eff_a + R_eff_b,predicted 1.39406 um,PASS
+"3c the capsule is what makes room: no shell, bonds pull to contact",bare 0.8000 um vs capsuled 1.3941 um,PASS
+"4a separation is the SUM of the two shells, not twice one","three asymmetric pairs, each within tolerance",PASS
+5a positive control: the same measurement DOES see a body of radius r + r_max,"v(r) = 3.4880e-08 vs v(r + r_max) = 1.0682e-07 um/s (+206%, v ~ r^2)",PASS
+5b a saturated shell does not change the sedimentation speed,3.488000999e-08 vs 3.488000999e-08 um/s (relative 0.0e+00),PASS
+5c positive control: diffusion DOES see a body of radius r + r_max,"D(r) = 5.6476e-04 vs D(r + r_max) = 3.2272e-04 um^2/s (-43%, D ~ 1/r)",PASS
+5d a saturated shell does not change the diffusion coefficient,D = 5.647637029e-04 vs 5.647637029e-04 um^2/s,PASS
+5e and D is still kT/gamma for the BARE radius,measured 5.6476e-04 vs kT/gamma = 5.4596e-04 um^2/s (+3.4%),PASS
+6a a longer cell dilutes its own shell,d falls 1.0998 -> 0.9999 um as the spine grows 2.0->4.8 um,PASS
+6b and by exactly the amount sigma = E/A predicts,max |measured - predicted| = 2.50e-04 um,PASS
+7a both daughters carry the same shell,0.146651 and 0.146512 um (spines differ by 2.3e-03 um),PASS
+7b each shell is what its own E/A predicts,max |measured - predicted| = 5.49e-05 um (one step of motion separates the engine's derivation from this measurement),PASS
+"7c the shell survives division, thinned only by the fresh end caps","mother 0.150000 -> daughter 0.146651 um, dilution 2.23%",PASS
+7d and that is far better than splitting the amount alone,"E split against an unchanged area would give 0.100000 um, 33% down from the mother",PASS
+8a var(d) = kT / k_eps,"measured 8.3224e-04 vs 8.2328e-04 um^2 (+1.1%, n = 4000)",PASS
+"8b the mean sits at the rest length, up to the radial Jacobian",mean 1.39562 vs rest 1.39406 um (Jacobian shift ~ 1.18e-03),PASS
+"9a parallel rods rest at 2r + 2 r_eps, axis to axis",max |measured - predicted| = 2.50e-04 um over sigma 0.25..50.0,PASS

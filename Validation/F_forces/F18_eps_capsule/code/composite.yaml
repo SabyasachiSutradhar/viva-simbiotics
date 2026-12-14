@@ -1,0 +1,42 @@
+# F18 `eps_capsule` - the soft EPS shell that sets the standoff between cells
+# and the rest length of their bonds. run_eps_capsule.py rewrites the species,
+# the cell list, the force list and the EPS amounts case by case; this file
+# holds what every case shares: a 40 um solid box, spheres of radius 0.4 um
+# (the Ridges rod radius), the stiff body contact at k = 100, and a capsule
+# with r_max = 0.3 um, half-density 2.0, hill 1 and a soft k_eps = 5 pN/um.
+name: F18_eps_capsule
+state:
+  simbiotics:
+    _type: process
+    address: "local:SimbioticsProcess"
+    config:
+      emit_agents: true
+      emit_detail: true
+      spec:
+        domain: {size: [40.0, 40.0, 40.0]}
+        boundaries: {x: solid, y: solid, z: solid}
+        constants: {TIME_STEP: 0.01, INITIAL_VOLUME_VARIATION: 0.0}
+        forces:
+        - {type: collisions_complete, k: 100.0}
+        - {type: eps_capsule, r_max: 0.3, half: 2.0, hill: 1.0, stiffness: 5.0}
+        - {type: interactions}
+        species:
+        - {name: ball, diameter: 0.8, sites: 1}
+        - name: rod
+          morphology: {type: bacillus, length: 2.0, radius: 0.4}
+          sites: 1
+        cells:
+        - {species: ball, position: [-0.4, 0.0, 0.0]}
+        - {species: ball, position: [0.4, 0.0, 0.0]}
+        seed: 11
+        threads: 1
+    inputs: {}
+    outputs:
+      time: [stores, time]
+      agent_positions: [stores, agent_positions]
+      agent_ends: [stores, agent_ends]
+    interval: 0.01
+  stores:
+    time: 0.0
+    agent_positions: []
+    agent_ends: []
