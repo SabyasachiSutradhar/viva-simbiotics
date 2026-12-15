@@ -199,3 +199,60 @@ fn rods_touching_across_a_periodic_face_repel() {
         "rods overlapping across a periodic face must push apart: gap {before} -> {after}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// The centre-distance bound, at its exact limit
+// ---------------------------------------------------------------------------
+// The candidate search buckets bodies by CENTRE, so a pair can only touch
+// when their centres are within L_a/2 + L_b/2 + r_a + r_b. Any cheap
+// rejection test in the inner loop must use exactly that bound: it is tight,
+// and it is reached by COLLINEAR rods, which touch cap to cap at the greatest
+// centre separation any touching pair can have. A test that only used long
+// crossed or staggered rods would pass against a bound that wrongly dropped
+// the two radii, because those pairs sit well inside it. These two pin the
+// limit itself, for the rod-rod and the rod-sphere branch.
+
+/// Two long rods end to end along the same axis, overlapping by 0.1 um.
+/// Their centres are L + 2R - 0.1 = 5.5 um apart against a bound of
+/// L/2 + L/2 + R + R = 5.6 um, so the pair sits 0.1 um inside the limit.
+#[test]
+fn collinear_rods_touching_end_to_end_repel() {
+    let mut w = world(LONG, 1.0, false, 40.0);
+    let a = rod(&mut w, [0.0, 0.0, 0.0], X);
+    let b = rod(&mut w, [LONG + 2.0 * R - 0.1, 0.0, 0.0], X);
+    let span = norm(sub(caps(&w, b).0, caps(&w, a).0));
+    let before = gap(&w, a, b);
+    run(&mut w, 20);
+    let after = gap(&w, a, b);
+    assert!(
+        before < 0.0,
+        "they should start overlapping: gap {before} (centres {span} apart)"
+    );
+    assert!(
+        after > before + 1e-4,
+        "collinear rods at the edge of the centre bound must push apart: \
+         gap {before} -> {after}"
+    );
+}
+
+/// A sphere off the end cap of a long rod, on the rod's own axis: centres
+/// L/2 + R + r_ball - 0.1 = 3.1 um apart against a bound of 3.2 um. This is
+/// the rod-sphere branch at its limit, where the sphere contributes no half
+/// length and both radii matter.
+#[test]
+fn a_sphere_off_a_long_rods_end_cap_is_pushed_away() {
+    let mut w = world(LONG, 1.0, false, 40.0);
+    let a = rod(&mut w, [0.0, 0.0, 0.0], X);
+    let s = ball(&mut w, [LONG / 2.0 + 2.0 * R - 0.1, 0.0, 0.0], );
+    let start = norm(sub(w.nodes[w.agents[s].nodes[0] as usize].body.position, caps(&w, a).1));
+    run(&mut w, 20);
+    let end = norm(sub(w.nodes[w.agents[s].nodes[0] as usize].body.position, caps(&w, a).1));
+    assert!(
+        start < 2.0 * R,
+        "the sphere should start overlapping the cap: {start}"
+    );
+    assert!(
+        end > start + 1e-4,
+        "a sphere off the end cap must be pushed away: {start} -> {end}"
+    );
+}

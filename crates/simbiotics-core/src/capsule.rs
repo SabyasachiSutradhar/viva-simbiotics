@@ -292,6 +292,10 @@ impl World {
         let mut bodies: Vec<SiteBody> = Vec::new();
         let mut shells: Vec<bool> = Vec::new();
         let mut items: Vec<(u32, V3)> = Vec::new();
+        // Half length and R_eff per body, so the inner loop can reject a
+        // candidate on the pair's own numbers instead of the global cell
+        // size. See the same bound in `World::capsule_collisions`.
+        let mut reach: Vec<(f64, f64)> = Vec::new();
         let (mut lmax, mut rmax) = (0.0f64, 0.0f64);
         let mut any_shell = false;
         for a in 0..self.agents.len() {
@@ -307,9 +311,11 @@ impl World {
             };
             let has = ag.property(RADIUS).unwrap_or(0.0) > 0.0;
             any_shell |= has;
-            lmax = lmax.max(body.spine_length());
-            rmax = rmax.max(body.radius());
+            let (len, r) = (body.spine_length(), body.radius());
+            lmax = lmax.max(len);
+            rmax = rmax.max(r);
             items.push((bodies.len() as u32, bounds.into_bounds(body.centre())));
+            reach.push((0.5 * len, r));
             bodies.push(body);
             shells.push(has);
         }
@@ -320,7 +326,7 @@ impl World {
         // L_a/2 + L_b/2 + R_a + R_b <= lmax + 2 r_max = the cell size
         let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax, &items, bounds);
 
-        let (bodies, shells, items, grid) = (&bodies, &shells, &items, &grid);
+        let (bodies, shells, items, grid, reach) = (&bodies, &shells, &items, &grid, &reach);
         let n = bodies.len();
         let threads = threads.max(1).min(n);
         let chunk = n.div_ceil(threads).max(1);
@@ -340,10 +346,22 @@ impl World {
                                 continue; // only the body itself
                             }
                             let a = &bodies[ka];
+                            let (ha, ra) = reach[ka];
                             for &c in near.iter() {
                                 let c = c as usize;
                                 if c == ka || !(shells[ka] || shells[c]) {
                                     continue; // no matter between them
+                                }
+                                // `repel_from` touches only when the closest
+                                // points of the two axes are within r_a + r_b,
+                                // and those points are each within h of their
+                                // own centre: beyond h_a + h_b + r_a + r_b the
+                                // pair cannot touch, so skip the geometry
+                                let (hb, rb) = reach[c];
+                                let lim = ha + hb + ra + rb;
+                                let dc = bounds.shortest_vector(items[c].1, items[ka].1);
+                                if vec3::dot(dc, dc) > lim * lim {
+                                    continue;
                                 }
                                 // each body computes only the force on its own
                                 // nodes, so the pair is symmetric without a

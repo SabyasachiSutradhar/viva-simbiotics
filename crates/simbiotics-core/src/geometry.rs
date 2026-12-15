@@ -241,15 +241,28 @@ impl World {
         let n_rods = spines.len();
         let mut items: Vec<(u32, V3)> = Vec::with_capacity(n_rods);
         let (mut lmax, mut rmax) = (0.0f64, 0.0f64);
+        // Per body, the half length and radius of its own reach. The grid
+        // cell is sized by the GLOBAL longest rod and fattest radius, so it
+        // over-collects badly for the average pair; `reach` lets the inner
+        // loop reject a candidate on its own numbers with one squared
+        // distance, before paying for the closest-points geometry. The
+        // radius kept here is the larger of the rod's two nodes, which is an
+        // upper bound on both radii the force below can pick: `r_of` takes
+        // the higher-id node, the sphere branch takes `n0`.
+        let mut reach: Vec<(f64, f64)> = Vec::with_capacity(n_rods);
         for (k, &(a, b)) in spines.iter().enumerate() {
             let (p0, p1) = (nodes[a as usize].body.position, nodes[b as usize].body.position);
             let d01 = bounds.shortest_vector(p1, p0);
-            lmax = lmax.max(vec3::norm(d01));
-            rmax = rmax
-                .max(nodes[a as usize].body.radius())
+            let len = vec3::norm(d01);
+            lmax = lmax.max(len);
+            let r = nodes[a as usize]
+                .body
+                .radius()
                 .max(nodes[b as usize].body.radius());
+            rmax = rmax.max(r);
             let centre = vec3::add(p0, vec3::scale(0.5, d01));
             items.push((k as u32, bounds.into_bounds(centre)));
+            reach.push((0.5 * len, r));
         }
         let mut lone: Vec<usize> = Vec::new();
         if sphere_k.is_some() {
@@ -257,6 +270,7 @@ impl World {
                 if partner[i] == u32::MAX {
                     rmax = rmax.max(nd.body.radius());
                     items.push(((n_rods + lone.len()) as u32, bounds.into_bounds(nd.body.position)));
+                    reach.push((0.0, nd.body.radius()));
                     lone.push(i);
                 }
             }
@@ -265,7 +279,7 @@ impl World {
         // L_a/2 + L_b/2 + r_a + r_b <= lmax + 2 r_max = the cell size
         let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax, &items, bounds);
 
-        let (spines, items, lone, grid) = (&spines, &items, &lone, &grid);
+        let (spines, items, lone, grid, reach) = (&spines, &items, &lone, &grid, &reach);
         let threads = threads.max(1).min(n_rods);
         let chunk = n_rods.div_ceil(threads).max(1);
         let parts: Vec<Vec<(usize, V3)>> = std::thread::scope(|scope| {
@@ -295,9 +309,20 @@ impl World {
                             // bodies a box apart
                             let pa0 = nodes[n0].body.position;
                             let pa1 = vec3::add(pa0, bounds.shortest_vector(nodes[n1].body.position, pa0));
+                            let (ha, ra) = reach[ka];
                             for &c in near.iter() {
                                 let c = c as usize;
                                 if c == ka {
+                                    continue;
+                                }
+                                // cheap exact rejection: the closest points of
+                                // two axes are at least |c_a - c_b| - h_a - h_b
+                                // apart, so no contact is possible beyond
+                                // h_a + h_b + r_a + r_b
+                                let (hb, rb) = reach[c];
+                                let lim = ha + hb + ra + rb;
+                                let dc = bounds.shortest_vector(items[c].1, items[ka].1);
+                                if vec3::dot(dc, dc) > lim * lim {
                                     continue;
                                 }
                                 if c < n_rods {

@@ -199,13 +199,44 @@ pub fn split(f: V3, s: f64) -> (V3, V3) {
 /// Two rods can come within `range` of touching only if their centres are
 /// within `L_a/2 + L_b/2 + r_a + r_b + range` <= `cell`, so with cells of
 /// that size every candidate of a rod is in its own or the 26 adjacent cells.
+/// Cells per `reach` along each axis in a `CentreGrid`.
+///
+/// Finer cells bound the reach sphere more tightly, but every extra cell per
+/// axis costs a column, and a column costs a binary search into `entries` -
+/// which is what the search actually spends its time on, not the candidates
+/// it returns. Measured over a colony at the biofilm model's density
+/// (`probe_cost::report_candidates_per_body`), per body:
+///
+/// | cells per reach | candidates | near + sort |
+/// |---|---|---|
+/// | 1 | 31.4 | 0.305 us |
+/// | 2 | 21.3 | 0.729 us |
+/// | 3 | 9.8  | 0.638 us |
+///
+/// so 1 wins: nine columns, and the z run inside each is still clipped to
+/// the reach, which is where 103 candidates become 31.
+const CELLS_PER_REACH: usize = 1;
+
+/// Cells probed per axis: `2 * span + 1`, and `span <= CELLS_PER_REACH`
+/// because `cell >= reach / CELLS_PER_REACH` always. Sizing the probe array
+/// from the same constant keeps the two in step - at 3 cells per reach an
+/// array of 5 silently truncated the probe and dropped real neighbours.
+const AXIS_CELLS: usize = 2 * CELLS_PER_REACH + 1;
+
 pub struct CentreGrid {
-    /// Cell size per axis: the size asked for, except on a periodic axis,
-    /// where it is widened so a whole number of cells spans the box.
+    /// Cell size per axis: `reach / CELLS_PER_REACH`, except on a periodic
+    /// axis, where it is widened so a whole number of cells spans the box.
     cell: [f64; 3],
     /// Cells per axis on a PERIODIC axis, so the search wraps across the
     /// face; 0 on an axis that does not wrap.
     wrap: [i64; 3],
+    /// The reach the grid was built for: the greatest centre separation at
+    /// which the caller's pair law can do anything. `near` returns every
+    /// item whose CELL comes within this distance of the query point, and
+    /// nothing whose cell is further - see `near` for why that matters.
+    reach: f64,
+    /// Cells that `reach` spans on each axis: the probe half-width.
+    span: [i64; 3],
     /// (cell key, item), sorted by key then item
     entries: Vec<(i64, u32)>,
 }
@@ -254,31 +285,97 @@ impl CentreGrid {
         (((c[0] + off) & m) << (2 * Self::BITS)) | (((c[1] + off) & m) << Self::BITS) | ((c[2] + off) & m)
     }
 
-    /// The distinct cell coordinates to probe on `axis` around `c`: `c - 1`,
-    /// `c`, `c + 1`, wrapped on a periodic axis and with repeats dropped (a
-    /// box one or two cells wide wraps several offsets onto one cell).
-    fn probes(&self, axis: usize, c: i64) -> ([i64; 3], usize) {
-        let (mut out, mut k) = ([0i64; 3], 0usize);
-        for d in -1..=1 {
-            let v = if self.wrap[axis] > 0 {
-                (c + d).rem_euclid(self.wrap[axis])
-            } else {
-                c + d
-            };
-            if !out[..k].contains(&v) {
-                out[k] = v;
-                k += 1;
-            }
+    /// Shortest distance from a point `off` into its own cell to the slab of
+    /// the cell `d` away on the same axis. Zero for the point's own cell.
+    fn slab_dist(off: f64, cell: f64, d: i64) -> f64 {
+        if d > 0 {
+            d as f64 * cell - off
+        } else if d < 0 {
+            off - (d + 1) as f64 * cell
+        } else {
+            0.0
         }
-        (out, k)
     }
 
-    /// Build from `(item, centre)` pairs.
-    pub fn new(cell: f64, items: &[(u32, V3)], bounds: &Bounds) -> Self {
-        let (cell, wrap) = Self::layout(cell.max(1e-9), bounds);
+    /// Whether every cell on `axis` is inside the probe window, which happens
+    /// on a periodic axis only a few cells wide. The window would then wrap
+    /// onto the same cell twice, so the axis is walked once end to end
+    /// instead, with distance 0 - conservative, and what the geometry of such
+    /// a box says anyway.
+    fn axis_full(&self, axis: usize) -> bool {
+        self.wrap[axis] > 0 && 2 * self.span[axis] + 1 >= self.wrap[axis]
+    }
+
+    /// The cells to probe on `axis` and the SQUARED shortest distance from
+    /// the query point to each, worked out once per query rather than once
+    /// per column. `cell >= reach / CELLS_PER_REACH` always, so the span is
+    /// at most CELLS_PER_REACH and at most 2 * span + 1 = 5 cells come back;
+    /// an axis that wraps onto fewer cells than that is walked end to end
+    /// with distance 0, and `axis_full` guarantees it has AXIS_CELLS or fewer.
+    fn axis_probe(&self, axis: usize, base: i64, off: f64) -> ([(i64, f64); AXIS_CELLS], usize) {
+        let mut out = [(0i64, 0.0f64); AXIS_CELLS];
+        if self.axis_full(axis) {
+            let n = self.wrap[axis] as usize;
+            for (k, slot) in out.iter_mut().enumerate().take(n) {
+                *slot = (k as i64, 0.0);
+            }
+            return (out, n);
+        }
+        let (s, w, cell) = (self.span[axis], self.wrap[axis], self.cell[axis]);
+        let n = (2 * s + 1) as usize;
+        debug_assert!(n <= AXIS_CELLS, "probe of {n} cells into {AXIS_CELLS} slots");
+        for (k, slot) in out.iter_mut().enumerate().take(n) {
+            let d = k as i64 - s;
+            let dist = Self::slab_dist(off, cell, d);
+            let c = if w > 0 { (base + d).rem_euclid(w) } else { base + d };
+            *slot = (c, dist * dist);
+        }
+        (out, n)
+    }
+
+    /// Push every item in cells `(x, y, z0..=z1)`. The key packs x, y, z in
+    /// that order, so for a fixed column the z cells are one contiguous run
+    /// of `entries` and the whole run costs a single binary search.
+    fn push_column(&self, x: i64, y: i64, z0: i64, z1: i64, out: &mut Vec<u32>) {
+        let lo_key = Self::key([x, y, z0]);
+        let hi_key = Self::key([x, y, z1]);
+        let start = self.entries.partition_point(|e| e.0 < lo_key);
+        for e in &self.entries[start..] {
+            if e.0 > hi_key {
+                break;
+            }
+            out.push(e.1);
+        }
+    }
+
+    /// Build from `(item, centre)` pairs. `reach` is the greatest centre
+    /// separation at which the caller's pair law can act; every caller
+    /// already states it (`lmax + 2 r_max`, plus a bond range or cutoff).
+    pub fn new(reach: f64, items: &[(u32, V3)], bounds: &Bounds) -> Self {
+        let reach = reach.max(1e-9);
+        // Cells FINER than the reach. One cell per reach would make the
+        // 3x3x3 probe box 27 reach^3 against a 4.19 reach^3 sphere, and no
+        // cell could ever be skipped, because from anywhere in the middle
+        // cell a sphere of radius `reach` touches all 26 others. Halving
+        // the cell lets whole columns fall outside the reach and be
+        // skipped, which is where the saving comes from.
+        // `key` packs each axis into BITS bits, so a cell index has to stay
+        // inside that. Finer cells halve the headroom, so floor the cell at
+        // the size that still fits the widest axis with room to spare. A
+        // coarser cell only ever widens the search, never narrows it.
+        let widest = bounds.size().iter().fold(0.0f64, |a, &b| a.max(b));
+        let floor_cell = widest / (1i64 << (Self::BITS - 2)) as f64;
+        let (cell, wrap) = Self::layout((reach / CELLS_PER_REACH as f64).max(floor_cell), bounds);
+        let span = [
+            (reach / cell[0]).ceil() as i64,
+            (reach / cell[1]).ceil() as i64,
+            (reach / cell[2]).ceil() as i64,
+        ];
         let mut g = CentreGrid {
             cell,
             wrap,
+            reach,
+            span,
             entries: Vec::with_capacity(items.len()),
         };
         for &(i, p) in items {
@@ -289,23 +386,74 @@ impl CentreGrid {
         g
     }
 
-    /// Items in the (up to) 27 cells around `p`, including the item at `p`
-    /// itself, wrapping across periodic faces.
+    /// Every item whose cell comes within `reach` of `p`, including the item
+    /// at `p` itself, wrapping across periodic faces. No duplicates.
+    ///
+    /// This is a SUPERSET of the pairs the caller's law can act on and a
+    /// subset of the old 3x3x3 box, so a caller that applies its own exact
+    /// pair test - all of them do, and all of them sort what comes back -
+    /// gets identical forces in an identical order, for less work.
+    ///
+    /// Columns are walked x, then y, then the z run: once two axes are
+    /// fixed, the reach left for the third is `sqrt(reach^2 - dx^2 - dy^2)`,
+    /// which gives the exact z range and skips the column outright when the
+    /// first two already use the budget up.
     pub fn near(&self, p: V3, out: &mut Vec<u32>) {
         out.clear();
-        let (px, nx) = self.probes(0, self.coord(0, p[0]));
-        let (py, ny) = self.probes(1, self.coord(1, p[1]));
-        let (pz, nz) = self.probes(2, self.coord(2, p[2]));
-        for &x in &px[..nx] {
-            for &y in &py[..ny] {
-                for &z in &pz[..nz] {
-                    let k = Self::key([x, y, z]);
-                    let lo = self.entries.partition_point(|e| e.0 < k);
-                    for e in &self.entries[lo..] {
-                        if e.0 != k {
-                            break;
+        let r2 = self.reach * self.reach;
+        let (mut base, mut off) = ([0i64; 3], [0f64; 3]);
+        for i in 0..3 {
+            let f = (p[i] / self.cell[i]).floor();
+            base[i] = f as i64;
+            off[i] = p[i] - f * self.cell[i]; // where p sits inside its cell
+        }
+        let (ax, nx) = self.axis_probe(0, base[0], off[0]);
+        let (ay, ny) = self.axis_probe(1, base[1], off[1]);
+        let (az, nz) = self.axis_probe(2, base[2], off[2]);
+        let z_full = self.axis_full(2);
+        for &(x, dx2) in ax.iter().take(nx) {
+            if dx2 > r2 {
+                continue;
+            }
+            for &(y, dy2) in ay.iter().take(ny) {
+                let left = r2 - dx2 - dy2;
+                if left < 0.0 {
+                    continue;
+                }
+                if z_full {
+                    self.push_column(x, y, 0, self.wrap[2] - 1, out);
+                    continue;
+                }
+                // The z cells still in reach are those whose slab distance
+                // squared fits in what x and y have left. Distance grows
+                // with |d| either side of the query's own cell, so they are
+                // one contiguous run: find its ends by walking the five.
+                let (mut lo, mut hi) = (usize::MAX, 0usize);
+                for (k, &(_, dz2)) in az.iter().take(nz).enumerate() {
+                    if dz2 <= left {
+                        if lo == usize::MAX {
+                            lo = k;
                         }
-                        out.push(e.1);
+                        hi = k;
+                    }
+                }
+                if lo == usize::MAX {
+                    continue;
+                }
+                let s = self.span[2];
+                let z0 = base[2] + lo as i64 - s;
+                let z1 = base[2] + hi as i64 - s;
+                match self.wrap[2] {
+                    0 => self.push_column(x, y, z0, z1, out),
+                    w => {
+                        let (a, b) = (z0.rem_euclid(w), z1.rem_euclid(w));
+                        if a <= b {
+                            self.push_column(x, y, a, b, out);
+                        } else {
+                            // the run straddles the face: two runs, no overlap
+                            self.push_column(x, y, a, w - 1, out);
+                            self.push_column(x, y, 0, b, out);
+                        }
                     }
                 }
             }
@@ -792,5 +940,155 @@ mod tests {
         let g = CentreGrid::new(5.0, &items, &Bounds::centred([60.0; 3]));
         g.near([29.5, 0.0, 0.0], &mut out);
         assert!(!out.contains(&1), "a solid face must not wrap: {out:?}");
+    }
+
+    /// The reach, not the cell, is what bounds the search. A body in the
+    /// corner of the old 3x3x3 box sits up to `sqrt(3) * reach` away, which
+    /// no pair law of reach `reach` can act over, and is now skipped.
+    #[test]
+    fn centre_grid_skips_cells_the_reach_cannot_touch() {
+        let items: Vec<(u32, V3)> = vec![
+            (0, [0.0, 0.0, 0.0]),
+            // 12.1 um away: inside the old one-cell-each-way box, far
+            // outside a reach of 5
+            (1, [7.0, 7.0, 7.0]),
+        ];
+        let g = CentreGrid::new(5.0, &items, &Bounds::centred([1e6; 3]));
+        let mut out = Vec::new();
+        g.near([0.0, 0.0, 0.0], &mut out);
+        assert!(out.contains(&0), "the body at the query point is missing");
+        assert!(
+            !out.contains(&1),
+            "a body 12.1 um away is beyond a reach of 5 and must be skipped: {out:?}"
+        );
+    }
+
+    /// The tightening must not cost a real contact: a body on the body
+    /// diagonal, inside the reach, lies in a cell no axis alone reaches and
+    /// still has to come back.
+    #[test]
+    fn centre_grid_keeps_diagonal_neighbours_inside_the_reach() {
+        let items: Vec<(u32, V3)> = vec![
+            (0, [0.0, 0.0, 0.0]),
+            (1, [2.8, 2.8, 2.8]),    // 4.85 um: inside a reach of 5
+            (2, [-2.8, 2.8, -2.8]),  // the same, mirrored
+        ];
+        let g = CentreGrid::new(5.0, &items, &Bounds::centred([1e6; 3]));
+        let mut out = Vec::new();
+        g.near([0.0, 0.0, 0.0], &mut out);
+        out.sort_unstable();
+        assert_eq!(out, vec![0, 1, 2], "a diagonal pair inside the reach was dropped");
+    }
+
+    /// A column whose z run straddles a periodic face is walked as two runs.
+    /// They must not overlap: `near` promises no duplicates, and every
+    /// caller sums the forces of what comes back.
+    #[test]
+    fn centre_grid_returns_no_duplicates_when_a_run_straddles_a_face() {
+        use crate::boundary::BoundaryKind;
+        let mut b = Bounds::centred([60.0, 60.0, 60.0]);
+        b.kinds[2] = [BoundaryKind::Cyclical; 2];
+        let items = [
+            (0u32, [0.0, 0.0, 3.0]),
+            (1u32, [0.0, 0.0, -1.0]), // 4 um away, in a cell below the wrap
+            (2u32, [0.0, 0.0, 29.0]), // across the face, 26 um away: too far
+        ];
+        let g = CentreGrid::new(5.0, &items, &b);
+        let mut out = Vec::new();
+        g.near([0.0, 0.0, 3.0], &mut out);
+        let mut sorted = out.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), out.len(), "near returned duplicates: {out:?}");
+        assert!(out.contains(&1), "the neighbour below the wrap is missing: {out:?}");
+        assert!(!out.contains(&2), "a body 26 um away must not be a candidate: {out:?}");
+    }
+}
+
+#[cfg(test)]
+mod probe_cost {
+    use super::*;
+    use crate::boundary::Bounds;
+
+    /// Not an assertion: prints what `near` actually returns for a colony at
+    /// the density of the biofilm model, so the probe strategy can be judged
+    /// on numbers rather than on a volume argument.
+    #[test]
+    fn report_candidates_per_body() {
+        let (n, reach) = (462usize, 5.74f64);
+        // a flat mound: disc of radius 33 um, 5 um tall, like the 3.5 h run
+        let mut s = 12345u64;
+        let mut rng = || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((s >> 33) as f64) / ((1u64 << 31) as f64)
+        };
+        let mut items: Vec<(u32, V3)> = Vec::new();
+        for i in 0..n {
+            let (r, th) = (33.0 * rng().sqrt(), 6.283185 * rng());
+            items.push((i as u32, [r * th.cos(), 5.0 * rng(), r * th.sin()]));
+        }
+        let g = CentreGrid::new(reach, &items, &Bounds::centred([350.0, 50.0, 350.0]));
+        let mut out = Vec::new();
+        let mut tot = 0usize;
+        for &(_, p) in &items {
+            g.near(p, &mut out);
+            tot += out.len();
+        }
+        // brute force: bodies whose CENTRE is within reach
+        let mut truth = 0usize;
+        for &(_, a) in &items {
+            for &(_, b) in &items {
+                let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+                if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= reach * reach {
+                    truth += 1;
+                }
+            }
+        }
+        println!(
+            "CELLS_PER_REACH {CELLS_PER_REACH}: near returns {:.1} per body; \
+             within reach {:.1}; old 3x3x3 rule would be ~103",
+            tot as f64 / n as f64,
+            truth as f64 / n as f64
+        );
+        // how long the candidate search itself costs, per body
+        let reps = 200;
+        let t0 = std::time::Instant::now();
+        let mut sink = 0usize;
+        for _ in 0..reps {
+            for &(_, p) in &items {
+                g.near(p, &mut out);
+                out.sort_unstable();
+                sink += out.len();
+            }
+        }
+        let per = t0.elapsed().as_secs_f64() / (reps * n) as f64;
+        println!("near + sort costs {:.3} us per body (sink {sink})", per * 1e6);
+
+        let (got, want) = (tot as f64 / n as f64, truth as f64 / n as f64);
+        // `near` must never miss a body whose CENTRE is inside the reach:
+        // those are exactly the pairs the caller's law can act on. Check it
+        // pair by pair - comparing MEANS does not work, because the probe
+        // also returns far bodies, so a truncated probe can drop real
+        // neighbours and still average more than the truth. Sizing the
+        // probe array below the span broke exactly this, silently.
+        let mut missed = 0usize;
+        for &(ia, a) in &items {
+            g.near(a, &mut out);
+            for &(ib, b) in &items {
+                let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+                if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= reach * reach
+                    && !out.contains(&ib)
+                {
+                    if missed == 0 {
+                        println!("  first miss: {ia} did not see {ib}");
+                    }
+                    missed += 1;
+                }
+            }
+        }
+        assert_eq!(missed, 0, "the probe dropped {missed} pairs inside the reach");
+        // and it must stay well under the old 3x3x3 rule, or the tightening
+        // has quietly stopped paying for itself
+        assert!(got < 60.0, "the probe has widened back out: {got:.1} per body");
     }
 }
