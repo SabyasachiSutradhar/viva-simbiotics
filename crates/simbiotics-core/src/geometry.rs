@@ -191,6 +191,53 @@ impl World {
     /// nodes from every overlapping rod; Java visits each pair once and
     /// pushes all four nodes, which gives the same totals. The pass walks the
     /// spine bonds (a compact array) rather than the agents.
+    /// The EPS shell force, when it can safely ride along with the rod
+    /// contact pass instead of running as a second pass over the same pairs.
+    ///
+    /// Returns its id and stiffness, or None when fusing would change what
+    /// the model computes. Three conditions, each of them load-bearing:
+    ///
+    /// - the model must use `collisions_complete`. `capsule_collisions`
+    ///   alone never looks at a sphere, while the shell force does.
+    /// - every species feeling the shell must feel the contact force too,
+    ///   or the fused loop would not visit its bodies at all.
+    /// - every species feeling the shell must be a ROD. The contact pass is
+    ///   driven by spines and so never forms a sphere-sphere pair, which the
+    ///   standalone shell pass does handle.
+    ///
+    /// Fail any of them and the caller runs `eps_capsule_repulsion` as before.
+    ///
+    /// One boundary this does NOT cover: the fused loop is driven by spine
+    /// bonds with `resting_length > 0`, while the standalone pass is driven
+    /// by agents. A rod carrying a zero-length spine would therefore get the
+    /// shell from one and not the other. No model makes one (a cell is born
+    /// at `L_BIRTH`), so this is a note, not a guard.
+    pub(crate) fn fused_eps(&self, contact_fid: &'static str) -> Option<(&'static str, f64)> {
+        let ei = self
+            .forces
+            .iter()
+            .position(|f| matches!(f, Force::EpsCapsule { .. }))?;
+        let Force::EpsCapsule { stiffness, .. } = self.forces[ei] else {
+            return None;
+        };
+        if !self
+            .forces
+            .iter()
+            .any(|f| matches!(f, Force::CompleteCollisions { .. }))
+        {
+            return None;
+        }
+        let eid = self.forces[ei].id();
+        for sp in &self.species {
+            if sp.feels(eid)
+                && (!sp.feels(contact_fid) || !matches!(sp.morphology, Morphology::Bacillus { .. }))
+            {
+                return None;
+            }
+        }
+        Some((eid, stiffness))
+    }
+
     pub(crate) fn capsule_collisions(&mut self, force_index: usize, threads: usize) {
         let rod_species: Vec<bool> = self
             .species
@@ -199,6 +246,35 @@ impl World {
             .collect();
         let fid = self.forces[force_index].id();
         let feels: Vec<bool> = self.species.iter().map(|sp| sp.feels(fid)).collect();
+        // --- the EPS shell, riding along ---------------------------------
+        // A matrix-wrapped pair meets two contact laws at two radii, and both
+        // read the SAME closest points: `segment_closest` takes no radius at
+        // all. Charging them from one solve here retires the separate
+        // `eps_capsule_repulsion` pass, which was 64% of contact cost and
+        // whose geometry was entirely a repeat of this one. `fused_eps` is
+        // None when the two cannot be joined safely, and then that pass still
+        // runs on its own.
+        let eps_k = self.fused_eps(fid);
+        // Shell thickness per NODE, zero where the species does not feel the
+        // shell force, so a pair involving it is left to the body law alone.
+        let shell_of: Vec<f64> = match eps_k {
+            None => Vec::new(),
+            Some((eid, _)) => self
+                .nodes
+                .iter()
+                .map(|nd| {
+                    if !self.species[nd.species as usize].feels(eid) {
+                        return -1.0; // not a member of the shell force
+                    }
+                    self.agents
+                        .get(nd.agent as usize)
+                        .and_then(|a| a.property(crate::capsule::RADIUS))
+                        .unwrap_or(0.0)
+                        .max(0.0)
+                })
+                .collect(),
+        };
+        let eps_k = eps_k.map(|(_, k)| k);
         // spines of rods: (n0, n1)
         let spines: Vec<(u32, u32)> = self
             .bonds
@@ -250,6 +326,10 @@ impl World {
         // upper bound on both radii the force below can pick: `r_of` takes
         // the higher-id node, the sphere branch takes `n0`.
         let mut reach: Vec<(f64, f64)> = Vec::with_capacity(n_rods);
+        // R_eff and shell membership per body, parallel to `items`
+        let mut reff: Vec<f64> = Vec::with_capacity(n_rods);
+        let mut shells: Vec<bool> = Vec::with_capacity(n_rods);
+        let mut in_eps: Vec<bool> = Vec::with_capacity(n_rods);
         for (k, &(a, b)) in spines.iter().enumerate() {
             let (p0, p1) = (nodes[a as usize].body.position, nodes[b as usize].body.position);
             let d01 = bounds.shortest_vector(p1, p0);
@@ -262,7 +342,20 @@ impl World {
             rmax = rmax.max(r);
             let centre = vec3::add(p0, vec3::scale(0.5, d01));
             items.push((k as u32, bounds.into_bounds(centre)));
-            reach.push((0.5 * len, r));
+            // `site_body` builds R_eff from node 0's radius, so match it
+            // exactly; the body law keeps its own `r_of` convention below.
+            let sh = shell_of.get(a as usize).copied().unwrap_or(-1.0);
+            let member = sh >= 0.0;
+            let re = if member {
+                nodes[a as usize].body.radius() + sh
+            } else {
+                r
+            };
+            reff.push(re);
+            shells.push(member && sh > 0.0);
+            in_eps.push(member);
+            rmax = rmax.max(re);
+            reach.push((0.5 * len, r.max(re)));
         }
         let mut lone: Vec<usize> = Vec::new();
         if sphere_k.is_some() {
@@ -270,7 +363,14 @@ impl World {
                 if partner[i] == u32::MAX {
                     rmax = rmax.max(nd.body.radius());
                     items.push(((n_rods + lone.len()) as u32, bounds.into_bounds(nd.body.position)));
-                    reach.push((0.0, nd.body.radius()));
+                    let sh = shell_of.get(i).copied().unwrap_or(-1.0);
+                    let member = sh >= 0.0;
+                    let re = if member { nd.body.radius() + sh } else { nd.body.radius() };
+                    reff.push(re);
+                    shells.push(member && sh > 0.0);
+                    in_eps.push(member);
+                    rmax = rmax.max(re);
+                    reach.push((0.0, nd.body.radius().max(re)));
                     lone.push(i);
                 }
             }
@@ -280,6 +380,7 @@ impl World {
         let grid = crate::rodfield::CentreGrid::new(lmax + 2.0 * rmax, &items, bounds);
 
         let (spines, items, lone, grid, reach) = (&spines, &items, &lone, &grid, &reach);
+        let (reff, shells, in_eps) = (&reff, &shells, &in_eps);
         let threads = threads.max(1).min(n_rods);
         let chunk = n_rods.div_ceil(threads).max(1);
         let parts: Vec<Vec<(usize, V3)>> = std::thread::scope(|scope| {
@@ -332,11 +433,27 @@ impl World {
                                     let (q0, q1) = (nodes[m0].body.position, nodes[m1].body.position);
                                     let pb0 = vec3::add(pa0, bounds.shortest_vector(q0, pa0));
                                     let pb1 = vec3::add(pb0, bounds.shortest_vector(q1, q0));
-                                    if let Some((fa, fb)) = crate::morphology::segment_collision(
-                                        pa0, pa1, r1, pb0, pb1, r2, strength,
-                                    ) {
+                                    // ONE closest-point solve, charged twice:
+                                    // the hard body at r_a + r_b, then the
+                                    // soft shell at R_eff_a + R_eff_b
+                                    let cl = crate::morphology::segment_closest(pa0, pa1, pb0, pb1);
+                                    if let Some((fa, fb)) =
+                                        crate::morphology::contact_force(&cl, r1 + r2, strength)
+                                    {
                                         out.push((n0, fa));
                                         out.push((n1, fb));
+                                    }
+                                    if let Some(ke) = eps_k {
+                                        if in_eps[ka] && in_eps[c] && (shells[ka] || shells[c]) {
+                                            if let Some((fa, fb)) = crate::morphology::contact_force(
+                                                &cl,
+                                                reff[ka] + reff[c],
+                                                ke,
+                                            ) {
+                                                out.push((n0, fa));
+                                                out.push((n1, fb));
+                                            }
+                                        }
                                     }
                                 } else if let Some(k) = sphere_k {
                                     let j = lone[c - n_rods];
@@ -344,19 +461,33 @@ impl World {
                                         pa0,
                                         bounds.shortest_vector(nodes[j].body.position, pa0),
                                     );
+                                    let Some(cl) =
+                                        crate::morphology::point_segment_closest(pj, pa0, pa1)
+                                    else {
+                                        continue;
+                                    };
+                                    let sum = nodes[j].body.radius() + nodes[n0].body.radius();
                                     if let Some((fs, fa, fb)) =
-                                        crate::morphology::point_segment_collision(
-                                            pj,
-                                            nodes[j].body.radius(),
-                                            pa0,
-                                            pa1,
-                                            nodes[n0].body.radius(),
-                                            k,
-                                        )
+                                        crate::morphology::point_contact_force(&cl, sum, k)
                                     {
                                         out.push((j, fs));
                                         out.push((n0, fa));
                                         out.push((n1, fb));
+                                    }
+                                    if let Some(ke) = eps_k {
+                                        if in_eps[ka] && in_eps[c] && (shells[ka] || shells[c]) {
+                                            if let Some((fs, fa, fb)) =
+                                                crate::morphology::point_contact_force(
+                                                    &cl,
+                                                    reff[c] + reff[ka],
+                                                    ke,
+                                                )
+                                            {
+                                                out.push((j, fs));
+                                                out.push((n0, fa));
+                                                out.push((n1, fb));
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -441,5 +572,98 @@ mod tests {
         let d = s.divide(0.4, &mut rng, Some, 1.0).unwrap();
         assert!((s.mass + d.mass - 1.0).abs() < 1e-12);
         assert!((s.mass - 0.4).abs() < 1e-12);
+    }
+}
+
+/// The fused EPS shell must compute what the standalone shell pass computed.
+///
+/// `collisions_complete` lets `fused_eps` join the two, `collisions_extended`
+/// does not, and both charge rod-rod contacts at the same stiffness
+/// (`CAPSULE_COLLISION_K` is 100). So the same colony run under the two
+/// forces isolates exactly one difference: whether the shell rode along with
+/// the contact solve or ran as its own pass over the same pairs.
+#[cfg(test)]
+mod fused_shell {
+    use crate::spec::world_from_json_unchecked;
+    use crate::World;
+
+    fn world(contact: &str) -> World {
+        let text = format!(
+            r#"{{
+            "domain": {{"size": [40.0, 40.0, 40.0]}},
+            "seed": 3, "threads": 2,
+            "constants": {{"TIME_STEP": 0.01, "INITIAL_VOLUME_VARIATION": 0.0}},
+            "boundaries": {{"x": "solid", "y": "solid", "z": "solid"}},
+            "forces": [
+                {contact},
+                {{"type": "eps_capsule", "r_max": 0.15, "half": 2.0,
+                  "hill": 2.0, "stiffness": 5.0}},
+                {{"type": "friction", "constant": 10.0}},
+                {{"type": "interactions"}}
+            ],
+            "species": [
+                {{"name": "rod",
+                  "morphology": {{"type": "bacillus", "length": 4.8, "radius": 0.4}}}}
+            ],
+            "populations": []
+        }}"#
+        );
+        let mut w = world_from_json_unchecked(&text).expect("model loads");
+        // Two rods side by side, 0.75 um apart: inside the body contact at
+        // r + r = 0.8 AND inside the shell at R_eff + R_eff, so both laws act.
+        for (i, y) in [-0.375f64, 0.375].iter().enumerate() {
+            let a = w.spawn_agent_public(0, [0.0, *y, 0.0], Some([1.0, 0.0, 0.0]));
+            assert_eq!(a, i);
+            w.agents[a].set_property(crate::capsule::AMOUNT, 30.0);
+        }
+        w
+    }
+
+    fn caps(w: &World) -> Vec<[f64; 3]> {
+        w.agents
+            .iter()
+            .flat_map(|a| a.nodes.iter().map(|&n| w.nodes[n as usize].body.position))
+            .collect()
+    }
+
+    #[test]
+    fn the_fused_shell_matches_the_standalone_pass() {
+        let mut fused = world(r#"{"type": "collisions_complete", "k": 100.0}"#);
+        let mut plain = world(r#"{"type": "collisions_extended", "max_range": 12.0}"#);
+
+        // the two worlds really do take the two different paths
+        let cid = fused.forces[0].id();
+        assert!(fused.fused_eps(cid).is_some(), "this one must fuse");
+        let pid = plain.forces[0].id();
+        assert!(plain.fused_eps(pid).is_none(), "this one must not fuse");
+
+        let before = caps(&fused);
+        for _ in 0..200 {
+            fused.step();
+            plain.step();
+        }
+        let (a, b) = (caps(&fused), caps(&plain));
+
+        // the shell grew, so the second law was not a no-op
+        let shell = fused.agents[0].property(crate::capsule::RADIUS).unwrap_or(0.0);
+        assert!(shell > 0.01, "shell {shell} should be a real thickness");
+        // and the rods actually moved, so the test is not vacuous
+        let moved: f64 = a
+            .iter()
+            .zip(&before)
+            .map(|(p, q)| (p[1] - q[1]).abs())
+            .fold(0.0, f64::max);
+        assert!(moved > 0.05, "rods barely moved ({moved}); nothing was tested");
+
+        for (i, (p, q)) in a.iter().zip(&b).enumerate() {
+            for k in 0..3 {
+                assert!(
+                    (p[k] - q[k]).abs() < 1e-9,
+                    "node {i} axis {k}: fused {} vs standalone {}",
+                    p[k],
+                    q[k]
+                );
+            }
+        }
     }
 }

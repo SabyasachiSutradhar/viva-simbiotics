@@ -1064,7 +1064,8 @@ mod probe_cost {
         let per = t0.elapsed().as_secs_f64() / (reps * n) as f64;
         println!("near + sort costs {:.3} us per body (sink {sink})", per * 1e6);
 
-        let (got, want) = (tot as f64 / n as f64, truth as f64 / n as f64);
+        // `truth` is checked pair by pair below, not through this mean
+        let got = tot as f64 / n as f64;
         // `near` must never miss a body whose CENTRE is inside the reach:
         // those are exactly the pairs the caller's law can act on. Check it
         // pair by pair - comparing MEANS does not work, because the probe

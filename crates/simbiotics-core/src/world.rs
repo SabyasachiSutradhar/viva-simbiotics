@@ -2187,13 +2187,27 @@ impl World {
         }) {
             self.capsule_collisions(fi, threads);
         }
-        // Cells: the soft EPS capsule repulsion.
+        // Cells: the soft EPS capsule repulsion - but only when the contact
+        // pass above could not charge it from the closest points it had
+        // already solved. See `World::fused_eps` for when that is.
         if let Some(fi) = self
             .forces
             .iter()
             .position(|f| matches!(f, Force::EpsCapsule { .. }))
         {
-            self.eps_capsule_repulsion(fi, threads);
+            let fused = self
+                .forces
+                .iter()
+                .find(|f| {
+                    matches!(
+                        f,
+                        Force::CapsuleCollisions { .. } | Force::CompleteCollisions { .. }
+                    )
+                })
+                .is_some_and(|cf| self.fused_eps(cf.id()).is_some());
+            if !fused {
+                self.eps_capsule_repulsion(fi, threads);
+            }
         }
         // Rods: harmonic attraction field along the overlap.
         if let Some(fi) = self

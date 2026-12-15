@@ -542,15 +542,21 @@ pub fn rigid_chain_forces(w: &World, forces: &mut [V3]) {
 /// the closest point. Linear in the overlap (`E = 100`, Java's `1/2`, `3/2`
 /// exponents are integer divisions). `None` if they do not overlap.
 #[allow(clippy::too_many_arguments)]
-pub fn segment_collision(
-    p1a: V3,
-    p1b: V3,
-    r1: f64,
-    p2a: V3,
-    p2b: V3,
-    r2: f64,
-    strength: f64,
-) -> Option<(V3, V3)> {
+/// Where two segments come closest: the vector from the point on `a` to the
+/// point on `b`, how long it is, and how far along `a` that point lies (0 at
+/// `p1a`, 1 at `p1b`).
+///
+/// No radius enters here. That is the whole point: a pair of rods wrapped in
+/// a matrix meets TWO contact laws, the hard body at `r_a + r_b` and the soft
+/// shell at `R_eff_a + R_eff_b`, and both read the same closest points. One
+/// solve serves both, which is what `World::rod_contacts` relies on.
+pub struct Closest {
+    pub line: V3,
+    pub distance: f64,
+    pub along_a: f64,
+}
+
+pub fn segment_closest(p1a: V3, p1b: V3, p2a: V3, p2b: V3) -> Closest {
     let u = vec3::sub(p1b, p1a);
     let v = vec3::sub(p2b, p2a);
     let w = vec3::sub(p1a, p2a);
@@ -608,27 +614,49 @@ pub fn segment_collision(
     let c2 = vec3::scale(tc, v);
     let line = vec3::sub(c2, c1);
     let distance = vec3::norm(line);
-    if distance >= r1 + r2 || distance == 0.0 {
+    Closest { line, distance, along_a: sc }
+}
+
+/// The soft repulsion of a contact that begins at `sum_r`, as forces on the
+/// two nodes of segment `a`. Separated from the solve above so the same
+/// `Closest` can be charged at more than one radius.
+pub fn contact_force(c: &Closest, sum_r: f64, strength: f64) -> Option<(V3, V3)> {
+    if c.distance >= sum_r || c.distance == 0.0 {
         return None;
     }
-    let overlap = (distance - (r1 + r2)).abs();
-    let n = vec3::normalize(line);
+    let overlap = (c.distance - sum_r).abs();
+    let n = vec3::normalize(c.line);
     let f = strength * overlap;
-    let p = sc; // |p1 - g1_a| / |u|
+    let p = c.along_a; // |p1 - g1_a| / |u|
     Some((vec3::scale(-(1.0 - p) * f, n), vec3::scale(-p * f, n)))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn segment_collision(
+    p1a: V3,
+    p1b: V3,
+    r1: f64,
+    p2a: V3,
+    p2b: V3,
+    r2: f64,
+    strength: f64,
+) -> Option<(V3, V3)> {
+    contact_force(&segment_closest(p1a, p1b, p2a, p2b), r1 + r2, strength)
 }
 
 /// `CollisionsCompleteFixed.collideSingularExtended`: a sphere (centre `p`,
 /// radius `r1`) against a tube `l1 -> l2` of radius `r2`, force `k *
 /// overlap`. Returns (force on the sphere, on `l1`, on `l2`).
-pub fn point_segment_collision(
-    p: V3,
-    r1: f64,
-    l1: V3,
-    l2: V3,
-    r2: f64,
-    k: f64,
-) -> Option<(V3, V3, V3)> {
+/// Where a point comes closest to a segment: the vector from the point to
+/// the segment, its length, and the fraction along the segment. No radius,
+/// for the reason `Closest` gives.
+pub struct PointClosest {
+    pub line: V3,
+    pub distance: f64,
+    pub frac: f64,
+}
+
+pub fn point_segment_closest(p: V3, l1: V3, l2: V3) -> Option<PointClosest> {
     let tube = vec3::sub(l2, l1);
     let tl = vec3::norm(tube);
     if tl == 0.0 {
@@ -639,17 +667,33 @@ pub fn point_segment_collision(
     let p2 = vec3::add(l1, vec3::scale(along, vec3::scale(1.0 / tl, tube)));
     let line = vec3::sub(p2, p);
     let distance = vec3::norm(line);
-    if distance >= r1 + r2 || distance == 0.0 {
+    Some(PointClosest { line, distance, frac: along / tl })
+}
+
+/// The repulsion of a point-segment contact beginning at `sum_r`, as forces
+/// on (the point, the segment's first node, its second).
+pub fn point_contact_force(c: &PointClosest, sum_r: f64, k: f64) -> Option<(V3, V3, V3)> {
+    if c.distance >= sum_r || c.distance == 0.0 {
         return None;
     }
-    let frac = along / tl;
-    let n = vec3::normalize(line);
-    let f = k * (r1 + r2 - distance);
+    let n = vec3::normalize(c.line);
+    let f = k * (sum_r - c.distance);
     Some((
         vec3::scale(-f, n),
-        vec3::scale((1.0 - frac) * f, n),
-        vec3::scale(frac * f, n),
+        vec3::scale((1.0 - c.frac) * f, n),
+        vec3::scale(c.frac * f, n),
     ))
+}
+
+pub fn point_segment_collision(
+    p: V3,
+    r1: f64,
+    l1: V3,
+    l2: V3,
+    r2: f64,
+    k: f64,
+) -> Option<(V3, V3, V3)> {
+    point_contact_force(&point_segment_closest(p, l1, l2)?, r1 + r2, k)
 }
 
 /// `StandardPhysics2D`: confine every node to a plane (`PORT_2D_AXIS`,
