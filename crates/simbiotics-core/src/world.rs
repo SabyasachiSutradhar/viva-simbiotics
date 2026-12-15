@@ -1773,8 +1773,26 @@ impl World {
                 }
             }
         }
-        // Rod segment contacts: any overlapping pair has end nodes within
-        // L_max + 2 r_max of each other.
+        // STALE PURPOSE, LIVE EFFECT - do not delete without reading this.
+        //
+        // This used to widen the node list so that `capsule_collisions` could
+        // take its candidates from it. It no longer does: two capsules touch
+        // when the closest points of their AXES are within r_a + r_b, and
+        // those points can lie anywhere along either rod, so a node list built
+        // for sphere contacts drops exactly the pairs that matter. The contact
+        // search now builds its own grid over body centres (`geometry.rs`).
+        //
+        // What is left is a side effect. The widened list is still what
+        // `World::neighbours` returns, so it still sets the `neighbours`
+        // trigger property and anything else reading raw contacts. Dropping
+        // the widening would therefore CHANGE those counts for any model that
+        // uses `capsule_collisions`, which is a model-behaviour change and not
+        // a cleanup; it would also make every node-pair force scan a much
+        // shorter list, which is the cost of keeping it.
+        //
+        // Note it never fired for `collisions_complete`, which runs the same
+        // contact code: that asymmetry is why the dropped-contact bug was
+        // reachable at all.
         if self
             .forces
             .iter()

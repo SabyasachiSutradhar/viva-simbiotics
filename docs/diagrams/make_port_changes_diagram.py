@@ -28,6 +28,7 @@ NEW = [
     ("Adhesion and contact forces", "#2b7bba", [
         ("site_adhesion", "binding sites along the rod spine, slots per site;\nEPS-scaled attach, Bell detach k0 exp(|F|/F0)"),
         ("rod_harmonic_adhesion", "bond-free attraction field between rods,\n3 point pairs along the overlap, cached pair list"),
+        ("eps_capsule", "a soft shell of secreted matrix, thickness set by\nthe EPS per unit cell surface; R_eff = r + r_eps gives\nboth the standoff and the site_adhesion rest length"),
         ("eps_adhesion", "Hill attraction scaled by the two cells' EPS levels"),
         ("chemical_adhesion", "adhesion only where a matrix chemical field lies"),
         ("species_pairs", "attraction / repulsion by species pair"),
@@ -47,7 +48,7 @@ NEW = [
     ("Vivarium / process-bigraph processes", "#d94801", [
         ("SimbioticsProcess", "the Rust engine as a Process"),
         ("MonodKinetics, NutrientDiffusion", "nutrient field drives growth"),
-        ("PlateNutrientEPS", "agar plate nutrient and EPS levels"),
+        ("PlateNutrientEPS", "agar plate nutrient and EPS; matrix from uptake"),
         ("MixingController", "mixing control"),
         ("WholeCellBridge", "couples a whole-cell model"),
     ]),
@@ -69,6 +70,8 @@ FIX = [
     ("Substrate bonds (per cap)", "bond while within surface_range of the face", "F14"),
     ("Sphere birth mass", "(4/3) pi r^3 by default; Java's integer 4/3 = 1\nvia PORT_SPHERE_MASS_PREFACTOR = 1", "A04"),
     ("Rod (capsule) volume", "Java's pi r^2 (L + r) is the same integer quirk;\nupdated uses pi r^2 (L + 4r/3) for mass, length\nfrom mass, division, drag and buoyant weight", "B01"),
+    ("Rod contact search", "node-list candidates (sphere reach) dropped crossed rods\n> 2.3 um; now a grid over body centres", "capsule_reach"),
+    ("Capsule vs bare partner", "the shell pass dropped shell-less bodies, so a capsuled\ncell met a bare one at contact; skip the pair, not the body", "F18"),
 ]
 
 KEPT = ("Java behaviours kept on purpose: linear 'Hertzian' contacts (integer exponents), "
@@ -83,7 +86,7 @@ def box(ax, x, y, w, h, fc, ec, lw=1.0, r=0.012):
 
 
 def main():
-    fig = plt.figure(figsize=(16, 13.5))
+    fig = plt.figure(figsize=(16, 15.0))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -103,7 +106,7 @@ def main():
     ax.text(0.205, 0.925, "NEW MODULES (port extensions, not in Java)", ha="center", fontsize=13,
             weight="bold", color="#08306b")
     y = 0.905
-    row_h = 0.0215
+    row_h = 0.0190
     for title, col, items in NEW:
         h = 0.026 + sum(row_h * (1 + d.count("\n") * 0.6) for _, d in items) + 0.004
         y0 = y - h
@@ -119,10 +122,10 @@ def main():
                 arrowprops=dict(arrowstyle="-|>", lw=2, color="#08306b"))
 
     # right column: corrections
-    ax.text(0.795, 0.925, "CORRECTIONS TO THE ENGINE (found by validation)", ha="center", fontsize=13,
+    ax.text(0.795, 0.925, "CORRECTIONS TO THE ENGINE", ha="center", fontsize=13,
             weight="bold", color="#67000d")
     y = 0.905
-    h = 0.063
+    h = 0.0590
     for i, (name, desc, where) in enumerate(FIX, 1):
         box(ax, 0.61, y - h, 0.375, h - 0.008, "#fee0d2", "#a50f15", lw=1.1)
         ax.text(0.62, y - 0.009, f"{i}. {name}", va="top", fontsize=10, weight="bold", color="#67000d")
@@ -147,7 +150,7 @@ def main():
     # footer
     box(ax, 0.015, 0.012, 0.97, 0.058, "#ffffe5", "#cc8800", lw=1.0)
     ax.text(0.025, 0.06, KEPT, va="top", fontsize=9.2, linespacing=1.4)
-    ax.text(0.5, 0.43, "Tags: validation case that found it\n(Validation/README.md)", ha="center",
+    ax.text(0.5, 0.43, "Tags: the validation case or Rust test that found it\n(Validation/README.md)", ha="center",
             va="top", fontsize=8.5, color="#555555", style="italic")
 
     for ext in ("svg", "png"):

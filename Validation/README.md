@@ -18,7 +18,7 @@ Every validation is a **process-bigraph composite** (`code/*.yaml`, run through 
 |---|---|
 | `A_core/` | the core processes: diffusion, boundaries, adhesion, growth + Monod, motility + chemotaxis, EPS |
 | `B_rods_death/` | rod growth and division (with site-bond hand-over), death |
-| `F_forces/` | every force unit, one at a time, against the exact discrete-time prediction |
+| `F_forces/` | every force unit, one at a time, against the exact discrete-time prediction (F01–F18) |
 | `U_updated/` | physics only the updated mode has: Stokes-Einstein diffusion, rod diffusion, sedimentation, overdamped springs that never bounce |
 | `C_paper/` | a case study from the Simbiotics paper (coaggregation, Naylor et al. 2017 Fig 5), base mode |
 
@@ -44,7 +44,7 @@ Each script prints every check with PASS or FAIL and writes `data/<mode>/checks.
 
 ## The validations
 
-Last full run: 2026-12-08, after the capsule-volume change (engine change 7). Numbers are checks passed / checks run; "–" means the case does not run in that mode (the process is Java-only or an extension).
+Last full run: 2026-12-14, after the EPS capsule (engine changes 8–10): 29/29 cases ok. Numbers are checks passed / checks run; "–" means the case does not run in that mode (the process is Java-only or an extension).
 
 | | Process | Key predictions tested | base | updated |
 |---|---|---|---|---|
@@ -65,6 +65,7 @@ Last full run: 2026-12-08, after the capsule-volume change (engine change 7). Nu
 | F15 | Rod drag anisotropy | base: `rod_drag_anisotropy`; updated: slender-body drag | PASS 2/2 | PASS 3/3 |
 | F16 | Spine bonds | static stretch, breaking, relaxation (base rings, updated does not) | PASS 15/15 | PASS 15/15 |
 | F17 | Superposition | forces add | PASS 3/3 | PASS 2/2 |
+| F18 | EPS capsule | separation as a readout of EPS: the law `2r + 2·r_eps(E/A)` and its inversion, production in time, repulsion and bond rest length agreeing, an asymmetric pair, isolation of drag and weight (with positive controls), growth dilution, division, equipartition, rods | – | PASS 26/26 |
 | U01 | Stokes–Einstein | D = kT/(6πηr), 1/r scaling | – | PASS 11/11 |
 | U02 | Rod diffusion | D∥ and D⊥ from slender-body drag | – | PASS 12/12 |
 | U03 | Sedimentation | terminal speed Δρ·V·g/γ, sedimentation length kT/F | – | PASS 4/4 |
@@ -115,6 +116,19 @@ Last full run: 2026-12-08, after the capsule-volume change (engine change 7). Nu
    - Java writes the cap volume as `(4/3)*r`, integer division, so its rods have volume πr²(L + r), 5 % low for a birth rod, and a length 0.13 µm too long for their mass.
    - Updated mode now uses πr²(L + 4r/3) everywhere: mass, length from mass, division, drag and buoyant weight. Base keeps Java's formula. One constant, `PORT_SPHERE_MASS_PREFACTOR`, sets the cap factor for spheres and rods alike (1 in base, 4/3 otherwise); updated refuses any other value.
    - Validated in B01 (division at m = 2.6808, daughters at L_b + r/3) and F16 (c); Rust tests `updated_rod_has_true_capsule_volume`, `base_rod_keeps_java_volume`, `updated_refuses_java_volume_factor`, `rod_volume_java_factor`.
+8. **Rod contacts are found over body centres, not over the node list** (2026-12-14; found by inspection, not by a validation).
+   - Two capsules touch when the closest points of their **axes** are within `r_a + r_b`, and those points can lie anywhere along either rod, so a pair can touch with all four end caps far apart. `capsule_collisions` took its candidates from the node neighbour list, whose reach is built for sphere contacts (about `2 r_max`), and so silently dropped every contact whose caps were further apart than that: crossed rods above about 2.3 µm of spine, half-staggered parallel rods above about 3.3 µm. Missed contacts let rods interpenetrate.
+   - Candidates now come from a grid over body centres with cell size `l_max + 2 r_max`, as `rodfield` and the site-bond attachment pass already did, and the grid wraps on periodic axes.
+   - Rust tests in `tests/capsule_reach.rs` (5), plus `centre_grid_wraps_across_periodic_faces`. The F and U suites are bit-for-bit unchanged by it, which is the expected result: none of them places rods far enough apart for the old search to miss a contact.
+9. **The EPS capsule** (2026-12-14; a new port extension, not a correction).
+   - `eps_capsule`: a soft shell of secreted matrix around each cell, thickness `r_eps = r_max · σ^h/(half^h + σ^h)` from the EPS amount per unit of the cell's own surface. `R_eff = r + r_eps` drives both the standoff between neighbours and the rest length of their `site_adhesion` bonds, so a bonded pair rests a matrix thickness apart.
+   - Deriving the shell from a **density** rather than an amount is what makes division consistent: both daughters keep the mother's shell apart from the two fresh end caps (2.2 % at L = 4.8 µm, against 33 % for an amount split).
+   - It does **not** touch `body.radius()`, so drag, node mass, volume, buoyant weight and the division threshold are unchanged. F18 check 5 holds it to that, with positive controls.
+   - New validation F18 (26/26); Rust tests in `tests/eps_capsule.rs` (10) and `src/capsule.rs` (4).
+10. **A capsuled cell and a bare one still have matrix between them** (F18 check 4).
+   - The capsule repulsion pass dropped every body whose own shell was zero before building its grid, as an optimisation. That removed bare cells from the candidate list, so a capsuled cell paired with a bare one felt no force at all and sat at body contact.
+   - The skip belongs on the **pair**, not the body: both shells zero is correct to skip, since the stiff body contact owns that range, but one shell is enough.
+   - Rust test `a_capsuled_cell_stands_off_from_a_bare_one`. None of the ten capsule unit tests had covered an asymmetric pair; the validation found it.
 
 ## Open issues (reported, not changed)
 
@@ -123,6 +137,8 @@ Last full run: 2026-12-08, after the capsule-volume change (engine change 7). Nu
    - the stale-S clamp (0.9 %).
 
    Option (c), Monod subtracting its pending uptake, would remove the clamp term. It was not implemented, because the error stays under the 5 % threshold set for it.
+
+2. **Separation stops being a usable readout of EPS once the capsule saturates** (F18). Inverting a measured separation back to the EPS surface density means `σ = half · r_eps/(r_max − r_eps)`, whose derivative `half · r_max/(r_max − r_eps)²` diverges. At engine precision this is invisible: σ comes back to 1.1·10⁻⁵ relative error over three decades, because `d` is resolved to about 10⁻⁷ µm. Against a realistic 10 nm resolution on the separation, σ is recoverable to 10 % only up to σ = 6.6 (77 % of `r_max`), and a 10 nm error at σ = 200 becomes a 170 % error in σ. This is a property of the saturating law, not a defect: a bounded shell is what keeps the neighbour-search reach a known constant. It is reported here so that nobody reads a thick-matrix separation as a measurement of how much matrix there is.
 
 ## Behaviours copied from Java that a modeller must know
 

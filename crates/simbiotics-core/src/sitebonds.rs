@@ -16,6 +16,13 @@
 //!   between the sites: rest length = the cells touching, tension only (the
 //!   collision force handles overlap). A rod site's force is split between
 //!   the rod's end nodes by its fraction along the spine.
+//!
+//!   `r_a` here is the EFFECTIVE radius `SiteBody::radius`, which is the body
+//!   radius plus any `eps_capsule` shell, not `body.radius()`. Without a
+//!   capsule the two are the same and the bond rests at body contact, as
+//!   above. With one, the bond rests a matrix thickness apart, and at that
+//!   same distance the capsule's own repulsion is zero, so the two halves of
+//!   the well meet continuously instead of fighting. See `crate::capsule`.
 //! - **Detachment.** A bond detaches with the Bell (slip-bond) rate
 //!   `k0 * exp(|F| / f0)`. It is simulated with a hazard budget: at
 //!   attachment the bond draws `budget = -ln(u)` (unit exponential); every

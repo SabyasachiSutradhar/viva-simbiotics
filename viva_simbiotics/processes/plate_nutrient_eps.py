@@ -1,10 +1,11 @@
 """PlateNutrientEPS - well-mixed plate nutrient, per-cell growth and EPS (Vivarium step).
 
-The biology of ``playground/biofilm_bacillus_SiteBonds_vivarium.py`` as a process-bigraph
-``Step``, so the colony runs as a composite: ``SimbioticsProcess`` owns the
-bodies, bonds and mechanics; this step owns the nutrient and the cells' growth
-and EPS. After every ``SimbioticsProcess`` update the step reads the rods and
-sets what the engine uses over the next interval:
+The biology of the agar-plate biofilm model (``playground/biofilm_bacillus_Capsule_EPS.py``;
+earlier variants in ``playground/Old_Stuff/``) as a process-bigraph ``Step``, so
+the colony runs as a composite: ``SimbioticsProcess`` owns the bodies, bonds and
+mechanics; this step owns the nutrient and the cells' growth and EPS. After every
+``SimbioticsProcess`` update the step reads the rods and sets what the engine
+uses over the next interval:
 
     S          = n0 * left / n_plate                      plate level, same under every cell
     n_i        = S * exp(-max(y_i - y_floor - r_rod, 0) / decay)

@@ -208,7 +208,7 @@ Name & Kind & What it does \\
 \code{SimbioticsProcess}  & Process & Runs the Rust engine. Applies its input ports to the engine, advances the world by the interval, and reports its observables on output ports. \\
 \code{MonodKinetics}      & Step    & Reads a nutrient field and sets a Monod growth rate for each cell. \\
 \code{NutrientDiffusion}  & Process & Solves a nutrient field on a grid and takes up nutrient at the cells. \\
-\code{PlateNutrientEPS}   & Step    & The well-mixed agar plate: the nutrient level, the growth rate of each cell, and the EPS level of each cell. See \cref{sec:biofilm}. \\
+\code{PlateNutrientEPS}   & Step    & The well-mixed agar plate: the nutrient level, and for each cell its growth rate, its EPS level and the rate at which it builds matrix. See \cref{sec:biofilm}. \\
 \code{MixingController}   & Process & Changes a force constant on a schedule. A demonstration of control. \\
 \code{WholeCellBridge}    & Process & Lets an external whole-cell model decide when a cell divides. \\
 \bottomrule
@@ -516,6 +516,34 @@ engine mass by a constant, which is not a force per unit volume.
       that overlaps. Pulling at three points makes a crossed pair turn towards lying side by
       side, because more of the two rods close together means lower energy. Candidate pairs
       come from a cached list.
+\item[\code{eps\_capsule}: a shell of matrix that holds cells apart.]
+      Every other force here pulls cells together. This one gives each cell a soft shell of its
+      own secreted matrix and lets that shell decide how close two cells may sit, so that the
+      gap between them \emph{is} the matrix between them.
+
+      \emph{Thickness.} A cell accumulates an EPS amount $E$. What sets the shell is not that
+      amount but its density over the cell's own surface, $\sigma = E/A$ with
+      $A = 2\pi r L + 4\pi r^2$, through a saturating Hill curve
+      $r_{\mathrm{eps}} = r_{\max}\,\sigma^h/(\sigma_{1/2}^h + \sigma^h)$. Taking a density
+      rather than an amount is what makes division behave: the amount splits with the mass, so
+      two daughters keep their mother's shell but for the two fresh end caps they have grown
+      between them, a loss of 2.2\% rather than the 33\% an amount split would cost at every
+      division. It also means a growing cell dilutes its own shell, so the only way to lose
+      matrix is to grow, and a starved cell keeps a thick capsule.
+
+      \emph{Force.} The effective radius $R_{\mathrm{eff}} = r + r_{\mathrm{eps}}$ drives a soft
+      repulsion when two shells overlap, and \emph{also} the rest length, break range and
+      attachment radius of \code{site\_adhesion}. One number therefore sets both sides, and they
+      meet continuously at $R_{\mathrm{eff},a} + R_{\mathrm{eff},b}$: a pair pushed out from
+      overlap and a pair pulled in by a bond settle at the same separation, to $7\times10^{-8}$
+      µm. The shell spring is far softer than the body contact, and the engine refuses a shell
+      stiffer than the body, because a matrix that rigid is armour.
+
+      \emph{What it leaves alone.} It does not touch the body radius, which feeds drag, node
+      mass, volume, buoyant weight and the division threshold. Matrix is roughly water density,
+      so a capsuled cell must sediment and diffuse exactly like a bare one of the same body.
+      Validation F18 holds it to that with positive controls, and it also found the bug that a
+      capsuled cell paired with a \emph{bare} one had been feeling no shell force at all.
 \item[\code{eps\_adhesion}.] A Hill-shaped attraction scaled by the EPS levels of the two cells.
 \item[\code{chemical\_adhesion}.] Adhesion only where a matrix chemical lies between the two
       cells. The matrix is a slow diffusing field with turnover, so the steepness of the halo
@@ -561,8 +589,10 @@ they are extensions.
 \section{The biofilm on an agar plate}\label{sec:biofilm}
 
 This section describes one complete application of the engine. The script is
-\code{playground/biofilm\_bacillus\_SiteBonds\_vivarium.py}. It is a toy model, which means
-that the parameters are chosen to show a mechanism clearly, not to match a measured strain.
+\code{playground/biofilm\_bacillus\_Capsule\_EPS.py}; the earlier variants it grew from, which
+share everything described here but the capsule, are kept in \code{playground/Old\_Stuff/}. It
+is a toy model, which means that the parameters are chosen to show a mechanism clearly, not to
+match a measured strain.
 
 \subsection{The question}
 
@@ -643,6 +673,28 @@ coli} is a network of amyloid fibres and polysaccharide. It is anchored to the c
 not move. Modelling it as a small molecule that diffuses would be wrong unless its diffusion
 coefficient were near zero. A level carried by the cell, which acts through the bonds of that
 cell, is the closest simple representation.
+
+\paragraph{Matrix that is paid for, and that takes up room.}
+The level above scales how strongly cells stick, but on its own it costs nothing and occupies
+nothing: a cell can be covered in matrix and still sit at body contact with its neighbour.
+\code{PlateNutrientEPS} therefore also reads $e$ as the \emph{fraction of uptake a cell
+diverts} to matrix,
+\[
+\text{uptake} = \mu_{\max}\,\text{monod}\,f\,m, \qquad
+\text{growth} = (1-e)\,\text{uptake}, \qquad
+\text{synthesis} = e\,\text{uptake}\cdot Y,
+\]
+with the whole uptake, not just the growth, taken out of the plate. Carbon is then conserved,
+and a cell that invests in matrix grows more slowly for it. Because $e$ rises as the nutrient
+falls while the uptake falls with it, the synthesis \emph{rate} peaks at intermediate stress
+and goes to zero at both ends: a well-fed cell diverts little, and a wholly starved cell has
+nothing to divert. The capsule still thickens under starvation, by the second route
+\code{eps\_capsule} supplies, which is that a cell which is barely growing is barely diluting
+what it has already made.
+
+The synthesis rate feeds the engine through the port \code{cell\_eps\_synthesis\_rates}, which
+is a different thing from \code{cell\_eps\_rates}: the latter spawns free EPS particles, the
+Java behaviour, and is not used here.
 
 \paragraph{Cell-to-cell bonds.}
 The \code{site\_adhesion} force of \cref{sec:updated}, with 3 sites per spine and 3 slots per
@@ -793,7 +845,7 @@ Group & Covers \\
 \midrule
 \code{A\_core/}       & Diffusion, boundaries, adhesion, growth with Monod kinetics, motility with chemotaxis, EPS. \\
 \code{B\_rods\_death/} & Rod growth and division, including the hand-over of site bonds; death. \\
-\code{F\_forces/}      & Every force on its own, against the exact discrete-time prediction. 17 cases. \\
+\code{F\_forces/}      & Every force on its own, against the exact discrete-time prediction. 18 cases. \\
 \code{U\_updated/}     & Physics that only updated mode has: Stokes-Einstein diffusion, rod diffusion, sedimentation, and springs that never bounce. \\
 \code{C\_paper/}       & A case study from the Simbiotics paper, in base mode. \\
 \bottomrule
@@ -819,7 +871,7 @@ pytest -q                                   # the Python layers: 46 tests
 
 PYTHONPATH=$PWD python Validation/run_all.py --mode both
 .venv/bin/python \
-    playground/biofilm_bacillus_SiteBonds_vivarium.py --hours 2
+    playground/biofilm_bacillus_Capsule_EPS.py --hours 2
 \end{verbatim}
 \end{quote}
 

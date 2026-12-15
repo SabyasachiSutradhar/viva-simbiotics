@@ -219,6 +219,18 @@ The force `chemical_adhesion` (alias `matrix_adhesion`) then makes neighbours st
 
 **EPS / matrix control** (port extensions): `eps_secretion` takes `forms_bonds` (non-zero spawns the `eps_bonding` species, which bonds to touching EPS); the constant `EPS_BONDS_TO_CELLS` (non-zero) also lets EPS bond to touching cells. `World.set_cell_eps_rates(ids, rates)` sets the secretion rate (inert volume/s) of individual cells and lifts their `max_secretions` cap; `World.eps_count()` / `eps_positions()` read the matrix back. `World.cell_growth_rates()` reports each cell's `constant_growth` rate (mass/s). On `SimbioticsProcess` these are the input `cell_eps_rates` and the outputs `agent_growth_rates` (a map of cell id to specific growth rate in 1/s; seconds are the base time unit everywhere in this package) and `eps_count`. `set_force_constant("species_pairs", v)` sets every species pair to strength `v`, so a matrix model can tune cohesion at run time.
 
+**EPS as a capsule** (port extension, updated mode only). The third representation, and the only one in which matrix occupies space between cells rather than beside them: see the `eps_capsule` force above. A cell accumulates an amount through `World.set_cell_eps_synthesis_rates(ids, rates)` (amount/s, integrated by the engine each step and split with the mass at division), or has one set outright with `set_cell_eps_amounts`; `cell_eps_amounts()` and `cell_eps_radii()` read back the amount and the shell it gives. On `SimbioticsProcess` the setter is the input `cell_eps_synthesis_rates`.
+
+**Three ports with similar names, three different mechanisms.** Wiring the wrong one is silent, so:
+
+| Port | Sets | What it does |
+|---|---|---|
+| `cell_eps_rates` | `eps_secretion` rate (inert volume/s) | spawns **free EPS particles** that occupy space and are pushed around (Java's behaviour) |
+| `cell_eps_levels` | `eps_level`, 0..1 | scales the **strength and attachment rate** of `site_adhesion` / `rod_harmonic_adhesion` / `eps_adhesion`; creates no matter |
+| `cell_eps_synthesis_rates` | `eps_rate`, amount/s | feeds the **capsule shell** that sets the standoff and the bond rest length |
+
+Validated in `Validation/A_core/A06_eps` (particles and field) and `Validation/F_forces/F18_eps_capsule` (the capsule).
+
 **External division** (port extension): `World.divide_cell(id, ratio=None)` divides a cell now, the mother keeping `ratio` of its volume, and returns the daughter's id. The `SimbioticsProcess` input `divide_cells` (`{mother_id: ratio}`) does the same at the start of an update and the output `divisions` reports `{daughter_id: mother_id}`. Used by `WholeCellBridge` so a whole-cell model decides when cells divide (see `docs/WHOLE_CELL.md`).
 
 | `cell_adhesion` | `CellAdhesion` | `sites: [{site_id}]`, `max_surface_bonds`, `max_cell_bonds`, `local_factor`, `can_bond_to_self` |

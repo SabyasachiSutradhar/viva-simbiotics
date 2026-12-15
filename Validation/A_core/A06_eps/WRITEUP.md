@@ -132,3 +132,15 @@ Both EPS representations do exactly what the code specifies, in both modes.
   - shedding stalls when the spawn shell is full.
 
   With particles, the configured `growth_rate` is an upper bound on the shedding rate, reached only by a cell whose surroundings stay clear.
+
+## There is a third representation: the capsule
+
+This case covers the two representations Java has. The port adds a third, `eps_capsule` (updated mode only), validated separately in `Validation/F_forces/F18_eps_capsule`. Which one to reach for:
+
+| | What the matrix is | Use it when |
+|---|---|---|
+| **particles** (here) | real sphere agents that occupy space and are pushed around, but form no bonds | you want matrix that gets in the way, and you want Java's behaviour |
+| **field** (here) | a slowly diffusing chemical with turnover, read by `chemical_adhesion` | the amount and the spread of matrix matter, and you want a physical length `λ = √(D/k)` rather than a cutoff |
+| **capsule** (F18) | a soft shell around each cell whose thickness is the EPS held per unit of the cell's own surface | the **separation** between cells is what you care about: the shell sets both the standoff and the bond rest length, so the gap between two cells is the matrix between them |
+
+The three are independent and can be combined, but note that the capsule is driven by a *different* port from the particles: `cell_eps_synthesis_rates` feeds the capsule, while `cell_eps_rates` spawns the particles tested here. Wiring a matrix-synthesis rate into the latter by mistake silently produces free particles instead of a shell.

@@ -1,11 +1,15 @@
 # Write-up: rod-rod adhesion (site bonds, harmonic field), rod drag and per-cap substrate bonds
 
-Change log for the biofilm-wrinkling work, now in `playground/` (the
-scripts named `biofilm_bacillus_*.py`), and the engine changes it needed.
-Entries dated before 2026-12-03 name the folder the scripts were in then,
-`playground/biofilm_wrinkles/`. Newest entries first. Every engine change
-is opt-in: existing models (including `biofilm_bacillus_3DNutrient.py`) run
-exactly as before.
+Change log for the biofilm-wrinkling work and the engine changes it needed.
+Newest entries first. Every engine change is opt-in: existing models
+(including `biofilm_bacillus_3DNutrient.py`) run exactly as before.
+
+**Paths in this file are historical and are not kept up to date.** Each entry
+names the folder the scripts were in on its own date: `playground/biofilm_wrinkles/`
+before 2026-12-03, then `playground/` directly. As of 2026-12-14 the earlier
+`biofilm_bacillus_*.py` variants and their output folders live in
+`playground/Old_Stuff/`, and the current model is
+`playground/biofilm_bacillus_Capsule_EPS.py`.
 
 ---
 

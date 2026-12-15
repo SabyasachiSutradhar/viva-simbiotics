@@ -33,3 +33,11 @@ In both modes `capsule_collisions` is the rod–rod part of `collisions_complete
 
 1. **Its `max_range` parameter does nothing.** The engine stores it but never reads it, so contact range is set only by the radii.
 2. **Spheres pass through rods and each other.** A model that mixes spheres and rods needs `collisions_complete` (or `capsule_collisions` together with `collisions`).
+
+## What this case does not test, and the bug that lived there
+
+Every geometry here is a pair the engine has already been handed: the rods are 2 µm long and placed in contact, so they are found whatever rule supplies the candidates. This case therefore grades the force **law** and says nothing about the **candidate search**, and for a long time a real bug lived in exactly that gap.
+
+Two capsules touch when the closest points of their *axes* are within `r_a + r_b`, and those points can lie anywhere along either rod, so a touching pair may have all four end caps far apart. The search used to take its candidates from the node neighbour list, whose reach is built for sphere contacts, and so dropped every contact whose caps were further apart than that: crossed rods above about 2.3 µm of spine, half-staggered parallel rods above about 3.3 µm. Those pairs interpenetrated silently. Candidates now come from a grid over body centres (`crates/simbiotics-core/src/geometry.rs`), and the five cases in `crates/simbiotics-core/tests/capsule_reach.rs` are the regression, including one pair touching across a periodic face.
+
+Rerunning the whole F and U suites after the fix changed nothing, bit for bit, which is the expected result and not a sign that the fix did nothing: no case in the suite places rods far enough apart for the old search to miss a contact. That is the point. **A unit case built around pairs the engine is given cannot find a bug in which pairs the engine looks at**, and the check that would have caught this needs long rods at a large stagger, which is what `capsule_reach.rs` now holds.
